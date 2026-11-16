@@ -1,0 +1,111 @@
+<!doctype html>
+<html lang="en">
+<head>
+<script>
+/* Test runs must not play out loud. With ?debug or ?silent in the URL (and no ?sound),
+   everything headed for the speakers is routed through a zero-gain node. Offline
+   render contexts are untouched, so audio checks still work. */
+(function () {
+  var q = new URLSearchParams(location.search);
+  if (!(q.has('debug') || q.has('silent')) || q.has('sound')) return;
+  if (!window.AudioNode) return;
+  var orig = AudioNode.prototype.connect;
+  AudioNode.prototype.connect = function (dest) {
+    var ctx = this.context;
+    if (dest && ctx && dest === ctx.destination && !(window.OfflineAudioContext && ctx instanceof OfflineAudioContext)) {
+      if (!ctx.__silentOut) {
+        ctx.__silentOut = ctx.createGain();
+        ctx.__silentOut.gain.value = 0;
+        orig.call(ctx.__silentOut, ctx.destination);
+      }
+      if (this === ctx.__silentOut) return orig.apply(this, arguments);
+      var args = Array.prototype.slice.call(arguments);
+      args[0] = ctx.__silentOut;
+      return orig.apply(this, args);
+    }
+    return orig.apply(this, arguments);
+  };
+  window.__audioSilenced = true;
+})();
+</script>
+
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Phoebus &amp; Pip audio test bench</title>
+<style>
+  :root { --bg:#fbf6ec; --ink:#33291f; --mute:#8a7b69; --card:#fff; --line:#e6dccb; --accent:#c4642c; --ok:#2f7d3a; --bad:#b3261e; }
+  @media (prefers-color-scheme: dark) { :root { --bg:#1d1812; --ink:#efe6d8; --mute:#9d8f7c; --card:#272017; --line:#3a3125; --accent:#e58a52; --ok:#7bc47f; --bad:#f2837c; } }
+  * { box-sizing: border-box; }
+  body { margin:0; padding:16px; background:var(--bg); color:var(--ink); font:15px/1.45 system-ui,sans-serif; max-width:980px; margin-inline:auto; }
+  h1 { font-size:1.35rem; margin:0 0 4px; } h2 { font-size:1.05rem; margin:0 0 10px; }
+  p.sub { color:var(--mute); margin:0 0 16px; }
+  section { background:var(--card); border:1px solid var(--line); border-radius:12px; padding:14px; margin-bottom:14px; }
+  .row { display:flex; flex-wrap:wrap; gap:8px; align-items:center; margin-bottom:8px; }
+  button { font:inherit; padding:7px 12px; border-radius:8px; border:1px solid var(--line); background:var(--bg); color:var(--ink); cursor:pointer; }
+  button:hover { border-color:var(--accent); } button.on { background:var(--accent); color:#fff; border-color:var(--accent); }
+  button.primary { background:var(--accent); color:#fff; border-color:var(--accent); }
+  label { display:inline-flex; gap:6px; align-items:center; color:var(--mute); }
+  input[type=range] { width:120px; } input[type=text] { flex:1; min-width:200px; padding:7px; border-radius:8px; border:1px solid var(--line); background:var(--bg); color:var(--ink); font:inherit; }
+  select { font:inherit; padding:6px; border-radius:8px; border:1px solid var(--line); background:var(--bg); color:var(--ink); }
+  #status { font:12px ui-monospace,monospace; color:var(--mute); }
+  table { border-collapse:collapse; width:100%; font:12px ui-monospace,monospace; margin:6px 0 14px; }
+  th, td { text-align:left; padding:3px 8px; border-bottom:1px solid var(--line); white-space:nowrap; }
+  .wrap { overflow-x:auto; } .pass { color:var(--ok); } .fail { color:var(--bad); font-weight:600; }
+  h3 { font-size:.95rem; margin:14px 0 2px; }
+</style>
+</head>
+<body>
+<h1>Phoebus &amp; Pip: audio bench</h1>
+<p class="sub">Music and most effects are synthesised live; the cat meows, the purr and the birds are recordings (with a synth twin for comparison: each of those has a <b>sample</b> and a <b>synth</b> button). Press <b>Unlock audio</b> first (iOS needs a tap). Nothing in this folder touches the game.</p>
+
+<section>
+  <h2>Master</h2>
+  <div class="row">
+    <button id="unlock" class="primary">Unlock audio</button>
+    <button id="mute">Mute</button>
+    <span id="status"></span>
+  </div>
+  <div class="row" id="sliders"></div>
+</section>
+
+<section><h2>Music</h2>
+  <div class="row" id="music"></div>
+  <div class="row"><label><input type="checkbox" id="pipFollowing"> flag pipFollowing (gates Pip in "spring")</label>
+    <label>fade <input type="range" id="mfade" min="0" max="4" step="0.1" value="1.2"> <span id="mfadev">1.2s</span></label></div>
+  <div class="row" id="stingers"></div>
+  <div class="row"><label><input type="checkbox" id="pianoSampled" checked> sampled piano (uncheck for the synth felt piano; the music switches at the next bar line)</label></div>
+</section>
+
+<section><h2>Ambience</h2>
+  <div class="row" id="ambience"></div>
+  <div class="row" id="birds"></div>
+  <div class="row"><span id="samplestatus" style="color:var(--mute);font:12px ui-monospace,monospace"></span></div>
+</section>
+
+<section><h2>Sound effects</h2>
+  <div class="row"><label>step surface <select id="surface"><option>grass</option><option>stone</option><option>wood</option><option>snow</option><option>leaves</option></select></label>
+    <label>wingFlap size <select id="wsize"><option>small</option><option>pigeon</option></select></label>
+    <label>pitch <input type="range" id="pitch" min="0.6" max="1.6" step="0.05" value="1"></label>
+    <label>pan <input type="range" id="pan" min="-1" max="1" step="0.1" value="0"></label></div>
+  <div class="row" id="sfx"></div>
+</section>
+
+<section><h2>Loops</h2>
+  <div class="row" id="loops"></div>
+  <div class="row"><label>wind strength <input type="range" id="wstr" min="0" max="1" step="0.05" value="0.5"></label>
+    <label>sprinkler phase <input type="range" id="sphase" min="0" max="1" step="0.05" value="0"></label></div>
+</section>
+
+<section><h2>Talking blips</h2>
+  <div class="row"><select id="who"></select><input type="text" id="vtext" value="Hello there, little one! Is it nearly dinner time?"><button id="vsay" class="primary">Say</button><button id="vq">Question</button></div>
+</section>
+
+<section>
+  <h2>Render checks (OfflineAudioContext)</h2>
+  <div class="row"><button id="run" class="primary">Run render checks</button><span id="runstate"></span></div>
+  <div id="results" class="wrap"></div>
+</section>
+
+<script type="module" src="./test.js"></script>
+</body>
+</html>

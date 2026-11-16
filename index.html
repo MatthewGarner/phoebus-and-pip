@@ -1,0 +1,54 @@
+<!doctype html>
+<html lang="en">
+  <head>
+<script>
+/* Test runs must not play out loud. With ?debug or ?silent in the URL (and no ?sound),
+   everything headed for the speakers is routed through a zero-gain node. Offline
+   render contexts are untouched, so audio checks still work. */
+(function () {
+  var q = new URLSearchParams(location.search);
+  if (!(q.has('debug') || q.has('silent')) || q.has('sound')) return;
+  if (!window.AudioNode) return;
+  var orig = AudioNode.prototype.connect;
+  AudioNode.prototype.connect = function (dest) {
+    var ctx = this.context;
+    if (dest && ctx && dest === ctx.destination && !(window.OfflineAudioContext && ctx instanceof OfflineAudioContext)) {
+      if (!ctx.__silentOut) {
+        ctx.__silentOut = ctx.createGain();
+        ctx.__silentOut.gain.value = 0;
+        orig.call(ctx.__silentOut, ctx.destination);
+      }
+      if (this === ctx.__silentOut) return orig.apply(this, arguments);
+      var args = Array.prototype.slice.call(arguments);
+      args[0] = ctx.__silentOut;
+      return orig.apply(this, args);
+    }
+    return orig.apply(this, arguments);
+  };
+  window.__audioSilenced = true;
+})();
+</script>
+
+    <meta charset="UTF-8" />
+    <meta
+      name="viewport"
+      content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover"
+    />
+    <meta name="theme-color" content="#bfe2ff" />
+    <meta name="apple-mobile-web-app-capable" content="yes" />
+    <title>Phoebus &amp; Pip — Spring</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      href="https://fonts.googleapis.com/css2?family=Nunito:ital,wght@0,400;0,700;0,800;1,400&display=swap"
+      rel="stylesheet"
+    />
+  </head>
+  <body>
+    <div id="app">
+      <canvas id="game"></canvas>
+      <div id="ui"></div>
+    </div>
+    <script type="module" src="/src/main.js"></script>
+  </body>
+</html>

@@ -1,0 +1,11 @@
+node_modules/
+dist/
+.DS_Store
+*.log
+.env*
+
+# downloaded audition audio (kept out of git until chosen)
+public/audio-candidates/**/*.wav
+public/audio-candidates/**/*.ogg
+public/audio-candidates/**/*.oga
+public/audio-candidates/**/*.mp3
