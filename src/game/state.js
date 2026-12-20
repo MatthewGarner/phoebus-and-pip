@@ -7,6 +7,7 @@ export const state = {
   route: null, // 'dash' | 'together' | 'around'
   beat: 'opening',
   register: {}, // thing id -> true (things sat on)
+  sits: {}, // Phoebus's chosen sits with Pip this chapter, up to two per place
   moments: {}, // moment id -> true
   flags: {}, // sunbeamReached etc.
   arts: {}, // verbs learned (bath, ...)
@@ -22,6 +23,7 @@ export function resetState() {
   state.route = null;
   state.beat = 'opening';
   state.register = {};
+  state.sits = {};
   state.moments = {};
   state.flags = {};
   state.arts = {};

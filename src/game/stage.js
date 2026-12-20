@@ -304,7 +304,11 @@ export function createStage(g) {
         if (c.entered) return Promise.resolve();
         c.entered = true;
         c.enteredAt = g.time;
-        if (c.kind === 'sit' && (g.player === g.phoebus || active.id === 'autumn')) enterRegister(g, c.id); // (Autumn's Register is Pip's)
+        if (c.alive() && c.kind === 'sit' && (g.player === g.phoebus || active.id === 'autumn')) {
+          const learned = g.habits?.record(c);
+          // The Register writes the first visit. The repeat matters to Pip alone.
+          if (!enterRegister(g, c.id) && learned) g.save.write();
+        }
         return c.wait(0.9); // he stays put for a moment: settled, not a flicker
       },
       cleanup: (fn) => c.cleanups.push(fn),
@@ -326,6 +330,7 @@ export function createStage(g) {
   };
 
   stage.reset = () => {
+    g.habits?.reset();
     sceneId++;
     stage.busy = false;
     stage.current = null;
@@ -348,6 +353,7 @@ export function createStage(g) {
   };
 
   function begin(c) {
+    g.habits?.cancel();
     stage.busy = true;
     g.setMode('convo');
     g.examining = true;

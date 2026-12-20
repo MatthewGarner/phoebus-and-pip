@@ -1,4 +1,5 @@
 import { state } from './state.js';
+import { readSits } from './habits.js';
 import { CHAPTERS } from '../chapters/index.js';
 
 const KEY = 'phoebusAndPip.save';
@@ -67,6 +68,7 @@ export function validate(d) {
     out.chapters[c.id] = {
       completed: r.completed === true,
       register: boolMap(r.register),
+      sits: readSits(r.sits, c.id),
       moments: boolMap(r.moments),
       route: typeof r.route === 'string' ? r.route : null,
       searched: boolMap(r.searched), // (Autumn: which of his places she has checked)
@@ -120,6 +122,7 @@ export function createSave(game, storage = null) {
       chapters[api.chapterId] = {
         completed: !!(prev.chapters && prev.chapters[api.chapterId] && prev.chapters[api.chapterId].completed) || api.done === true,
         register: { ...state.register },
+        sits: { ...state.sits },
         moments: { ...state.moments },
         route: state.route,
         searched: { ...((state.flags && state.flags.searched) || {}) },
@@ -199,6 +202,7 @@ export function createSave(game, storage = null) {
       }
       const prior = d && d.chapters[id];
       state.register = {};
+      state.sits = {};
       state.moments = {};
       state.route = null;
       api.pendingWorld = {};
@@ -225,6 +229,7 @@ export function createSave(game, storage = null) {
       state.hints = { ...d.hints };
       const c = d.chapters[api.chapterId] || { register: {}, moments: {}, route: null, world: {} };
       state.register = { ...c.register };
+      state.sits = { ...c.sits };
       state.moments = { ...c.moments };
       state.route = c.route;
       state.flags = {};

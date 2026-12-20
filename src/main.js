@@ -19,6 +19,10 @@ import { buildWinterGarden } from './world/winterGarden.js';
 import { buildWinterHall } from './world/winterHall.js';
 import { createBlanket } from './world/blanket.js';
 import { CameraRig } from './game/camera.js';
+import { createHabits } from './game/habits.js';
+import { createDaydream } from './game/daydream.js';
+import { createPet } from './game/pet.js';
+import { createGardenLife } from './game/gardenLife.js';
 import { Input } from './game/input.js';
 import { NavGrid } from './game/nav.js';
 import { Hotspots } from './game/hotspots.js';
@@ -243,6 +247,9 @@ game.stage = createStage(game);
 game.moments = createMoments(game, game.stage);
 game.tender = createTender(game);
 game.tenderScenes = createTenderScenes(game);
+game.pet = createPet(game);
+game.gardenLife = createGardenLife(game);
+game.daydream = createDaydream(game);
 game.toys = createToys(game); // (Summer's lesson toys: the Kick and the Song, played with taps)
 
 // ---------------- sound: the game's hooks into the audio engine (all through game/sound.js, which can never throw) ----------------
@@ -372,6 +379,7 @@ game.warm = (to, sec) => {
 // ---------------- chapter framework: save, players, verbs, Arts, dressing, growth ----------------
 game.save = createSave(game);
 game.save.load();
+game.habits = createHabits(game);
 if (game.save.data && game.save.data.audio) {
   snd.setMuted(game.save.data.audio.muted);
   if (game.save.data.audio.volume !== null) audio.setVolume({ master: game.save.data.audio.volume });
@@ -540,6 +548,10 @@ game.resetScene = () => {
   dl.cps = 80;
   dl.minHold = 0;
   game.human.ignore.clear();
+  game.input._cancel();
+  game.pet.reset();
+  game.gardenLife.reset();
+  game.daydream.reset();
   game.tender.reset();
   game.purrScripted = false;
   snd.loop('purr', false, { fade: 0.1 });
@@ -594,6 +606,7 @@ game.startChapter = (id, { again = false, title = false } = {}) => {
     state.arts = { ...c.arts };
     state.flags = { ...c.flags };
     state.register = {};
+    state.sits = {};
     state.moments = {};
     state.route = null;
   } else {
@@ -644,6 +657,10 @@ game.replay = () => {
   game.world.daff.nod.value.w = 0;
   game.pipAI.setBehavior('hold');
   game.pipAI.chase = null;
+  game.input._cancel();
+  game.pet.reset();
+  game.gardenLife.reset();
+  game.daydream.reset();
   game.tender.reset();
   game.purrScripted = false;
   chapter.start(0, { title: false });
@@ -704,10 +721,11 @@ function soundUpdate(dt) {
   const b = game.pip;
   const down = (c) => c.anim.sit + c.anim.lie + c.anim.curl + c.anim.flop > 0.8;
   const settled = !game.purrScripted && down(a) && down(b) && Math.hypot(a.pos.x - b.pos.x, a.pos.z - b.pos.z) < 1.4 && game.chapterDef.id === 'spring' && (/^(5|6)/.test(state.beat) || game.purrOk) && game.mode !== 'end';
-  if (!game.purrScripted && settled !== _purr) {
-    _purr = settled;
-    if (settled) snd.sfx('purrStart');
-    snd.loop('purr', settled, { volume: game.purrVolume || 0.35, fade: settled ? 1.5 : 0.8 });
+  const purring = settled || game.pet.purring;
+  if (!game.purrScripted && purring !== _purr) {
+    _purr = purring;
+    if (purring) snd.sfx('purrStart');
+    snd.loop('purr', purring, { volume: game.purrVolume || 0.35, fade: game.pet.purring ? 0.4 : settled ? 1.5 : 0.8 });
   } else if (game.purrScripted) _purr = false;
 }
 let _sprK = null;
@@ -841,7 +859,11 @@ function update(dt) {
     }
   }
   updateWet(game, dt);
+  game.input.updateHold();
+  game.pet.update(dt);
   game.tender.update(dt);
+  game.habits.update(dt);
+  game.daydream.update(dt);
   game.phoebus.anim.attention.update(game, game.phoebus, game.pip, dt);
   game.pip.anim.attention.update(game, game.pip, game.phoebus, dt);
   game.phoebus.update(dt);
@@ -888,6 +910,7 @@ function update(dt) {
   }
   game.fx.update(dt);
   game.sprinkler.update(dt);
+  game.gardenLife.update(dt);
   game.birds.update(dt);
   game.droplets.update(dt);
   game.world.update(dt);
@@ -914,7 +937,6 @@ function update(dt) {
   game.goal.update(dt);
   game.destMarker.update(dt);
   game.hotspots.update(dt);
-  if (game.mode !== 'play' && game.mode !== 'tree') game.hotspots.hideAll();
   // the cat flap swings while Pip is in the doorway
   {
     const p = game.pip.pos;
@@ -1021,7 +1043,21 @@ function updateLookUI(dt) {
     }
     lookUI.hintOn = ready && lookUI.hintT > 0.8;
   } else lookUI.hintOn = false;
-  ui.lookHint.classList.toggle('show', lookUI.hintOn);
+  // Let the first walk teach navigation before inviting a stroke.
+  const readyToPet = play && !lookUI.hintOn && state.hints.look && !state.hints.stroke &&
+    !game.input.order && !game.verbs.isOpen && !game.stage.busy && !game.moments.busy &&
+    !game.tender.sleep && game.cam.canLook() && game.player.speed < 0.1 && game.pipAI.enabled;
+  if (readyToPet || game.pet.active) lookUI.strokeT = (lookUI.strokeT || 0) + dt;
+  if (!state.hints.stroke && (game.pet.active || lookUI.strokeT > 5.5)) {
+    state.hints.stroke = true;
+    game.save.write();
+  }
+  const teachStroke = readyToPet && lookUI.strokeT > 1.8 && !game.pet.active;
+  if (teachStroke !== lookUI.stroke) {
+    lookUI.stroke = teachStroke;
+    ui.lookHint.textContent = teachStroke ? 'Stroke a cat or rub behind an ear' : 'Drag to look around · pinch to zoom';
+  }
+  ui.lookHint.classList.toggle('show', (lookUI.hintOn || teachStroke) && !game.pet.active);
   // quiet edge markers for sittable things not in the Register yet, off the screen, within 12 m (nearest first, three at most)
   const finds = ui.finds;
   let n = 0;

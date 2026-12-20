@@ -10,6 +10,7 @@ export function summerHotspots(game) {
   const A = L.allot;
   const list = [
     // ---------------- the garden ----------------
+    { id: 'bench', label: 'Bench', pts: [[L.bench.x, 0.9, L.bench.z]], r: 0.9, standR: 1.15, side: [1, 0] },
     { id: 'laundryBasket', label: 'Laundry basket', pts: [[S.laundryBasket.x, 0.4, S.laundryBasket.z]], r: 0.65, standR: 1.45 },
     { id: 'sunLounger', label: 'Sun lounger', pts: [[S.lounger.x, 0.55, S.lounger.z]], r: 1.15, standR: 1.6 },
     { id: 'lollyStick', label: 'Something pale', pts: [[S.lollyStick.x, 0.05, S.lollyStick.z]], r: 0.34, standR: 1.45, side: [0, -1], enabled: (g) => !g.state.flags.pipCarriesStick },

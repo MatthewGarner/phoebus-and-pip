@@ -71,8 +71,8 @@ export const LAYOUT = {
 };
 
 /**
- * SUMMER. The garden keeps Spring's house, fences, pear tree, shed, flagstone, doorstep and sprinkler; Spring's trough,
- * butt, bench, boots, gnome etc. are put away and the summer things below stand in their place (stage 4 scripts the verbs).
+ * SUMMER. The garden keeps Spring's house, fences, pear tree, shed, flagstone, bench, doorstep and sprinkler. Spring's trough,
+ * butt, boots, gnome etc. are put away and the summer things below stand in their place (stage 4 scripts the verbs).
  * The allotments are the same persistent map, beyond the far fence (z 12 .. 36), their own Collision and NavGrid
  * (`area: 'allot'`), joined through the knothole.
  */
@@ -264,6 +264,7 @@ function buildSummerObstacles(worn = false) {
     // (the washing line: walked round as if it came to the ground, but all there is to touch is the rope along the top: y0)
     { id: 'line', x: (L.line.x0 + L.line.x1) / 2, z: L.line.z, hw: (L.line.x1 - L.line.x0) / 2 + 0.1, hd: 0.12, vhw: (L.line.x1 - L.line.x0) / 2, vhd: 0.08, h: L.line.y, y0: L.line.y - 0.06 },
     { id: 'shedStep', x: L.shedStep.x, z: L.shedStep.z, hw: L.shedStep.hw, hd: L.shedStep.hd, vhw: L.shedStep.hw - 0.02, vhd: L.shedStep.hd - 0.02, h: L.shedStep.h },
+    { id: 'bench', x: L.bench.x, z: L.bench.z, hw: L.bench.hw, hd: L.bench.hd, vhw: 0.33, vhd: 0.95, h: 1.25 },
     { id: 'sunLounger', x: S.lounger.x, z: S.lounger.z, hw: S.lounger.hw + 0.03, hd: S.lounger.hd + 0.03, vhw: S.lounger.hw, vhd: S.lounger.hd, h: S.lounger.h },
     { id: 'lawnmower', x: S.mower.x, z: S.mower.z, hw: S.mower.hw + 0.03, hd: S.mower.hd + 0.03, vhw: S.mower.hw, vhd: S.mower.hd, h: S.mower.h },
     // the far fence with its hole: two boxes either side of the lane (fence boards 1.72 high; the arch above the hole is 'tall')
@@ -308,7 +309,7 @@ function buildSummerObstacles(worn = false) {
 
 /**
  * AUTUMN: Summer's map (the garden and the allotments), re-dressed. The summer things that would not be out in October are put
- * away (the sun lounger, the paddling pool); Spring's water butt and bench are back. The autumn things (the leaf pile, the
+ * away (the sun lounger, the paddling pool). Spring's water butt is back. The autumn things (the leaf pile, the
  * puddle, the conker, the fluffy bed) are in LAYOUT.autumn; only the leaf pile is solid, and only to walking (a cat goes into it
  * in its own scene).
  */
@@ -330,7 +331,6 @@ function buildAutumnObstacles() {
   o.circles = o.circles.filter((c) => !away.has(c.id));
   o.boxes = o.boxes.filter((b) => !away.has(b.id));
   o.circles.push({ id: 'butt', x: L.butt.x, z: L.butt.z, r: L.butt.r, rv: 0.75, h: 2.5 });
-  o.boxes.push({ id: 'bench', x: L.bench.x, z: L.bench.z, hw: L.bench.hw, hd: L.bench.hd, vhw: 0.33, vhd: 0.95, h: 1.25 });
   const P = L.autumn.leafPile;
   o.circles.push({ id: 'leafPile', x: P.x, z: P.z, r: P.r + 0.05, rv: P.r - 0.1, h: P.h - 0.12 });
   // the cobweb is strung across the way between the shed's corner and a cane: nobody walks through it
@@ -340,7 +340,7 @@ function buildAutumnObstacles() {
 }
 
 /**
- * WINTER: Summer's map (the garden and the allotments) under the first snow. Spring's trough (frozen), water butt and bench are back;
+ * WINTER: Summer's map (the garden and the allotments) under the first snow. Spring's trough (frozen) and water butt are back;
  * the summer things are put away. Winter's own things are in LAYOUT.winter: the snowman and the bird table are solid; the drift at the
  * foot of the doorstep and the hump of snow over the flagstone are solid only to walking (a cat goes into them in their own scenes).
  */
@@ -365,7 +365,6 @@ function buildWinterObstacles() {
   o.circles = o.circles.filter((c) => !away.has(c.id));
   o.boxes = o.boxes.filter((b) => !away.has(b.id));
   o.circles.push({ id: 'butt', x: L.butt.x, z: L.butt.z, r: L.butt.r, rv: 0.75, h: 2.5 });
-  o.boxes.push({ id: 'bench', x: L.bench.x, z: L.bench.z, hw: L.bench.hw, hd: L.bench.hd, vhw: 0.33, vhd: 0.95, h: 1.25 });
   o.boxes.push({ id: 'trough', x: L.trough.x, z: L.trough.z, hw: L.trough.hw, hd: L.trough.hd, vhw: L.trough.hw + 0.05, vhd: L.trough.hd + 0.05, h: 0.46 });
   o.circles.push({ id: 'snowman', x: W.snowman.x, z: W.snowman.z, r: W.snowman.r + 0.06, rv: W.snowman.r, h: 1.55 });
   o.circles.push({ id: 'birdTable', x: W.birdTable.x, z: W.birdTable.z, r: 0.24, rv: 0.07, h: W.birdTable.h });

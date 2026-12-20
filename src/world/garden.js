@@ -997,7 +997,9 @@ export function buildGarden(scene) {
   const motes = new THREE.Points(moteGeo, new THREE.PointsMaterial({
     map: moteTex, size: 5, sizeAttenuation: false, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false,
   }));
-  motes.frustumCulled = false;
+  // The particles stay inside this cylinder for their whole flight.
+  // A fixed enclosing sphere needs no scan of the moving buffer.
+  moteGeo.boundingSphere = new THREE.Sphere(new THREE.Vector3(F.x, 0, F.z).addScaledVector(sunDir, 4), 4.5);
   scene.add(motes);
 
   // ---------- falling petals from the pear tree ----------
@@ -1085,17 +1087,19 @@ export function buildGarden(scene) {
     const bk = world.beamK ?? 1;
     shaftMat.uniforms.uOpacity.value = (0.34 + Math.sin(time * 0.9) * 0.04 + world.beamBoost) * bk;
     motes.material.opacity = 0.51 * bk;
-    for (let i = 0; i < MOTES; i++) {
-      const m = moteData[i];
-      m.t += m.sp * dt;
-      if (m.t > 8) m.t = 0.2;
-      const sa = m.a + Math.sin(time * 0.35 + m.ph) * 0.18;
-      const sb = m.b + Math.cos(time * 0.3 + m.ph) * 0.18;
-      motePos[i * 3] = F.x + sunDir.x * m.t + moteU.x * sa + moteV.x * sb;
-      motePos[i * 3 + 1] = sunDir.y * m.t + moteU.y * sa + moteV.y * sb;
-      motePos[i * 3 + 2] = F.z + sunDir.z * m.t + moteU.z * sa + moteV.z * sb;
+    if (motes.visible && bk > .001) {
+      for (let i = 0; i < MOTES; i++) {
+        const m = moteData[i];
+        m.t += m.sp * dt;
+        if (m.t > 8) m.t = 0.2;
+        const sa = m.a + Math.sin(time * 0.35 + m.ph) * 0.18;
+        const sb = m.b + Math.cos(time * 0.3 + m.ph) * 0.18;
+        motePos[i * 3] = F.x + sunDir.x * m.t + moteU.x * sa + moteV.x * sb;
+        motePos[i * 3 + 1] = sunDir.y * m.t + moteU.y * sa + moteV.y * sb;
+        motePos[i * 3 + 2] = F.z + sunDir.z * m.t + moteU.z * sa + moteV.z * sb;
+      }
+      moteGeo.attributes.position.needsUpdate = true;
     }
-    moteGeo.attributes.position.needsUpdate = true;
     glow.material.opacity = (0.62 + Math.sin(time * 1.3) * 0.05 + world.beamBoost * 1.2) * bk;
     // petals
     for (let i = 0; i < petals.length; i++) {

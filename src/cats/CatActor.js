@@ -342,7 +342,7 @@ export class CatActor {
     let want = null;
     if (this.frozen > 0) this.frozen -= dt;
     else if (this.task) want = this._wantFromTask(dt);
-    else if (this.controller) want = this.controller(dt);
+    else if (this.controller && !this.anim.pet && !this.anim.daydream) want = this.controller(dt);
     if (this.tp) want = null;
 
     const px = this.pos.x;
@@ -360,7 +360,9 @@ export class CatActor {
       if (this.fwd < 0.02) this.fwd = 0;
       this.pos.x += Math.sin(this.heading) * this.fwd * dt;
       this.pos.z += Math.cos(this.heading) * this.fwd * dt;
-      if (this.faceTarget !== null && this.fwd < 0.3) {
+      // A resting controller can still have a previous turn pending.
+      // Keep the weight over the planted paws during a pat or a scratch.
+      if (this.faceTarget !== null && this.fwd < 0.3 && !this.anim.pet && !this.anim.daydream) {
         const ad = angDiff(this.heading, this.faceTarget);
         const m = this.turnRate * 0.8 * dt;
         this.heading += clamp(ad, -m, m);
@@ -564,6 +566,7 @@ export class CatActor {
       // uneven ground (a step edge): reach each planted paw down to the ground beneath it
       let moved = false;
       for (let i = 0; i < 4; i++) {
+        if (this.anim.daydream?.leg === i && this.anim.daydream.raise > .01) continue;
         const f = this.soles[i] - lowest;
         if (f > 0.004 && f < 0.4) {
           const len = d.legLen * legs[i].scale.y;

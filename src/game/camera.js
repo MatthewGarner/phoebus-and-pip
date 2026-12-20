@@ -733,6 +733,7 @@ export class CameraRig {
     cam.position.copy(this.pos);
     cam.lookAt(this.look);
     cam.updateMatrixWorld();
+    g.pet?.frame(cam, dt);
     this.updateOcclusion(dt);
   }
 }

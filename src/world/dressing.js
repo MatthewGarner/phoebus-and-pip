@@ -34,7 +34,7 @@ export function createDressing(game) {
   const springLawnMap = world.lawn.material.map;
   let summerLawn = null;
   const SPRING_ONLY_SECTIONS = ['cardboard box', 'boots', 'watering can + puddle', 'gnome', 'the escaped sock (lies on the lawn)', 'bucket', 'molehill', 'a small patch of sun', 'tennis ball', 'wheelbarrow', 'snail', 'frog', 'trowel (on the bench)', 'butterfly + a falling petal'];
-  const KEEP_IN_SUMMER = ['house', 'fenceL', 'fenceR', 'fenceF', 'tree', 'shed', 'pots', 'washingLine'];
+  const KEEP_IN_SUMMER = ['house', 'fenceL', 'fenceR', 'fenceF', 'tree', 'shed', 'pots', 'washingLine', 'bench'];
   world.allOccluders = world.occluders.slice();
   /** one season's world: what is in the garden, which occluders are live, where the sun is */
   const applyWorld = (name) => {
@@ -50,7 +50,7 @@ export function createDressing(game) {
       o.userData.seasonOk = v;
       o.visible = v;
     };
-    for (const id of ['trough', 'butt', 'bench', 'springDeco']) if (world.groups[id]) setVis(world.groups[id].mesh, !summer || (cold && (id === 'butt' || id === 'bench')) || (winter && id === 'trough'));
+    for (const id of ['trough', 'butt', 'springDeco']) if (world.groups[id]) setVis(world.groups[id].mesh, !summer || (cold && id === 'butt') || (winter && id === 'trough'));
     for (const o of world.springStatics) setVis(o, !summer);
     for (const m of world.variantMeshes.spring || []) setVis(m, !summer);
     for (const m of world.variantMeshes.summer || []) setVis(m, summer && !(cold && m.name === 'fenceF')); // (the far fence's hole is worn bigger by Autumn)
@@ -141,7 +141,7 @@ export function createDressing(game) {
     }
     // occluders (the camera's array is this very array)
     const keep = summer
-      ? [...world.allOccluders.filter((o) => KEEP_IN_SUMMER.includes(o.id) || (cold && (o.id === 'butt' || o.id === 'bench')) || (winter && o.id === 'trough')), ...game.summerGarden.occluders.filter((o) => !(cold && (o.id === 'lounger' || o.id === 'pool'))), ...game.allot.occluders, ...(winter && game.winterGarden ? game.winterGarden.occluders : [])]
+      ? [...world.allOccluders.filter((o) => KEEP_IN_SUMMER.includes(o.id) || (cold && o.id === 'butt') || (winter && o.id === 'trough')), ...game.summerGarden.occluders.filter((o) => !(cold && (o.id === 'lounger' || o.id === 'pool'))), ...game.allot.occluders, ...(winter && game.winterGarden ? game.winterGarden.occluders : [])]
       : world.allOccluders;
     // (the shed's eaves and step reach further than its box: seen from the house side of the garden its corner hides a cat walking past, so in Summer it fades a little sooner)
     const shed = world.allOccluders.find((o) => o.id === 'shed');

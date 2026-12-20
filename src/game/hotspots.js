@@ -77,6 +77,7 @@ export class Hotspots {
     this._goalE = this._entry('goal', { id: 'goal', label: 'Go here', standR: 0, kind: 'goal' }, 'goal', 'Go here');
     this._birdE = new Map();
     this._sp = [];
+    this.toReveal = [];
     this.headPoint = new THREE.Vector3();
     this.faces = [{}, {}];
   }
@@ -248,7 +249,8 @@ export class Hotspots {
     o.sx = (this.v.x * 0.5 + 0.5) * this.width;
     o.sy = (-this.v.y * 0.5 + 0.5) * this.height;
     const dist = this.camera.position.distanceTo(this.v.set(h.x, h.y, h.z));
-    const pxPerUnit = this.height / (2 * dist * Math.tan((this.camera.fov * Math.PI) / 360));
+    // The projection already includes the finger-centred close-up.
+    const pxPerUnit = this.height * .5 * this.camera.projectionMatrix.elements[5] / dist;
     o.rpx = Math.max(minRadius, h.r * pxPerUnit);
     return o;
   }
@@ -346,8 +348,14 @@ export class Hotspots {
   }
 
   update(dt) {
-    const list = this.collect();
     this.pressT = Math.max(0, (this.pressT || 0) - dt);
+    const { mode, pet, ui } = this.game;
+    if ((mode !== 'play' && mode !== 'tree') || pet.active || ui.book.isOpen) return this.hideAll();
+    if (this.hidden) {
+      this.root.style.visibility = '';
+      this.hidden = false;
+    }
+    const list = this.collect();
     // Even a dot on a distant prop can drift across a face in a close shot.
     // Fade the overlay at the actual projected head, keeping taps unchanged.
     let faceCount = 0;
@@ -380,11 +388,17 @@ export class Hotspots {
       if (!this.revealed.has(h.key)) {
         this.revealed.add(h.key);
         d.classList.remove('reveal');
-        void d.offsetWidth;
-        d.classList.add('reveal');
+        this.toReveal.push(d);
       }
       const near = this.pressT > 0 && Math.hypot(s.sx - this.pressX, s.sy - this.pressY) < Math.max(70, s.rpx * 1.4);
       d.classList.toggle('near', near);
+    }
+    // Restart the pooled dots together, with one layout read for the
+    // whole group when the player uncovers a new part of the garden.
+    if (this.toReveal.length) {
+      void this.root.offsetWidth;
+      for (const d of this.toReveal) d.classList.add('reveal');
+      this.toReveal.length = 0;
     }
     for (let i = n; i < this.pool.length; i++) if (this.pool[i].style.display !== 'none') this.pool[i].style.display = 'none';
   }
@@ -401,7 +415,9 @@ export class Hotspots {
   }
 
   hideAll() {
-    for (const d of this.pool) d.style.display = 'none';
+    if (this.hidden) return;
+    this.hidden = true;
+    this.root.style.visibility = 'hidden';
     this.label.style.opacity = '0';
   }
 }

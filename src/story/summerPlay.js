@@ -1,6 +1,7 @@
 // Summer: what the garden and the allotments say back. Same shapes as
 // springPlay.js. Verbs available this chapter: look, sit, knock, meow, and
 // once taught: kick, song, weave. A missing verb falls back to `fallback`.
+import { things as springThings } from './springPlay.js';
 
 export const register = {
   title: 'The Register of Things I Have Sat On',
@@ -9,6 +10,8 @@ export const register = {
 
 export const things = {
   // ---------------- the garden, in summer ----------------
+  // The bench stays out, the trowel has gone back in the shed.
+  bench: { name: springThings.bench.name, sit: springThings.bench.sit },
   laundryBasket: {
     name: 'The laundry basket',
     look: [[{ who: 'thought', text: 'Clean washing, straight off the line, still warm. They leave it out for me. They pretend they don\'t.' }]],

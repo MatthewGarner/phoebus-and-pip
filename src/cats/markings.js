@@ -28,6 +28,7 @@ const nap = makeNap();
 export function coatMaterial(radius = 0.25, part = 'limb') {
   const mat = lambert();
   mat.userData.coat = true;
+  if (part === 'body') mat.userData.comb = { value: new THREE.Vector2() };
   mat.onBeforeCompile = (shader) => {
     shader.uniforms.nap = { value: nap };
     shader.uniforms.brush = { value: brush };
@@ -35,6 +36,22 @@ export function coatMaterial(radius = 0.25, part = 'limb') {
     shader.vertexShader = shader.vertexShader
       .replace('#include <common>', '#include <common>\nuniform float radius; varying vec3 vNap;')
       .replace('#include <begin_vertex>', '#include <begin_vertex>\nvNap = position / radius;');
+    // Work in resting coordinates so a combed strip follows the
+    // shoulder as it arches. Re-use the nap and brush texture samples.
+    if (part === 'body') {
+      shader.uniforms.comb = mat.userData.comb;
+      shader.vertexShader = 'uniform vec2 comb; varying float vComb;\n' + shader.vertexShader.replace(
+        'vNap = position / radius;',
+        `vNap = position / radius;
+         vComb = 0.;
+         if (comb.y > .001) {
+           float lane = (position.z-comb.x)/radius;
+           vComb = comb.y * max(0., 1.-lane*lane) * smoothstep(.28,1.45,vNap.y);
+           vNap.z += .073*vComb;
+         }`
+      );
+      shader.fragmentShader = 'varying float vComb;\n' + shader.fragmentShader;
+    }
     shader.fragmentShader = shader.fragmentShader
       .replace(
         '#include <common>',
@@ -75,6 +92,7 @@ export function coatMaterial(radius = 0.25, part = 'limb') {
         '#include <opaque_fragment>',
         `
         float edge = 1.0 - max(0.,dot(normal,normalize(vViewPosition)));
+        ${part === 'body' ? 'outgoingLight += vec3(.037,.03,.026)*vComb*max(0.,1.+strokeValue*2.);' : ''}
         float velvet=edge*edge*(.16+.84*smoothstep(-.53,.8,normal.y));
         float dark=1.-smoothstep(.025,.4,diffuseColor.r);
         // Cool reflected colour in the shadows and honey on the tips.

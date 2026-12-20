@@ -630,11 +630,14 @@ export function createMoments(g, stage) {
   M.update = (dt) => {
     // the mouse follows Pip around
     mouseUpdate(dt);
-    if (M.disabled) return;
+    if (M.disabled || g.pet.active) return;
     // armed zoomies fire when he next walks away
     if (M.armed) {
       if (g.time - M.armed.t > 30) M.armed = null;
-      else if (free(true) && (g.input.order || P.speed > 1.0) && g.time - M.armed.t > 0.2) {
+      // Asking for the same seat again is not walking away. Don't
+      // swallow a second Sit before Pip gets to see it.
+      else if (g.input.order?.hotspot?.id !== M.armed.id && free(true) &&
+          (g.input.order || P.speed > 1.0) && g.time - M.armed.t > 0.2) {
         M.armed = null;
         g.input.clear();
         M.zoomies();
@@ -744,6 +747,7 @@ export function createMoments(g, stage) {
       ch.idle = Math.min(ch.idle + dt, 0) < 0 ? ch.idle + dt : 0;
       return;
     }
+    if (g.daydream.active || g.gardenLife.active || g.habits.active) return;
     ch.idle += dt;
     if (ch.idle < 8) return;
     // next entry that has not been played

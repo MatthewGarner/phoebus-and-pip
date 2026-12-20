@@ -25,13 +25,15 @@ export class Input {
 
     canvas.style.touchAction = 'none';
     this.ptrs = new Map(); // pointer id -> {x, y}: the fingers (or the mouse) that are down on the view
-    this.gest = null; // the current gesture: {kind: 'press' | 'pan' | 'pinch' | 'dead', ...}
+    this.gest = null; // the current gesture: {kind: 'press' | 'pet' | 'pan' | 'pinch' | 'dead', ...}
     this.samples = []; // recent pan samples {t, x, z} (world ground point of the drag) for the release velocity
     this._g0 = new THREE.Vector3();
     canvas.addEventListener('pointerdown', (e) => this._down(e));
     window.addEventListener('pointermove', (e) => this._move(e));
     window.addEventListener('pointerup', (e) => this._up(e, false));
     window.addEventListener('pointercancel', (e) => this._up(e, true));
+    window.addEventListener('blur', () => this._cancel());
+    document.addEventListener('visibilitychange', () => { if (document.hidden) this._cancel(); });
     canvas.addEventListener(
       'wheel',
       (e) => {
@@ -56,8 +58,7 @@ export class Input {
     return [e.clientX - r.left, e.clientY - r.top, r];
   }
 
-  _ground(px, py) {
-    const r = this.canvas.getBoundingClientRect();
+  _ground(px, py, r = this.canvas.getBoundingClientRect()) {
     this.ndc.set((px / r.width) * 2 - 1, -((py / r.height) * 2 - 1));
     this.ray.setFromCamera(this.ndc, this.game.camera);
     return this.ray.ray.intersectPlane(this.plane, this.hit) ? this.hit : null;
@@ -92,14 +93,20 @@ export class Input {
     if (this.ptrs.size === 1) {
       g.hotspots.pressNear(px, py);
       this.gest = { kind: 'press', id: e.pointerId, sx: px, sy: py, lx: px, ly: py, t0: performance.now(), mouse: e.pointerType === 'mouse' };
+      this.gest.cat = g.pet.pick(px, py);
+      this.gest.since = g.time;
       g.cam.touch();
     } else if (this.ptrs.size === 2) {
       const [a, b] = [...this.ptrs.values()];
       this._endPan(false);
+      g.pet.end(true);
       g.verbs.closeRing();
       g.cam.holdView(true);
       this.gest = { kind: 'pinch', d0: Math.max(20, Math.hypot(a.x - b.x, a.y - b.y)), z0: g.cam.zoomT };
-    } else if (this.gest) this.gest.kind = 'dead';
+    } else if (this.gest) {
+      g.cam.holdView(false);
+      this.gest.kind = 'dead';
+    }
   }
 
   /** a tap: one destination or hotspot (the whole of the old pointer-down behaviour) */
@@ -128,10 +135,31 @@ export class Input {
     if (p) this.orderGround(p.x, p.z, dbl);
   }
 
-  _groundAt(px, py, out) {
-    const p = this._ground(px, py);
+  _groundAt(px, py, out, rect) {
+    const p = this._ground(px, py, rect);
     if (!p) return null;
     return out.copy(p);
+  }
+
+  // The original tap fires on release. Commit only on a deliberate
+  // stroke on fur, or a quiet hold. A second finger always wins.
+  _stroke(gs, x, y) {
+    const g = this.game;
+    if (!g.pet.begin(gs.cat, gs.sx, gs.sy)) return false;
+    gs.kind = 'pet';
+    g.cam.holdView(true);
+    g.pet.move(x, y);
+    return true;
+  }
+
+  updateHold() {
+    const gs = this.gest;
+    if (!gs) return;
+    if (!this.game.cam.canLook() || this.game.ui.book.isOpen) return this._cancel();
+    if (gs.kind === 'press' && gs.cat && this.game.time - gs.since >= 0.29) {
+      const pt = this.ptrs.get(gs.id);
+      if (pt && !this._stroke(gs, pt.x, pt.y)) gs.cat = null;
+    }
   }
 
   _move(e) {
@@ -140,13 +168,15 @@ export class Input {
     const pt = this.ptrs.get(e.pointerId);
     if (!gs || !pt) return;
     if (g.mode !== 'play' || !g.cam.canLook()) return this._cancel();
-    const [px, py] = this._local(e);
+    const [px, py, rect] = this._local(e);
     pt.x = px;
     pt.y = py;
     if (gs.kind === 'press' && e.pointerId === gs.id) {
       const held = performance.now() - gs.t0;
       const thr = held < 350 ? 10 : 16; // a finger that rests jitters a little more than one that is on its way
-      if (Math.hypot(px - gs.sx, py - gs.sy) <= thr) return;
+      const dist = Math.hypot(px - gs.sx, py - gs.sy);
+      if (gs.cat && dist >= 5 && g.pet.pick(px, py) === gs.cat && this._stroke(gs, px, py)) return;
+      if (dist <= thr) return;
       gs.kind = 'pan';
       g.verbs.closeRing();
       g.cam.holdView(true);
@@ -155,10 +185,12 @@ export class Input {
       gs.lx = gs.sx;
       gs.ly = gs.sy;
     }
-    if (gs.kind === 'pan' && e.pointerId === gs.id) {
+    if (gs.kind === 'pet' && e.pointerId === gs.id) {
+      g.pet.move(px, py);
+    } else if (gs.kind === 'pan' && e.pointerId === gs.id) {
       // the ground point under the finger before and after this move, on the same camera: the view moves by the difference
-      const a = this._groundAt(gs.lx, gs.ly, this._g0);
-      const b = this._ground(px, py);
+      const a = this._groundAt(gs.lx, gs.ly, this._g0, rect);
+      const b = this._ground(px, py, rect);
       gs.lx = px;
       gs.ly = py;
       if (!a || !b) return;
@@ -203,6 +235,7 @@ export class Input {
   }
 
   _cancel() {
+    this.game.pet?.end(true);
     this._endPan(false);
     this.game.cam.holdView(false);
     this.ptrs.clear();
@@ -213,13 +246,16 @@ export class Input {
     const gs = this.gest;
     if (!this.ptrs.has(e.pointerId)) return;
     const g = this.game;
-    const [px, py] = this._local(e);
     this.ptrs.delete(e.pointerId);
     if (!gs) return;
     if (gs.kind === 'press' && e.pointerId === gs.id) {
       this.gest = null;
       g.cam.holdView(false);
       if (!cancelled && g.mode === 'play') this._tap(gs.sx, gs.sy);
+    } else if (gs.kind === 'pet' && e.pointerId === gs.id) {
+      g.pet.end(cancelled);
+      g.cam.holdView(false);
+      this.gest = null;
     } else if (gs.kind === 'pan' && e.pointerId === gs.id) {
       this._endPan(!cancelled);
       this.gest = this.ptrs.size ? { kind: 'dead' } : null;

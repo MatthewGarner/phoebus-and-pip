@@ -56,7 +56,7 @@ export class Bird {
     this.perch = null;
   }
 
-  placeOnPerch(p) {
+  placeOnPerch(p, spread = 0) {
     this._release();
     this.perch = p;
     p.owner = this;
@@ -66,7 +66,7 @@ export class Bird {
     this.state = 'perched';
     this.fl = null;
     this.gr = null;
-    this.spread = 0;
+    this.spread = spread;
   }
 
   placeOnGround(x, z, { stay = false } = {}) {
@@ -256,6 +256,8 @@ export class Bird {
     this.quiet += dt;
     g.life -= dt;
     this.hop = 0;
+    // While pulling at nest lining, the garden controller aims the bill.
+    if (g.collecting) return;
     if (g.sub === 'wait') {
       g.t -= dt;
       g.ph += dt;
@@ -383,7 +385,7 @@ export class Bird {
     }
     if (f.u >= 1) {
       this.settle = 1;
-      if (f.perch) this.placeOnPerch(f.perch);
+      if (f.perch) this.placeOnPerch(f.perch, this.spread);
       else this.placeOnGround(f.ground[0], f.ground[1], { stay: f.stay });
       this.pitch = 0;
       this.roll = 0;
@@ -395,10 +397,14 @@ export class Bird {
   _pose(dt) {
     const r = this.rig;
     const flying = this.state === 'flying';
-    const theta = flying ? Math.sin(this.flapPhase) * 0.85 * this.amp + 0.1 : 0;
-    for (const w of r.wings) {
-      w.mesh.quaternion.slerpQuaternions(w.fold, w.open, clamp(this.spread, 0, 1));
-      w.pivot.rotation.z = w.side * theta;
+    // Finish folding after touchdown, then leave both wings alone at rest.
+    if (flying || !this.folded) {
+      this.folded = !flying && this.spread < .0001;
+      const theta = flying ? Math.sin(this.flapPhase) * .85 * this.amp + .1 : 0;
+      for (const w of r.wings) {
+        w.mesh.quaternion.slerpQuaternions(w.fold, w.open, this.folded ? 0 : clamp(this.spread, 0, 1));
+        w.pivot.rotation.z = w.side * theta;
+      }
     }
     this.root.position.set(this.pos.x, this.pos.y + this.hop, this.pos.z);
     this.root.rotation.y = this.yaw;

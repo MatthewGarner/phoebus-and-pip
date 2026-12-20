@@ -542,7 +542,7 @@ export function createTender(g) {
   function idleUpdate(dt) {
     if (T.sleep) return;
     const near = Math.hypot(pip.pos.x - P.pos.x, pip.pos.z - P.pos.z) < 2.4;
-    const ok = scenery() && !g.input.order && P.speed < 0.1 && pip.speed < 0.3 && near && g.pipAI.enabled && P.frozen <= 0 && !(g.sprinkler.on || g.sprinkler.level > 0.05) && !g.ui.book.isOpen && !T.lookBack && g.tenderIdleOk !== false;
+    const ok = scenery() && !g.pet.active && !g.daydream?.active && !g.input.order && P.speed < 0.1 && pip.speed < 0.3 && near && g.pipAI.enabled && P.frozen <= 0 && !(g.sprinkler.on || g.sprinkler.level > 0.05) && !g.ui.book.isOpen && !T.lookBack && g.tenderIdleOk !== false;
     // (a player looking round the garden is not leaving them idle: any drag, pinch or touch starts the clock again)
     const touched = (g.input.ptrs && g.input.ptrs.size > 0) || g.cam.dragged !== T._dragged0;
     T._dragged0 = g.cam.dragged;
@@ -743,7 +743,7 @@ export function createTender(g) {
       }
       return;
     }
-    if (T.gazeT <= 0 && P.speed < 0.1 && d < 2.6 && !g.input.order) {
+    if (!g.pet.active && !g.daydream?.active && T.gazeT <= 0 && P.speed < 0.1 && d < 2.6 && !g.input.order) {
       T.hisGaze = { t: 0, blink: Math.random() < 0.4 };
       P.express('fond');
     }
@@ -758,7 +758,7 @@ export function createTender(g) {
     if (d > NOSE_FAR || pip.area !== P.area) T.noseApart = true;
     // (only once they are both on the same side of everything, in free play, and nothing is between them)
     // (never while he is walking somewhere the player sent him: it waits until he stands, and a tap ends it at once)
-    if (!T.noseApart || T.nose || d > NOSE_NEAR || !scenery() || !g.pipAI.enabled || T.lookBack || T.sleep || g.input.order || P.speed > 0.3) return;
+    if (!T.noseApart || T.nose || d > NOSE_NEAR || !scenery() || !g.pipAI.enabled || T.lookBack || T.sleep || g.habits?.active || g.pet.active || g.daydream.active || g.input.order || P.speed > 0.3) return;
     if (pip.area !== P.area || pip.crossing || P.crossing || pip.tailLow || P.tailLow) return;
     if (pip.col.blocked((pip.pos.x + P.pos.x) / 2, (pip.pos.z + P.pos.z) / 2, 0.15)) return;
     T.noseApart = false;

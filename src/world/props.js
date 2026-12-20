@@ -1,3 +1,4 @@
+import { hangTowel } from './towel.js';
 import * as THREE from 'three';
 import { GeoBatch, lambert, unit, cyl, clamp, lerp, damp } from '../util/geo.js';
 import { LAYOUT as L } from './layout.js';
@@ -685,17 +686,24 @@ export function createProps(game) {
       bat.add(cyl(0.012, 0.012, Math.hypot(x1 - x0, y1 - y0) + 0.01, 4), 0xf4f4f0, [(x0 + x1) / 2, (y0 + y1) / 2, L.line.z], [0, 0, Math.PI / 2 - Math.atan2(y1 - y0, x1 - x0)]);
     }
     const lineMat = lambert();
+    const towel = hangTowel(scene, bat, lineY, lambert());
     const lineMesh = gmesh(bat, lineMat);
     scene.add(lineMesh);
-    const mats = [lineMat];
+    const mats = [lineMat, towel.m, towel.peg.material];
     const cloth = (x, build) => {
       const m = lambert();
       mats.push(m);
       const g = new THREE.Group();
       g.position.set(x, lineY(x), L.line.z);
-      const b = new GeoBatch();
-      build(b);
-      g.add(gmesh(b, m));
+      if (build.isBufferGeometry) {
+        const mesh = new THREE.Mesh(build, m);
+        mesh.castShadow = mesh.receiveShadow = true;
+        g.add(mesh);
+      } else {
+        const b = new GeoBatch();
+        build(b);
+        g.add(gmesh(b, m));
+      }
       scene.add(g);
       return { g, sw: new Spring(26, 1.4), ph: Math.random() * 6, x, m };
     };
@@ -709,13 +717,6 @@ export function createProps(game) {
       b.box(0.04, 0.07, 0.1, 0xe8c15a, [-0.12, 0.0, 0]);
       b.box(0.04, 0.07, 0.1, 0xe8c15a, [0.12, 0.0, 0]);
     });
-    const towel = cloth(5.5, (b) => {
-      b.rbox(0.5, 0.56, 0.05, 0xf4a7b6, [0, -0.29, 0], undefined, undefined, 0.02);
-      b.rbox(0.51, 0.08, 0.055, 0xffffff, [0, -0.19, 0], undefined, undefined, 0.015);
-      b.rbox(0.51, 0.08, 0.055, 0xffffff, [0, -0.4, 0], undefined, undefined, 0.015);
-      b.box(0.04, 0.07, 0.08, 0xe8c15a, [-0.12, 0.0, 0]);
-      b.box(0.04, 0.07, 0.08, 0xe8c15a, [0.12, 0.0, 0]);
-    });
     const sockGeo = (b) => {
       b.rbox(0.13, 0.32, 0.05, 0xd9443a, [0, -0.17, 0], undefined, undefined, 0.02);
       b.rbox(0.135, 0.05, 0.055, 0xffffff, [0, -0.1, 0], undefined, undefined, 0.012);
@@ -724,16 +725,36 @@ export function createProps(game) {
       b.box(0.04, 0.07, 0.07, 0xe8c15a, [0, 0, 0]);
     };
     const sockA = cloth(4.7, sockGeo);
-    const sockB = cloth(4.95, sockGeo);
-    const cloths = [shirt, towel, sockA, sockB];
+    const sockB = cloth(4.95, sockA.g.children[0].geometry);
+    const cloths = [shirt, sockA, sockB];
     const bx = (x0, y0, z0, x1, y1, z1) => new THREE.Box3(new THREE.Vector3(x0, y0, z0), new THREE.Vector3(x1, y1, z1));
     world.occluders.push({ id: 'washingLine', boxes: [bx(L.line.x0 - 0.2, 0.8, L.line.z - 0.2, L.line.x1 + 0.2, 1.95, L.line.z + 0.2)], materials: mats, fade: 1, target: 1 });
     P.line = reg({
-      shirt, towel, sockA, sockB, cloths, lineY,
-      sockGone: false,
+      shirt, towel, sockA, sockB, cloths: [shirt, towel, sockA, sockB], lineY,
+      sockGone: false, gustTime: -1,
+      gust() {
+        if (this.gustTime !== -1) return;
+        this.gustTime = 0;
+        shirt.sw.kick(-2.55);
+        snd.sfx('whoosh', { volume: .21, pitch: .84 });
+      },
       update(dt) {
+        const t = this.gustTime;
+        if (t >= 0 && t < 4) {
+          this.gustTime = Math.min(4, t + dt);
+          if (t < .12 && this.gustTime >= .12) {
+            sockA.sw.kick(-3.25);
+            sockB.sw.kick(-3.9);
+          }
+          if (t < 1.15 && this.gustTime >= 1.15 && game.mode === 'play') {
+            snd.sfx('knock', { volume: .16, pitch: 1.85 });
+          }
+          towel.pose(this.gustTime);
+        }
+        towel.g.rotation.x = towel.swing + .035 * Math.sin(.9 * P.time + 2);
+
         for (const c of cloths) {
-          c.sw.update(dt);
+          if (Math.abs(c.sw.v) + Math.abs(c.sw.x) > .0005) c.sw.update(dt);
           const breeze = Math.sin(P.time * 0.9 + c.ph) * 0.035 + Math.sin(P.time * 2.3 + c.ph * 2) * 0.012;
           c.g.rotation.x = c.sw.x + breeze;
           c.g.rotation.z = c.sw.x * 0.18;
@@ -742,6 +763,8 @@ export function createProps(game) {
       },
       reset() {
         this.sockGone = false;
+        this.gustTime = -1;
+        towel.pose(0);
         for (const c of cloths) c.sw.reset();
       },
     });
