@@ -954,7 +954,7 @@ export function createChapter(g) {
           snd.sfx('dinnerSong', { pan: g.panOf ? g.panOf(phoebus.pos.x, 0.5, phoebus.pos.z) : 0 });
           pip.express('startled');
           pip.lookAtPoint(phoebus.pos.x, phoebus.pos.z, 0.3);
-          for (const [t0, sz] of [[0.85, 0.5], [1.5, 0.62], [2.2, 0.7]]) g.wait(t0).then(() => g.stage.puffAt(phoebus, sz));
+          g.stage.songPuffs(phoebus);
           g.wait(1.0).then(scatterBirds);
           g.wait(1.9).then(scatterBirds);
           await pl;
@@ -992,10 +992,10 @@ export function createChapter(g) {
             const b = pip.play('song', { variant: 'pip', dur: 3.3 });
             snd.sfx('dinnerSong');
             snd.sfx('dinnerSongPip', { volume: 0.8 });
-            for (const t0 of [0.85, 1.5, 2.2]) g.wait(t0).then(() => {
-              g.stage.puffAt(phoebus, 0.5);
-              g.stage.puffAt(pip, 0.26);
-            });
+            for (const t0 of [.85, 1.5, 2.2]) {
+              g.stage.puffAt(phoebus, .5, null, t0);
+              g.stage.puffAt(pip, .26, null, t0);
+            }
             g.wait(1.0).then(scatterBirds);
             await Promise.all([a, b]);
             pip.express('happy');
@@ -1008,8 +1008,11 @@ export function createChapter(g) {
             await pip.play('squeak', { dur: 1.0 });
             const sg = pip.play('song', { variant: 'long', dur: 5.4 });
             snd.sfx('dinnerSongPip', { volume: 0.8 });
-            g.wait(2.2).then(() => snd.sfx('dinnerSongPip', { volume: 0.7, pitch: 0.96 }));
-            for (const t0 of [0.9, 2.1, 3.4, 4.6]) g.wait(t0).then(() => g.stage.puffAt(pip, 0.26));
+            for (const t0 of [.9, 2.1]) g.stage.puffAt(pip, .26, null, t0);
+            g.wait(2.2).then(() => {
+              snd.sfx('dinnerSongPip', { volume: .7, pitch: .96 });
+              for (const t0 of [1.2, 2.4]) g.stage.puffAt(pip, .26, null, t0);
+            });
             await sg;
             pip.express('happy');
           },

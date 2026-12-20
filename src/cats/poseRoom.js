@@ -4,6 +4,7 @@ import { CatActor } from './CatActor.js';
 import { DURATIONS, EXPR } from './animate.js';
 import { phoebusAppearance, pipAppearance } from './appearance.js';
 import { solveTail } from './tailSolve.js';
+import { LAYOUT } from '../world/layout.js';
 import { CHAPTERS } from '../chapters/index.js';
 
 const stages = [['Phoebus', 1], ...CHAPTERS.map((c) => ['Pip · ' + c.season, c.pip.scale])];
@@ -63,7 +64,7 @@ function show(i, pose, expression = 'neutral') {
   anim.flick = 0;
   anim.noBlink = anim.noFlick = true;
   motion = pose;
-  actor.mode = modes.includes(pose) ? pose : pose === 'knead' ? 'lie' : 'stand';
+  actor.mode = modes.includes(pose) ? pose : pose === 'knead' || pose === 'rub' ? 'lie' : 'stand';
   speed = actor.fwd = speeds[pose] || 0;
   anim.knead = +(pose === 'knead');
   anim.update(4, speed);
@@ -157,7 +158,20 @@ function surface(mesh) {
 function scan() {
   const r = actor.rig;
   const feet = r.legs.map((l) => surface(l.userData.foot.children[0]));
+  // Test the animated coat in the skull's own coordinates. Even a
+  // fully extended throat needs a patch tucked under the skull. This
+  // catches gaps that can't be seen by a floor or collision check.
+  const toSkull = new THREE.Matrix4().copy(r.head.matrixWorld).invert().multiply(r.body.matrixWorld);
+  const v = new THREE.Vector3(), headRadius = r.dims.headR;
+  let nearest = Infinity;
+  const end = r.body.userData.skinVertices;
+  for (let i = Math.floor(.63 * end); i < end; i += 3) {
+    r.body.getVertexPosition(i, v).applyMatrix4(toSkull);
+    v.z -= .3 * headRadius;
+    nearest = Math.min(nearest, v.lengthSq());
+  }
   const parts = {
+    nape: (.79 * headRadius - Math.sqrt(nearest)) * actor.bodyScale,
     paws: Math.min(...feet),
     legs: surface(r.limbs),
     coat: surface(r.body),
@@ -184,18 +198,43 @@ async function samplePoses(progress) {
     for (const pose of poses) {
       show(i, pose);
       const duration = DURATIONS[pose] || (pose === 'knead' ? 2 : pose === 'blink' ? 2.6 : 0);
-      const count = speed ? 24 : duration ? Math.ceil(duration * 5) : 1;
+      const fast = ['tailChase', 'hop', 'pounce', 'leap', 'tumble', 'shake', 'rub', 'pat'].includes(pose);
+      const trough = i <= 1 && pose === 'rim';
+      const distance = i === 0 ? .575 : .305;
+      const count = trough ? 72 : speed ? 24 : pose === 'rim' ? 24 : duration ? Math.ceil(duration * (fast ? 24 : 5)) : 1;
       const row = { cat: stages[i][0], pose, count };
       for (let f = 0; f < count; f++) {
         actor.anim.phase = (f * Math.PI * 2) / count;
-        tick(duration / count);
+        if (trough && f >= 24) {
+          // Dab for one second, then lower the forepaws on the way
+          // back down. Testing the two end poses misses wrist pops.
+          if (f === 24) actor.anim.play('pat');
+          if (f === 48) actor.mode = 'stand';
+          actor.look(0, .24);
+          actor.reachRim(distance + .55 * THREE.MathUtils.smoothstep(f, 43, 62));
+          tick(1/24);
+        } else if (pose === 'rim') {
+          if (trough) actor.reachRim(distance);
+          actor.look(1.3 * Math.sin(f * Math.PI / 12), .24);
+          tick(.12);
+        } else tick(duration / count);
         const sample = scan();
+        if (trough) {
+          const [left, right] = actor.rig.legs;
+          const gap = leg => surface(leg.userData.foot.children[0]) - LAYOUT.trough.rim - .045;
+          if (f > 0 && f < 24 && Math.max(Math.abs(gap(left)), Math.abs(gap(right))) > .008)
+            issues.push({ cat: row.cat, pose, frame: f, part: 'stone contact' });
+          if (f === 35 && surface(right.userData.foot.children[0]) > LAYOUT.trough.water)
+            issues.push({ cat: row.cat, pose, frame: f, part: 'missed water' });
+          if (f >= 48 && Math.max(left.scale.y, right.scale.y) > 1.5)
+            issues.push({ cat: row.cat, pose, frame: f, part: 'stretched foreleg' });
+        }
         for (const [part, value] of Object.entries(sample)) {
           const m = value / actor.bodyScale;
           if (!Number.isFinite(m) || m < (row[part] ?? Infinity)) row[part] = m;
         }
       }
-      for (const part of ['head', 'ears', 'coat', 'paws', 'legs', 'separation', 'tail']) {
+      for (const part of ['head', 'ears', 'coat', 'paws', 'legs', 'separation', 'tail', 'nape']) {
         if (!Number.isFinite(row[part]) || row[part] < -0.005)
           issues.push({ cat: row.cat, pose, part, depth: +(-row[part]).toFixed(4) });
       }
@@ -230,10 +269,11 @@ el('check').onclick = async () => {
     report.textContent = 'Checking pose ' + n + ' of ' + total + '…';
   });
   report.textContent =
-    frames + ' frames · ' + (issues.length ? issues.length + ' contacts to inspect' : 'Floor clearance and paw spacing passed');
+    frames + ' frames · ' + (issues.length ? issues.length + ' contacts to inspect' : 'Neck, floor clearance and paw spacing passed');
   for (const issue of issues) {
     const line = document.createElement('p');
-    line.textContent = [issue.cat, issue.pose, issue.part, issue.depth].join(' · ');
+    const at = issue.frame == null ? issue.depth : 'frame ' + issue.frame;
+    line.textContent = [issue.cat, issue.pose, issue.part, at].join(' · ');
     report.append(line);
   }
 };

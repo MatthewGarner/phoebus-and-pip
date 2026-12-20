@@ -164,8 +164,7 @@ export function createMoments(g, stage) {
     world.trough.showFace('phoebus', true);
     await c.line(0, async () => {
       P.look(0, 0.7);
-      await c.play('pat', { dur: 0.8 });
-      world.trough.ripple(T.x - 0.1, T.z - 0.2, 3);
+      await c.patWater(.8);
       await c.wait(0.3);
       // a frog comes out at head height
       frog.visible = true;

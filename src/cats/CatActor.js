@@ -17,8 +17,12 @@ function heelHeight(leg) {
   const { foot, outline } = leg.userData;
   const e = foot.children[0].matrixWorld.elements;
   let y = Infinity;
-  for(let i=0; i<outline.length; i+=3)
-    y = Math.min(y, e[1]*outline[i] + e[5]*outline[i+1] + e[9]*outline[i+2]);
+  // Rolled-over paws can land on the edge of a raised pad. Only
+  // pay for those extra vertices when the sole is actually tilted.
+  const points = e[5] < .97 * Math.hypot(e[1], e[5], e[9])
+    ? foot.children[0].geometry.attributes.position.array : outline;
+  for (let i = 0; i < points.length; i += 3)
+    y = Math.min(y, e[1]*points[i] + e[5]*points[i+1] + e[9]*points[i+2]);
   return e[13]+y;
 }
 
@@ -453,6 +457,13 @@ export class CatActor {
       if (close && Math.abs(sideOf) > 0.12) this._wrapSign = sideOf > 0 ? 1 : -1; // other on the left: wrap right (+1)
       else if (Math.hypot(other.pos.x - this.pos.x, other.pos.z - this.pos.z) > 2.8) this._wrapSign = 1;
     }
+    // On the bench the open side takes precedence. A sweep towards
+    // the backrest can trap the tip behind it while the hips turn.
+    const b = LAYOUT.bench;
+    if (this.supportY !== null && Math.abs(this.pos.x-b.x) < b.hw && Math.abs(this.pos.z-b.z) < b.hd) {
+      const across = Math.cos(this.heading);
+      if (Math.abs(across) > .25) this._wrapSign = across < 0 ? 1 : -1;
+    }
     this.anim.wrapSign = damp(this.anim.wrapSign, this._wrapSign || 1, 5, dt);
     // while any of the tail can still be inside the doorway it trails low and flat
     // through the hole in the far fence: down low as the head reaches it, squeezed through, and up again once she is out the other side
@@ -480,11 +491,6 @@ export class CatActor {
       this.anim.lookYaw = clamp(angDiff(this.heading, Math.atan2(lt.x - this.pos.x, lt.z - this.pos.z)), -1.3, 1.3);
       this.anim.lookPitch = lt.pitch;
     }
-    if (this.anim.yawCarry) {
-      this.heading += this.anim.yawCarry;
-      if (this.faceTarget !== null) this.faceTarget += this.anim.yawCarry;
-      this.anim.yawCarry = 0;
-    }
     if (this.perchFn) {
       this.supportY = this.perchFn(this);
       if (this._hang) {
@@ -501,6 +507,15 @@ export class CatActor {
       }
     }
     this.anim.perch = this.supportY !== null ? 1 : 0;
+    this.anim.rimEdge = null;
+    if (this.mode === 'rim' || this.anim.rim > .001) {
+      const trough = LAYOUT.trough;
+      const distance = trough.x - trough.hw - this.pos.x;
+      if (this.game.chapterDef.id === 'spring' && Math.abs(this.pos.z - trough.z) < trough.hd &&
+          distance > 0 && distance < 1 && Math.sin(this.heading) > .96) {
+        this.reachRim(distance);
+      }
+    }
     this.anim.update(dt, this.fwd);
     // The forepaws land half a stride apart at a walk, but close together
     // in a bound. Use each actual gait offset and schedule for audio latency.
@@ -523,6 +538,13 @@ export class CatActor {
     }
 
     this.placeRig();
+  }
+
+  reachRim(distance) {
+    const edge = this._edge ||= {};
+    edge.height = LAYOUT.trough.rim + .045 - this.lift;
+    edge.z = clamp(distance - .016, .21 * this.bodyScale, 1.78 * this.dims.legLen);
+    this.anim.rimEdge = edge;
   }
 
   placeRig() {
@@ -549,7 +571,9 @@ export class CatActor {
     const hAt = sy !== null ? () => sy : (x, z) => world.heightAt(x, z);
     const d = this.rig.dims;
     const legs = this.rig.legs;
-    const planted = this.fwd < 0.5 && !this.anim.busy && (this.anim.mode === 'stand' || this.anim.mode === 'sit');
+    // Stand starts before the wrists are down. Terrain correction would
+    // otherwise stretch both raised forelegs to reach the grass.
+    const planted = this.anim.rim < .02 && this.fwd < 0.5 && !this.anim.busy && (this.anim.mode === 'stand' || this.anim.mode === 'sit');
     let lowest = 1e9;
     for (let pass = 0; pass < 2; pass++) {
       lowest = 1e9;
@@ -594,7 +618,10 @@ export class CatActor {
       for (const ear of ears) lowest = Math.min(lowest, clearance(ear.children[0], hAt));
     }
     // lowest is measured with the root at y=0, so this lift puts it on the ground
-    this.lift = -lowest;
+    // Rig contact corrects any vertical offset applied to the torso.
+    // Add the ballistic arc only after grounding the folded pose.
+    const flight = this.airY === 0 && this.rigY === null ? a.pose.flight * this.root.scale.y : 0;
+    this.lift = -lowest + flight;
 
     // Project the contact shadow onto the actual support plane.
     const k = this.root.scale.y;
@@ -604,11 +631,12 @@ export class CatActor {
     // The contact shadow belongs on the surface. A fixed offset above
     // the belly lift slices a dark band through the toes in close shots.
     const floor = hAt(this.pos.x, this.pos.z) - this.lift;
-    this.blob.setMatrixAt(0, _shadow.makeScale(1.86*r, 1, 2.6*r).setPosition(0, (floor+.006)/k, 0));
+    const shadow = r / (1 + flight * .8);
+    this.blob.setMatrixAt(0, _shadow.makeScale(1.86*shadow, 1, 2.6*shadow).setPosition(0, (floor+.006)/k, 0));
     for (let i = 0; i < legs.length; i++) {
       const leg = legs[i];
       _v.set(0, -d.legLen - .25*d.legR, .55*d.legR).applyMatrix4(leg.matrixWorld).applyMatrix4(_toRoot);
-      const gap = this.soles[i] - lowest;
+      const gap = this.soles[i] - lowest + flight;
       const size = d.legR * 5.9 * clamp(1 - gap / (.14*k),0,1);
       const y = (hAt(leg.userData.paw.matrixWorld.elements[12],leg.userData.paw.matrixWorld.elements[14]) - this.lift + .003)/k;
       _shadow.makeScale(size,1,size*1.35).setPosition(_v.x,y,_v.z);

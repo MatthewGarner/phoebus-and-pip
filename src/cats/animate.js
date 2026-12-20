@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { bound, chase, chaseSteps } from './play.js';
 import { Attention } from './attention.js';
 import { clamp, damp, lerp } from '../util/geo.js';
 
@@ -14,7 +15,7 @@ const smooth = (a, b, x) => {
   return t * t * (3 - 2 * t);
 };
 
-export const DURATIONS = { lickTail: 3.6, stretch: 2.4, shake: 1.15, tumble: 1.8, pat: 1.0, pounce: 1.0, leap: 0.55, hop: 0.5, tailChase: 4.6, groom: 3.6, lickHead: 3.4, swipe: 1.5, meow: 1.4, jump: 0.7, dig: 2.0, sneeze: 0.9, flinch: 0.7, nod: 0.8, wiggle: 0.9, kick: 7.0, song: 2.9, squeak: 1.5, eat: 3.0, drop: 0.9 };
+export const DURATIONS = { lickTail: 3.6, stretch: 2.4, shake: 1.15, tumble: 1.8, rub: 1.85, pat: 1.0, pounce: 1.0, leap: 0.55, hop: 0.5, tailChase: 4.6, groom: 3.6, lickHead: 3.4, swipe: 1.5, meow: 1.4, jump: 0.7, dig: 2.0, sneeze: 0.9, flinch: 0.7, nod: 0.8, wiggle: 0.9, kick: 7.0, song: 2.9, squeak: 1.5, eat: 3.0, drop: 0.9 };
 const SIT_PITCH = 0.95;
 /** actions that are a voice: a sound played with one is bound to it (see bindCue) */
 const VOICED = new Set(['meow', 'song', 'squeak']);
@@ -51,6 +52,7 @@ export const EXPR = {
 const KEYS = Object.keys(BASE);
 
 const P0 = () => ({
+  track: 0, turnFeet: 0, fan: 0, flick: 0, flight: 0, fold: 0, grab: 0,
   dy: 0, roll: 0, torsoPitch: 0, torsoYaw: 0, headPitch: 0, headYaw: 0, headRoll: 0,
   flail: 0, patLeg: 0, earBack: 0, earBackR: 0, tailWhip: 0, stretch: 0, eyesWide: 0, spin: 0,
   crouch: 0, jaw: 0, legUp: 0, legSweep: 0, legFace: 0, pupil: 0, legIdx: 1,
@@ -72,10 +74,10 @@ export class CatAnimator {
     this.mode = 'stand';
     this.exprName = 'neutral';
     this.e = { ...BASE };
-    // 'rim' mode (forepaws up on a ledge, chin over the water): tuned for a ~0.45 high rim; see CatActor/chapter
     // curled-up crescent: head tucked into the flank, nose toward the hips, tail laid round to rest across the nose
-    this.curlK = { body: 0.35, yaw: 2.3, neckX: 0.13, neckZ: -0.2, neckY: -0.02, pitch: 0.55, roll: 0.3, tail: 1.3, tailYaw: 0, tailX0: 2.2 };
-    this.rimK = { pitch: 0.6, legAng: -1.9, legScale: 0.9, spread: 0.05, head: 0.4, reach: 0.3, lift: 0.03 };
+    this.curlK = { body: 0.35, yaw: 2.3, neckX: .48 * rig.dims.bodyW, neckZ: -.4 * rig.dims.bodyL, neckY: -.067 * rig.dims.bodyH, pitch: 0.55, roll: 0.3, tail: 1.3, tailYaw: 0, tailX0: 2.2 };
+    // Forepaws up on a ledge and chin over the water
+    this.rimK = { pitch: .57, legAng: -1.9, legScale: .9, spread: .05, head: .4 };
     this.t = Math.random() * 10;
     this.phase = 0;
     this.corner = 0;
@@ -109,7 +111,6 @@ export class CatAnimator {
     this.tailCurl = 0; // set by the actor when the tail would hit something: it wraps instead
     this.whiskerFold = 0;
     this.noBlink = false;
-    this.yawCarry = 0;
     this.footLeg = 2; // a hind foot that can dangle (into the trough) and be shaken
     this.footDip = 0;
     this._footDip = 0;
@@ -153,6 +154,7 @@ export class CatAnimator {
   /** snap every blend to its target (used when a cat is re-placed, e.g. Play again) */
   reset() {
     this.attention.reset();
+    this.rimEdge = null;
     this.corner = 0;
     this.sit = this.lie = this.flop = this.curl = this.rim = 0;
     this.flopSide = 1;
@@ -177,7 +179,6 @@ export class CatAnimator {
     this.noBlink = false;
     this.wet = 0;
     this.action = null;
-    this.yawCarry = 0;
     this.footDip = this._footDip = this.footShake = 0;
     this.cross = this._cross = 0;
     this.dive = this._dive = 0;
@@ -560,132 +561,78 @@ export class CatAnimator {
         a.t = a.dur;
       } else {
         this.action = null;
-        if (a.name === 'tailChase') this.yawCarry += Math.PI;
         a.resolve();
         return P;
       }
     }
     switch (a.name) {
       case 'shake': {
-        const env = smooth(0, 0.1, u) * (1 - smooth(0.8, 1, u));
-        P.torsoYaw = Math.sin(t * 46) * 0.6 * env;
-        P.roll = Math.sin(t * 40 + 1) * 0.07 * env;
-        P.headYaw = -Math.sin(t * 46) * 0.35 * env;
-        P.earBack = 0.6 * env;
-        P.tailWhip = 0.6 * env * Math.sin(t * 30);
-        P.eyesWide = -0.5 * env;
+        // The head starts a shake. The shoulders, hips and loose ear
+        // tips follow it in sequence, losing amplitude on each pass.
+        const strength = smooth(0, .12, u) * (1 - smooth(.55, 1, u));
+        const phase = TAU * (3.9*u + .6*u*u);
+        P.torsoYaw = .21 * strength * Math.sin(phase - 1.34);
+        P.roll = .076 * strength * Math.sin(phase - 2.35);
+        P.headYaw = .43 * strength * Math.sin(phase);
+        P.headRoll = .26 * strength * Math.sin(phase - .16);
+        P.earBack = strength * (.45 + .24 * Math.cos(phase - .73));
+        P.earBackR = -.24 * strength * Math.cos(phase - .73);
+        P.tailWhip = .23 * strength * Math.sin(phase - 3);
+        P.eyesWide = -.97 * strength;
         break;
       }
       case 'tumble': {
-        const R = 1.75;
-        if (u < 0.18) {
-          P.torsoPitch = 0.6 * smooth(0, 0.18, u);
-          P.dy = -0.04;
-        } else if (u < 0.5) {
-          const s = smooth(0.18, 0.5, u);
-          P.roll = -R * s;
-          P.torsoPitch = 0.6 * (1 - s);
-          P.dy = -L * 0.5 * s;
-          P.flail = s;
-        } else if (u < 0.72) {
-          P.roll = -R;
-          P.dy = -L * 0.5;
-          P.flail = 0.35 * Math.sin(t * 9) * 0.5 + 0.2;
-          P.eyesWide = 0.5;
-        } else {
-          const s = smooth(0.72, 0.9, u);
-          const k = Math.min(1, (u - 0.72) / 0.28);
-          P.roll = -R * (1 - s);
-          P.dy = -L * 0.5 * (1 - s) + Math.sin(k * Math.PI) * 0.4;
-          P.stretch = 0.18 * Math.sin(k * Math.PI);
-          P.eyesWide = 1;
-        }
+        // Stumble onto one shoulder, tuck, scrabble, then push back
+        // upright. Keep her proportions through the recovery.
+        const trip = smooth(0,.13,u) * (1-smooth(.15,.36,u));
+        const side = smooth(.1,.45,u) * (1-smooth(.62,.91,u));
+        const paws = smooth(.21,.47,u) * (1-smooth(.59,.86,u));
+        const push = smooth(.61,.75,u) * (1-smooth(.76,.94,u));
+        P.roll = -1.56 * side - .14 * paws * Math.sin(27*u);
+        P.torsoPitch = .18 * trip - .09 * push;
+        P.headPitch = .21 * trip - .2 * push;
+        P.headRoll = .45 * side;
+        P.dy = -L * (.13 * trip + .31 * side - .11 * push);
+        P.flail = .43 * paws;
+        P.crouch = .54 * trip + .31 * push;
+        P.earBack = .53 * side;
+        P.eyesWide = .78 * smooth(.04,.17,u) * (1-smooth(.87,1,u));
+        break;
+      }
+      case 'rub': {
+        // Cheek first, then the shoulder. A second, smaller rub in
+        // the leaves before he tucks his paws back underneath him.
+        const cheek = smooth(0,.19,u) * (1 - smooth(.72,1,u));
+        const side = smooth(.09,.37,u) * (1 - smooth(.62,.91,u));
+        const rub = side * Math.sin(TAU * (u-.33) * 2.6);
+        P.roll = -1.06 * side - .19 * rub;
+        P.torsoYaw = -.13 * side + .08 * rub;
+        P.headRoll = -.32 * cheek + .16 * side;
+        P.headYaw = -.22 * cheek + .18 * rub;
+        P.headPitch = .26 * cheek + .11 * rub;
+        P.earBack = .38 * cheek;
         break;
       }
       case 'pat': {
         const env = smooth(0, 0.2, u) * (1 - smooth(0.8, 1, u));
         const free = 1 - this.rim; // reared up on a ledge she dabs without nodding her head down into it
         P.torsoPitch = 0.35 * env * free;
-        P.headPitch = 0.5 * env * free;
-        P.patLeg = smooth(0.15, 0.3, u) * (1 - smooth(0.7, 0.85, u));
+        P.headPitch = 0.5 * env * free - .13 * env * this.rim;
+        P.patLeg = smooth(.06, .49, u) * (1 - smooth(.55, .95, u));
         break;
       }
-      case 'pounce': {
-        if (u < 0.5) {
-          const s = smooth(0, 0.3, u);
-          P.torsoPitch = 0.45 * s;
-          P.dy = -L * 0.2 * s;
-          P.torsoYaw = Math.sin(t * 34) * 0.18 * smooth(0.1, 0.4, u);
-          P.tailWhip = 0.4;
-        } else if (u < 0.82) {
-          const s = (u - 0.5) / 0.32;
-          P.dy = Math.sin(s * Math.PI) * 0.5;
-          P.torsoPitch = 0.45 - 1.0 * s;
-        } else P.torsoPitch = -0.55 * (1 - smooth(0.82, 1, u));
+      case 'pounce':
+      case 'leap':
+      case 'hop':
+        bound(P, u, L, a.name);
         break;
-      }
-      case 'leap': {
-        P.dy = Math.sin(u * Math.PI) * 0.4;
-        P.torsoPitch = -0.4 * Math.sin(u * Math.PI);
-        P.eyesWide = 1;
-        break;
-      }
-      case 'hop': {
-        P.dy = Math.sin(u * Math.PI) * 0.3;
-        break;
-      }
-      case 'tailChase': {
-        // a beat of stillness, a wiggle, a fast spin (1.5 turns), a pounce, a miss, then composure
-        const k = a.dur / 4.6;
-        const tt = t / k;
-        if (tt < 0.8) {
-          const n = smooth(0.1, 0.4, tt);
-          P.headYaw = 1.25 * n;
-          P.eyesWide = 0.8 * n;
-          P.earBack = 0.2 * n;
-          P.tailWhip = 0.35 * n * Math.sin(tt * 16);
-        } else if (tt < 1.1) {
-          P.headYaw = 1.25;
-          P.eyesWide = 0.8;
-          P.crouch = 0.5 * smooth(0.8, 0.95, tt);
-          P.torsoYaw = Math.sin(tt * 36) * 0.14;
-          P.tailWhip = 0.5;
-        } else if (tt < 2.5) {
-          const s = (tt - 1.1) / 1.4;
-          const ease = s < 0.5 ? 4 * s * s * s : 1 - Math.pow(-2 * s + 2, 3) / 2;
-          P.spin = 3 * Math.PI * ease;
-          P.flail = 1;
-          P.crouch = 0.4;
-          P.headYaw = 1.1;
-          P.torsoYaw = 0.3;
-          P.tailWhip = 0.8;
-          P.dy = 0.02 * Math.sin(tt * 30);
-          P.eyesWide = 0.5;
-        } else if (tt < 2.8) {
-          const s = (tt - 2.5) / 0.3;
-          P.spin = 3 * Math.PI;
-          P.dy = Math.sin(s * Math.PI) * 0.28;
-          P.torsoPitch = 0.55 * s;
-          P.crouch = 0.3;
-          P.eyesWide = 0.8;
-        } else if (tt < 3.3) {
-          P.spin = 3 * Math.PI;
-          P.torsoPitch = 0.75;
-          P.crouch = 0.6;
-          P.dy = -L * 0.2;
-          P.eyesWide = 0.5;
-          P.headPitch = 0.3;
-        } else {
-          const s = smooth(3.3, 4.3, tt);
-          P.spin = 3 * Math.PI;
-          P.torsoPitch = 0.75 * (1 - s);
-          P.crouch = 0.6 * (1 - s);
-          P.dy = -L * 0.2 * (1 - s);
-          P.eyesWide = -0.4 * s;
-          P.headPitch = 0.3 * (1 - s) - 0.2 * s;
+      case 'tailChase':
+        if (!a.swept && u >= .28) {
+          a.swept = true;
+          this.onPlay?.('chaseTurn', a);
         }
+        chase(P, u, L);
         break;
-      }
       case 'groom': {
         P.legIdx = a.leg;
         const pawLook = a.variant === 'pawLook';
@@ -1100,7 +1047,7 @@ export class CatAnimator {
     const stride = d.stride * (.952+.168*trot+.81*run) * (1+.105*r.age);
     const worldStride = stride * Math.max(.01, r.root.scale.y);
     if (speed > 0.05) this.phase += (dt * speed * TAU) / worldStride;
-    if (this.phase > 5000) this.phase -= 5000;
+    if (this.phase > 5000) this.phase -= 780 * TAU;
     const ph = this.phase;
 
     // torso height / pitch
@@ -1113,13 +1060,16 @@ export class CatAnimator {
     const bob = moving*L*((.044+.027*kitten)*Math.sin(ph)**2*(1-run)
       + run*(.083+.101*Math.sin(ph-.63)));
     const bounceY = Math.abs(Math.sin(t * 9)) * 0.3 * L * this._bounce * standW;
-    const pivY = L * (1 + .126*r.age) * standW * (1 - crouch * 0.3) + sitY * sitW + L * 0.14 * loaf + L * 0.2 * flop + L * 0.16 * curl + bob + bounceY + A.dy;
+    // The same stone is only chest high on Phoebus. He leans over
+    // it on bent forelegs, while Pip needs to stand on her hind feet.
+    const lowRim = this.rimEdge && !kitten ? 1 : 0;
+    const pivY = L * (1 + .126*r.age) * standW * (1 - crouch * 0.3) + sitY * sitW + L * 0.14 * loaf + L * 0.2 * flop + L * 0.16 * curl + bob + bounceY + A.dy + L * (.34 - .16*lowRim) * this.rim * standW;
     r.torso.position.y = pivY;
 
     const runPitch = Math.sin(ph+.33)*.127*run*moving + .016*weight*Math.sin(2*ph);
     const rimW = this.rim * standW;
     const RK = this.rimK;
-    const rx = -SIT_PITCH * sitW - RK.pitch * rimW + A.torsoPitch + 0.5 * dive + runPitch + crouch * 0.18 * standW - e.chest * 0.5 * (standW + sitW * 0.5) - 0.14 * loaf;
+    const rx = -SIT_PITCH * sitW - (RK.pitch - .21*lowRim) * rimW + A.torsoPitch + 0.5 * dive + runPitch + crouch * 0.18 * standW - e.chest * 0.5 * (standW + sitW * 0.5) - 0.14 * loaf;
     r.torso.rotation.x = rx;
     const CK = this.curlK;
     const cs = this.wrapSign; // the side the curl closes on (head and tail share it)
@@ -1157,6 +1107,10 @@ export class CatAnimator {
     r.body.morphTargetInfluences[3] = Math.sin(this._lookYaw + A.headYaw)*.55 - cs*.82*curl;
     r.body.scale.set((1 + br * .48 + A.inhale * .13)*(1-.093*r.age),
       (1 + br*.76 + A.inhale*.081)*(1-.042*r.age), 1 + A.inhale*.03 + .056*r.age);
+    // The old fixed 30 cm reach could put the kitten's whole skull
+    // beyond her coat. Extend the shoulder and nape from the hip, then
+    // leave only the last part of the reach to the neck.
+    if (rimW > .001) r.body.scale.z += .21 * rimW;
     if (pet) {
       r.body.position.x += d.bodyW * pet.side * press * 0.12;
       r.body.rotation.y += 0.078 * pet.side * press;
@@ -1187,7 +1141,7 @@ export class CatAnimator {
       const side = i%2 ? 1 : -1;
       leg.position.z = front ? frontZ * (1-.085*sitW) : 0;
       leg.position.x = side * d.bodyW * (.57 + (front ? -.095+.052*kitten : .068)*sitW);
-      leg.userData.foot.rotation.x = 0;
+      leg.userData.foot.rotation.set(0, 0, 0);
       leg.userData.foot.scale.setScalar(1 - .109 * r.age);
       let ang = -swingAmp * Math.sin(gaitPh + this.offs[i] + (A.flail > 0.01 ? i * 1.3 : 0));
       const sitReach = (.026 + .053*kitten)*sitW;
@@ -1245,13 +1199,30 @@ export class CatAnimator {
         leg.userData.foot.rotation.x += plant*((front?.642:.362)*fold-pitch);
         z += side*plant*(.063*arc-.047);
       }
-      if (front && rimW > 0) {
-        // forepaws up on the rim: reaching forward from a raised chest
-        ang = lerp(ang, RK.legAng - rx * 0, rimW);
-        sc = lerp(sc, RK.legScale, rimW);
-        z += (i % 2 ? 1 : -1) * RK.spread * rimW;
+      if (front && rimW > .001) {
+        // Above a ledge the pad, not its pink underside, faces down.
+        // On the trough keep both wrists level with the stone as the
+        // body leans. One paw lifts clear of the lip before dipping.
+        const edge = this.rimEdge;
+        const pat = i === 1 ? A.patLeg : 0;
+        const dip = smooth(.5, 1, pat);
+        const over = smooth(0, .6, pat);
+        const y = edge ? pivY - leg.position.z * Math.sin(rx) - edge.height - .087*over + .156*dip : 0;
+        const dz = edge ? edge.z + .62*d.bodyL - leg.position.z*Math.cos(rx) + .214*over : 0;
+        const length = Math.sqrt(Math.max(.0001, y*y + dz*dz - (.55*d.legR)**2));
+        const angle = edge ? Math.atan2(.55*d.legR, length) - Math.atan2(dz,y) - rx : RK.legAng;
+        ang = lerp(ang, angle, rimW);
+        // As the chest lowers, fold the wrists under it. A target on
+        // the stone is only reachable once her shoulders are up.
+        const reach = edge ? length/(L+.25*d.legR) : RK.legScale;
+        sc = lerp(sc, Math.min(reach, 1.14 + .22*lowRim + 1.2*over), rimW);
+        z = lerp(z, edge ? 0 : side * RK.spread, rimW);
+        leg.userData.foot.rotation.x = lerp(leg.userData.foot.rotation.x, -(angle + rx) + .47*dip, rimW);
       }
-      if (i === 1 && A.patLeg > 0) ang = -(0.9 + 0.7 * Math.sin(t * 20)) * A.patLeg + -rx * (1 - A.patLeg);
+      if (i === 1 && A.patLeg > 0 && rimW < .001) {
+        ang = lerp(ang, -.94 - .51 * A.patLeg, A.patLeg);
+        leg.userData.foot.rotation.x = .69 * A.patLeg;
+      }
       if (A.air > 0) ang = lerp(ang, front ? -1.15 : 1.0, A.air);
       if (A.dig > 0 && front) ang = lerp(ang, -0.55 + Math.sin(t * A.digRate + i * Math.PI) * 0.85, A.dig);
       if (A.reach > 0 && i === A.legIdx) {
@@ -1308,6 +1279,17 @@ export class CatAnimator {
         sc = lerp(sc, 0.272 / L, A.legUp);
         sc = lerp(sc, 0.24 / L, A.legFace);
       }
+      if (!A.turnFeet && (A.fold || A.grab)) {
+        const fold = front ? .26 : .45;
+        ang = lerp(ang, -rx + (front ? -.43 : .58), A.fold);
+        sc *= 1 - fold * A.fold;
+        if (front) {
+          const reach = .54 * A.grab;
+          ang -= reach;
+          sc /= Math.cos(reach);
+          leg.userData.foot.rotation.x = reach + A.fold * .62;
+        }
+      }
       if (dream?.leg === i) {
         // Move the toes in ground space. Keep the pads level at contact
         // and let the two-bone solver bend the elbow on the way up.
@@ -1322,6 +1304,7 @@ export class CatAnimator {
       leg.rotation.z = z;
       leg.scale.y = sc;
     }
+    if (A.turnFeet) chaseSteps(r, A);
     this._tenderLegs(dt, t, L);
     this._hindReach(dt, L);
 
@@ -1329,7 +1312,7 @@ export class CatAnimator {
     // Clear the pressing paws with her chin so we can see the slow
     // alternation, then settle it back down as she stops.
     const baking = this._knead * loaf;
-    const hy = this._lookYaw + beat.turn + A.headYaw - cs * CK.yaw * curl + 0.05 * Math.sin(t * 0.7) * (1 - asleep) + FP.yaw;
+    const hy = (this._lookYaw + beat.turn) * (1 - A.track) + A.headYaw - cs * CK.yaw * curl + 0.05 * Math.sin(t * 0.7) * (1 - asleep) + FP.yaw;
     const hp =
       -rx * 0.85 + this._lookPitch + beat.pitch + A.headPitch + 0.55 * dive + 0.32 * this._duck + e.headPitch + asleep * 0.1 - run * 0.1 + FP.dip + (this._nod || 0) +
       Math.sin(ph * 2) * 0.03 * moving - 0.1 * loaf - .238 * baking + 0.3 * flop + CK.pitch * curl + RK.head * rimW;
@@ -1337,13 +1320,13 @@ export class CatAnimator {
     r.head.rotation.y = hy * 0.55;
     // Right the seated neck before turning the skull. Otherwise the
     // torso's steep pitch banks the cheeks into the bib at full yaw.
-    const upright = .47 * sitW;
+    const upright = .47 * sitW + .29 * rimW;
     r.neck.rotation.x = hp * 0.4 + upright;
     r.head.rotation.x = hp * 0.6 - upright;
-    r.neck.position.y = this.neckY0 + d.headR * (beat.lift + .437 * baking + br * .64 + .316*standW + .072*sitW - .077*r.age) - .52*bob - d.headR * (.088 + .096*r.age) * loaf + RK.lift * rimW + CK.neckY * curl;
-    r.neck.position.z = this.neckZ0 * (1+.056*r.age) + d.headR*(.211*sitW-.117*loaf-.156*baking) + RK.reach * rimW + CK.neckZ * curl + A.neckZ;
+    r.neck.position.y = this.neckY0 + d.headR * (beat.lift + .437 * baking + br * .64 + .316*standW + .072*sitW - .077*r.age) - .52*bob - d.headR * (.088 + .096*r.age) * loaf + .054 * d.headR * rimW + CK.neckY * curl;
+    r.neck.position.z = this.neckZ0 * (1+.056*r.age) + d.headR*(.211*sitW-.117*loaf-.156*baking) + .76 * d.headR * rimW + CK.neckZ * curl + A.neckZ;
     r.neck.position.x = -cs * CK.neckX * curl + d.headR * (.036*shift+.084*bank);
-    r.neck.position.x += d.headR * .14 * sitW * Math.sin(hy);
+    r.neck.position.x += d.headR * .14 * (sitW + rimW) * Math.sin(hy);
     if (pet) r.neck.position.x += d.headR * pet.side * press * 0.19;
     r.head.rotation.z = -.127*bank + e.headRoll + beat.roll + A.headRoll + Math.sin(t * 0.4) * 0.02 + 0.35 * flop * (this.flopSide || 1) - cs * CK.roll * curl + FP.tilt + (this._headLean || 0);
 
@@ -1391,6 +1374,13 @@ export class CatAnimator {
       r.tail[i].rotation.z =
         .133*bank*(1-i/NT) + weight*.031*Math.sin(ph-i*.56) + Math.sin(t * swayRate - i * 0.55) * swayAmp * (0.3 + (i / NT) * 0.9) * k +
         beat.tail * .24 * smooth(2, NT-1, i) * (1-flat) + Math.sin(t * 30) * A.tailWhip * 0.5 * k + A.tailWhip * 0.4 * k + wrap + tf * k * (0.4 + (i / NT) * 0.9);
+      if (A.fan) {
+        // Swing forward along the flank he is watching. The tip lags
+        // behind the turn instead of whipping through the whole coat.
+        const segment = r.tail[i];
+        segment.rotation.x = lerp(segment.rotation.x, i ? .24*k : -1.31, A.fan);
+        segment.rotation.z = lerp(segment.rotation.z, i ? -1.01*k + A.flick : -.69, A.fan);
+      }
       if (i === 0) {
         r.tail[i].scale.set(puff, 1, puff);
         r.tail[i].rotation.y = cs * CK.tailYaw * curl; // swings the whole tail out along the flank before it wraps

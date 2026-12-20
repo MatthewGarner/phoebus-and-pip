@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { waterPortrait } from './reflection.js';
 import { createPlanting } from './planting.js';
 import { GeoBatch, lambert, unit, cyl, mulberry } from '../util/geo.js';
 import { LAYOUT as L, buildObstacles } from './layout.js';
@@ -101,78 +102,6 @@ export function glowTexture(inner, outer) {
     gr.addColorStop(1, 'rgba(255,220,140,0)');
     g.fillStyle = gr;
     g.fillRect(0, 0, w, h);
-  });
-}
-
-export function faceTexture(kind) {
-  return canvasTex(128, 128, (g) => {
-    g.clearRect(0, 0, 128, 128);
-    g.globalAlpha = 0.9;
-    const fur = kind === 'pip' ? '#e89a4c' : '#1d1d24';
-    // ears (up = top of canvas)
-    g.fillStyle = fur;
-    for (const s of [-1, 1]) {
-      g.beginPath();
-      g.moveTo(64 + s * 18, 38);
-      g.lineTo(64 + s * 44, 6);
-      g.lineTo(64 + s * 50, 50);
-      g.closePath();
-      g.fill();
-    }
-    g.beginPath();
-    g.ellipse(64, 70, 48, 44, 0, 0, Math.PI * 2);
-    g.fill();
-    if (kind === 'pip') {
-      g.fillStyle = '#f8e6c4';
-      g.beginPath();
-      g.ellipse(64, 92, 22, 16, 0, 0, Math.PI * 2);
-      g.fill();
-      g.fillStyle = '#1b1520';
-      for (const s of [-1, 1]) {
-        g.beginPath();
-        g.ellipse(64 + s * 20, 64, 11, 13, 0, 0, Math.PI * 2);
-        g.fill();
-      }
-      g.fillStyle = '#fff';
-      for (const s of [-1, 1]) {
-        g.beginPath();
-        g.arc(64 + s * 20 + 4, 59, 4, 0, Math.PI * 2);
-        g.fill();
-      }
-      // worried brows
-      g.strokeStyle = '#a85d1f';
-      g.lineWidth = 3;
-      for (const s of [-1, 1]) {
-        g.beginPath();
-        g.moveTo(64 + s * 8, 42);
-        g.lineTo(64 + s * 30, 48);
-        g.stroke();
-      }
-    } else {
-      g.fillStyle = '#f7f5ee';
-      g.beginPath();
-      g.ellipse(64, 90, 42, 22, 0, 0, Math.PI * 2);
-      g.fill();
-      g.fillStyle = '#bad189';
-      for (const s of [-1, 1]) {
-        g.beginPath();
-        g.ellipse(64 + s * 24, 60, 11, 12, 0, 0, Math.PI * 2);
-        g.fill();
-        g.fillStyle = '#0d0d10';
-        g.beginPath();
-        g.ellipse(64 + s * 24, 60, 4, 10, 0, 0, Math.PI * 2);
-        g.fill();
-        g.fillStyle = '#bad189';
-      }
-      g.fillStyle = '#121216';
-      g.beginPath();
-      g.ellipse(64, 110, 7, 5, 0, 0, Math.PI * 2);
-      g.fill();
-    }
-    g.fillStyle = kind === 'pip' ? '#e58a8a' : '#36232e';
-    g.beginPath();
-    g.ellipse(64, 84, 5, 4, 0, 0, Math.PI * 2);
-    g.fill();
   });
 }
 
@@ -879,26 +808,27 @@ export function buildGarden(scene) {
   water.position.set(T.x, T.water, T.z);
   scene.add(water);
 
-  const mkFace = (kind, size) => {
-    const m = new THREE.Mesh(
-      new THREE.PlaneGeometry(size, size),
-      new THREE.MeshBasicMaterial({ map: faceTexture(kind), transparent: true, opacity: 0, depthWrite: false })
-    );
-    m.rotation.order = 'YXZ';
-    m.rotation.set(-Math.PI / 2, -Math.PI / 2, 0);
-    m.position.set(T.x - 0.1, T.water + 0.01, T.z);
-    m.renderOrder = 3;
-    scene.add(m);
-    return m;
-  };
-  const faces = {
-    pip: mkFace('pip', 0.7),
-    phoebus: mkFace('phoebus', 0.8),
-  };
-  faces.pip.position.z = T.z + 0.4;
-  faces.phoebus.position.z = T.z - 0.42;
-  faces.pip.userData.target = 0;
-  faces.phoebus.userData.target = 0;
+  const faces = {};
+  const portraits = [];
+  // Subtle reflected sky, shade from the butt and a thin light on
+  // the inner rim. This also keeps flat blue from showing under a face.
+  water.material.color.set(0xffffff);
+  water.material.map = canvasTex(96, 160, (g,w,h) => {
+    const light = g.createLinearGradient(0, h, w, 0);
+    light.addColorStop(0, '#9ed6d1');
+    light.addColorStop(.63, '#83bbcc');
+    light.addColorStop(1, '#4a839f');
+    g.fillStyle = light;
+    g.fillRect(0,0,w,h);
+    g.strokeStyle = 'rgba(255,250,222,.45)';
+    g.lineWidth = 1.45;
+    g.strokeRect(9,8,w-18,h-16);
+    for(let i=0;i<22;i++){
+      const x = (i*37) % w, y = (i*29) % h;
+      g.fillStyle = 'rgba(253,255,234,.33)';
+      g.fillRect(x, y, 3+i%7, .88);
+    }
+  });
 
   const rippleMat = () => new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0, depthWrite: false, side: THREE.DoubleSide });
   const ripples = [];
@@ -914,6 +844,29 @@ export function buildGarden(scene) {
 
   const trough = {
     faces,
+    bind(pip, phoebus) {
+      const portrait = waterPortrait(phoebus);
+      faces.pip = waterPortrait(pip)(.71, this);
+      faces.phoebus = portrait(.8, this);
+      for (const f of [faces.pip, faces.phoebus]) {
+        f.position.set(T.x - .035, T.water + .01, T.z + (f === faces.pip ? .36 : -.43));
+        f.userData.target = 0;
+        portraits.push(f);
+        scene.add(f);
+      }
+      return portrait;
+    },
+    clearReflections() {
+      for (const face of portraits) {
+        face.material.opacity = face.userData.target = 0;
+        face.visible = false;
+      }
+      for (const ripple of ripples) {
+        ripple.t = ripple.dur;
+        ripple.mesh.visible = false;
+      }
+      this.wobble = 0;
+    },
     showFace(which, on) {
       faces[which].userData.target = on ? 0.85 : 0;
     },
@@ -1062,12 +1015,10 @@ export function buildGarden(scene) {
     } else fl.angle += (fl.target - fl.angle) * Math.min(1, dt * 9);
     fl.pivot.rotation.x = -fl.angle;
     // reflections
-    for (const f of Object.values(faces)) {
+    for (const f of portraits) {
       const m = f.material;
       m.opacity += (f.userData.target - m.opacity) * Math.min(1, dt * 6);
       f.visible = m.opacity > 0.01;
-      const w = trough.wobble > 0 ? Math.sin(time * 28) * 0.08 * trough.wobble : 0;
-      f.scale.set(1 + w, 1 - w, 1);
     }
     trough.wobble = Math.max(0, trough.wobble - dt * 0.9);
     for (const r of ripples) {
@@ -1156,7 +1107,7 @@ export function buildGarden(scene) {
     variantMeshes,
     farDecor,
     groups,
-    springStatics: [water, daffMesh, glow, shaft, motes, petalMesh, ...Object.values(faces), ...ripples.map((r) => r.mesh)],
+    springStatics: [water, daffMesh, glow, shaft, motes, petalMesh, ...ripples.map((r) => r.mesh)],
     flap: { pivot: flapPivot, angle: 0, target: 0, free: false, v: 0 },
   };
   return world;

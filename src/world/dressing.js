@@ -52,6 +52,7 @@ export function createDressing(game) {
     };
     for (const id of ['trough', 'butt', 'springDeco']) if (world.groups[id]) setVis(world.groups[id].mesh, !summer || (cold && id === 'butt') || (winter && id === 'trough'));
     for (const o of world.springStatics) setVis(o, !summer);
+    world.trough.clearReflections(); // also when leaving a scene mid-ripple
     for (const m of world.variantMeshes.spring || []) setVis(m, !summer);
     for (const m of world.variantMeshes.summer || []) setVis(m, summer && !(cold && m.name === 'fenceF')); // (the far fence's hole is worn bigger by Autumn)
     for (const m of world.variantMeshes.worn || []) setVis(m, cold);

@@ -215,7 +215,7 @@ export function buildWinterScripts({ g, P, pip, cam, world, main }) {
     await c.turn({ x: t.x, z: t.z });
     lookAt(c, t);
     await c.line(0, async () => {
-      await c.meow('short', 1, 0.3, { x: t.x - P.pos.x, z: t.z - P.pos.z });
+      await c.meow('short', 1, .3, { target: t });
       P.anim.listen = 1;
       await c.wait(1.1);
       P.anim.listen = 0;
@@ -909,7 +909,7 @@ export function buildWinterScripts({ g, P, pip, cam, world, main }) {
     await toConker(c, 0.8);
     P.lookAtPoint(k.pos.x, k.pos.z, 0.5);
     await c.line(0, async () => {
-      await c.meow('tiny', 1, 0.2, { x: k.pos.x - P.pos.x, z: k.pos.z - P.pos.z });
+      await c.meow('tiny', 1, .2, { target: c.h });
       k.lookTarget = { x: P.pos.x, z: P.pos.z, pitch: 0.4 };
       k.talking = true;
       sfx('sneeze', { volume: 0.08, pitch: 2.2 });
@@ -969,10 +969,11 @@ export function buildWinterScripts({ g, P, pip, cam, world, main }) {
     await c.turn({ x: pip.pos.x, z: pip.pos.z });
     two(c, { dist: 2.5, h: 0.95 });
     await c.line(0, async () => {
-      await c.meow('short', 1, 0.3);
+      await c.meow('short', 1, .3, { listener: pip });
       await c.wait(0.25);
       const m = pip.play('meow', { variant: 'short', dur: 1.0, silent: true });
       snd.sfx('pipMew', { pitch: 0.82 });
+      c.puff(pip, .26, { listener: P }, .2);
       await c.A(m);
       pip.express('content');
     });

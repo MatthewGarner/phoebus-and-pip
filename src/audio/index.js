@@ -322,11 +322,14 @@ function sfx(name, opts = {}) {
   if (sfxEnds.length >= MAX_SFX || E.active > E.cap) return null;
   const t = now + 0.005 + Math.max(0, (opts && opts.delay) || 0);
   E._last = null;
+  E._syllables = null;
   const dur = playSfx(E, E.sfxBus, name, t, opts || {});
   if (dur < 0) { warn('sfx' + name, 'unknown sfx ' + name); return null; }
   sfxEnds.push(t + dur);
   sfxEnds.sort((a, b) => a - b);
-  return cueFrom(t, dur, E._last);
+  const cue = cueFrom(t, dur, E._last);
+  if (E._syllables) cue.syllables = E._syllables;
+  return cue;
 }
 
 // -------------------------------------------------------------------- voice

@@ -39,13 +39,15 @@ export function buildAutumnScripts({ g, P, props, world, cam, stage }) {
   const REACH = { waterButt: 1.8, sprinkler: 1.72, leafPile: 1.7, puddle: 0.75, conker: 0.62, cobweb: 1.05, doorstep: 1.1, litWindow: 2.0, bench: 1.35, box: 1.45, laundryBasket: 1.5, greenhouse: 1.3, compostHeap: 2.25, henRun: 2.6, scarecrow: 1.5, catmintPatch: 0.5, misterMouse: 0.75, moon: 0 };
   const target = (c) => {
     const bird = c.h.def && c.h.def.bird;
-    return { x: bird ? bird.pos.x : c.hx, z: bird ? bird.pos.z : c.hz, y: bird ? bird.pos.y : c.h.y || 0.3 };
+    return { x: bird ? bird.pos.x : c.hx, z: bird ? bird.pos.z : c.hz, y: bird ? bird.pos.y : c.h.y ?? .3 };
   };
   /** look at the thing: the head turned to it, tipped up or down to where it is */
   const lookAt = (c, t = target(c)) => {
-    const d = Math.hypot(t.x - P.pos.x, t.z - P.pos.z) || 1;
-    const headY = 0.62 * k();
-    P.lookAtPoint(t.x, t.z, Math.max(-0.7, Math.min(0.75, Math.atan2(t.y - headY, d))));
+    // Both cats face local +Z. Positive pitch lowers the nose. Measure
+    // from the posed head so a perched bird and a toy read differently.
+    const head = P.rig.head.matrixWorld.elements;
+    const d = Math.max(.28, Math.hypot(t.x - head[12], t.z - head[14]));
+    P.lookAtPoint(t.x, t.z, Math.max(-.68, Math.min(.56, Math.atan2(head[13] - t.y, d))));
   };
   const near = async (c, dist = null) => {
     const t = target(c);
@@ -145,7 +147,7 @@ export function buildAutumnScripts({ g, P, props, world, cam, stage }) {
     await c.turn({ x: t.x, z: t.z });
     lookAt(c, t);
     await c.line(0, async () => {
-      await c.meow('short', 1, 0.3, { x: t.x - P.pos.x, z: t.z - P.pos.z });
+      await c.meow('short', 1, .3, { target: t });
       await c.wait(0.4);
       P.express('worried');
       P.lookTarget = null;
@@ -293,7 +295,7 @@ export function buildAutumnScripts({ g, P, props, world, cam, stage }) {
     // at the far edge, facing back across it, looking down: the cat in the water looks up
     await c.go(pd.x + 0.05, pd.z + 0.72, { speed: 1.4, face: PI });
     await c.turn(PI);
-    P.look(0, -0.62);
+    P.look(0, .62);
     await c.line(0, async () => {
       P.express('stunned');
       await c.wait(1.2);
@@ -313,7 +315,7 @@ export function buildAutumnScripts({ g, P, props, world, cam, stage }) {
     const pd = AG().puddle;
     await c.go(pd.x + 0.1, pd.z + 0.6, { speed: 1.4, face: PI });
     await c.turn(PI);
-    P.look(0, -0.6);
+    P.look(0, .52);
     await c.line(0, async () => {
       // a pat on the nose of the cat in the water; the cat pats back, exactly then; they nod
       await c.swipe(() => {
@@ -331,7 +333,7 @@ export function buildAutumnScripts({ g, P, props, world, cam, stage }) {
     const pd = AG().puddle;
     await c.go(pd.x + 0.1, pd.z + 0.64, { speed: 1.4, face: PI });
     await c.turn(PI);
-    P.look(0, -0.5);
+    P.look(0, .42);
     await c.line(0, async () => {
       P.express('worried');
       await c.play('pat', { dur: 1.0 });
@@ -351,7 +353,7 @@ export function buildAutumnScripts({ g, P, props, world, cam, stage }) {
     const cn = AG().conker;
     const at = cn.at();
     await c.closeTo(at.x, at.z, 0.6);
-    P.lookAtPoint(at.x, at.z, -0.55);
+    P.lookAtPoint(at.x, at.z, .49);
     await c.line(0, async () => {
       P.express('curious');
       P.anim.dive = 0.85;
@@ -376,7 +378,7 @@ export function buildAutumnScripts({ g, P, props, world, cam, stage }) {
     const cn = AG().conker;
     const at = cn.at();
     await c.closeTo(at.x, at.z, 0.6);
-    P.lookAtPoint(at.x, at.z, -0.5);
+    P.lookAtPoint(at.x, at.z, .43);
     await c.line(0, async () => {
       // a bat: it goes a long way for something so small; she goes after it, and noses it back, in case
       const dx = at.x - P.pos.x;
@@ -388,7 +390,7 @@ export function buildAutumnScripts({ g, P, props, world, cam, stage }) {
         sfx('knock', { volume: 0.4, pitch: 1.6 });
         return void cn.roll(to.x, to.z, 1.1);
       }, { dur: 1.1, hit: 0.5, variant: 'push' });
-      P.lookAtPoint(to.x, to.z, -0.3);
+      P.lookAtPoint(to.x, to.z, .3);
       P.express('stunned');
       await c.wait(0.9);
       P.express('happy');
@@ -432,7 +434,7 @@ export function buildAutumnScripts({ g, P, props, world, cam, stage }) {
     const W = AU.cobweb;
     await c.go(W.x + 0.05, W.z - 1.05, { speed: 1.4 });
     await c.turn({ x: W.x, z: W.z });
-    P.lookAtPoint(W.x, W.z, 0.2);
+    lookAt(c, W);
     await c.line(0, async () => {
       AG().cobweb.shiver(0.6);
       P.express('curious');
@@ -447,7 +449,7 @@ export function buildAutumnScripts({ g, P, props, world, cam, stage }) {
     const W = AU.cobweb;
     await c.go(W.x + 0.05, W.z - 1.0, { speed: 1.4 });
     await c.turn({ x: W.x, z: W.z });
-    P.lookAtPoint(W.x, W.z, 0.2);
+    lookAt(c, W);
     await c.line(0, async () => {
       // a paw comes up, and stops, and goes down again
       P.express('curious');
@@ -468,7 +470,7 @@ export function buildAutumnScripts({ g, P, props, world, cam, stage }) {
   def('litWindow', 'look', async (c) => {
     await c.go(1.5, -9.7, { speed: 1.4 });
     await c.turn(PI);
-    P.lookAtPoint(2.25, -11.9, 0.62);
+    P.lookAtPoint(2.25, -11.9, -.57);
     await c.line(0, async () => {
       P.express('curious');
       await c.wait(1.0);
@@ -480,16 +482,16 @@ export function buildAutumnScripts({ g, P, props, world, cam, stage }) {
   def('litWindow', 'meow', async (c) => {
     await c.go(1.5, -9.7, { speed: 1.4 });
     await c.turn(PI);
-    P.lookAtPoint(2.25, -11.9, 0.62);
+    P.lookAtPoint(2.25, -11.9, -.57);
     await c.line(0, async () => {
-      await c.meow('short', 1, 0.24, { x: 0, z: -1 });
+      await c.meow('short', 1, .24, { target: c.h });
       await c.wait(0.5);
       P.express('worried');
       await c.wait(0.5);
     });
     await c.line(1, async () => {
       // the other one: she looks along the wall at the back door, where the Song is sung
-      P.lookAtPoint(0, -11.9, 0.2);
+      P.lookAtPoint(0, -11.9, -.2);
       P.express('curious');
       await c.wait(0.9);
     });
@@ -500,7 +502,7 @@ export function buildAutumnScripts({ g, P, props, world, cam, stage }) {
   def('doorstep', 'look', async (c) => {
     await c.go(-1.0, -10.2, { speed: 1.4 });
     await c.turn({ x: -1.0, z: -11.2 });
-    P.lookAtPoint(-1.0, -11.2, -0.35);
+    P.lookAtPoint(-1.0, -11.2, .35);
     await c.line(0, async () => {
       P.express('content');
       await c.wait(1.0);
@@ -529,7 +531,7 @@ export function buildAutumnScripts({ g, P, props, world, cam, stage }) {
     // (from the lawn side of it: between the butt and the washing there is no room for her tail)
     await c.go(L.butt.x - 1.75, L.butt.z - 0.2, { speed: 1.5 });
     await c.turn({ x: L.butt.x, z: L.butt.z });
-    P.lookAtPoint(L.butt.x, L.butt.z, 0.45);
+    P.lookAtPoint(L.butt.x, L.butt.z, -.45);
     await c.line(0, async () => {
       P.express('content');
       await c.wait(1.0);
@@ -555,7 +557,7 @@ export function buildAutumnScripts({ g, P, props, world, cam, stage }) {
   // ---- the sprinkler, asleep for the winter ----
   def('sprinkler', 'look', async (c) => {
     await near(c, 1.72);
-    P.lookAtPoint(L.sprinkler.x, L.sprinkler.z, -0.4);
+    P.lookAtPoint(L.sprinkler.x, L.sprinkler.z, .3);
     await c.line(0, async () => {
       P.express('curious');
       P.anim.dive = 0.6;
@@ -591,7 +593,7 @@ export function buildAutumnScripts({ g, P, props, world, cam, stage }) {
   def('moon', 'look', async (c) => {
     const t = target(c);
     await c.turn({ x: t.x, z: t.z }, 0.2, 1.6);
-    P.lookAtPoint(t.x, t.z, 0.72);
+    P.lookAtPoint(t.x, t.z, -.61);
     close(c, { side: 0.5, dist: 2.3, h: 0.55, lookDy: 0.12 });
     await c.line(0, async () => {
       await c.settle('sit', null, 'curious');
@@ -605,14 +607,14 @@ export function buildAutumnScripts({ g, P, props, world, cam, stage }) {
   def('moon', 'song', async (c) => {
     const t = target(c);
     await c.turn({ x: t.x, z: t.z }, 0.2, 1.6);
-    P.lookAtPoint(t.x, t.z, 0.6);
+    P.lookAtPoint(t.x, t.z, -.35);
     close(c, { side: 0.5, dist: 2.3, h: 0.55, lookDy: 0.12 });
     await c.line(0, async () => {
       // a little of the Song, up at it: three small puffs going up
       P.express('proud');
       const sg = P.play('song', { variant: 'pip', dur: 2.4 });
       sfx('dinnerSongPip', { volume: 0.75 });
-      for (const t0 of [0.7, 1.3, 1.9]) c.wait(t0).then(() => c.puff(P, 0.24, { x: t.x - P.pos.x, z: t.z - P.pos.z })).catch(() => {});
+      for (const t0 of [.7, 1.3, 1.9]) c.puff(P, .24, { target: c.h }, t0);
       await c.A(sg);
       P.express('neutral');
       await c.wait(0.6);
@@ -626,7 +628,7 @@ export function buildAutumnScripts({ g, P, props, world, cam, stage }) {
   def('misterMouse', 'look', async (c) => {
     const mg = props.mouse.group;
     await c.closeTo(mg.position.x, mg.position.z, 0.62);
-    P.lookAtPoint(mg.position.x, mg.position.z, -0.5);
+    P.lookAtPoint(mg.position.x, mg.position.z, .2);
     await c.line(0, async () => {
       P.express('content');
       P.anim.dive = 0.8;
@@ -652,7 +654,7 @@ export function buildAutumnScripts({ g, P, props, world, cam, stage }) {
     await c.go(-1.5, 10.2, { speed: 1.4 });
     await c.turn(FACE_CAM, 0.2, 1.2);
     close(c, { side: 0.45, dist: 2.3 });
-    P.look(0, -0.45);
+    P.look(0, .44);
     await c.line(0, async () => {
       P.express('curious');
       await c.play('pat', { dur: 1.1 });
@@ -660,7 +662,7 @@ export function buildAutumnScripts({ g, P, props, world, cam, stage }) {
       P.anim.footShake = 1;
       await c.wait(0.5);
       P.anim.footShake = 0;
-      P.look(0, 0.3);
+      P.look(0, -.38);
       await c.wait(0.4);
       // (up at the sky, where the sun should be)
       await c.wait(0.6);
@@ -674,7 +676,7 @@ export function buildAutumnScripts({ g, P, props, world, cam, stage }) {
     await c.turn(-PI / 2);
     await c.hop(B.x + 0.06, B.z - 0.45, 0.565, { dur: 0.75, arc: 0.4 });
     await c.turn(0.15, 0.2, 1.0);
-    P.look(0, -0.55);
+    P.look(0, .22);
     close(c, { side: 0.75, dist: 2.2, h: 0.75 });
     await c.line(0, async () => {
       // along the seat with her nose down, where he lies from eleven until two
@@ -689,7 +691,7 @@ export function buildAutumnScripts({ g, P, props, world, cam, stage }) {
     const hair = AG().hair;
     if (hair.visible) {
       c.lines = [...c.lines, ...tenderStory.payoffs.autumnHair];
-      P.lookAtPoint(hair.position.x, hair.position.z, -0.6);
+      P.lookAtPoint(hair.position.x, hair.position.z, .22);
       await c.line(c.lines.length - 1, async () => {
         P.express('curious');
         P.anim.dive = 0.9;
@@ -751,7 +753,7 @@ export function buildAutumnScripts({ g, P, props, world, cam, stage }) {
     await c.line(0, async () => {
       P.mode = 'rim';
       P.express('curious');
-      P.look(0, -0.5);
+      P.look(0, .42);
       await c.wait(1.1);
       await c.play('pat', { dur: 1.1 });
       P.express('worried');
@@ -880,7 +882,7 @@ export function buildAutumnScripts({ g, P, props, world, cam, stage }) {
     // (low, behind her, looking up past her at him: he is bigger in the dark)
     cam.setShot({ pos: [from.x - 0.9, 0.55, from.z - 1.5], look: [Sc.x - 0.2, 1.25, Sc.z], rate: 2.4, fit: [g.pip], snap: true });
     c.cleanup(() => (cam.easeIn = 0));
-    P.lookAtPoint(Sc.x, Sc.z, 0.65);
+    P.lookAtPoint(Sc.x, Sc.z, -.65);
     await c.line(0, async () => {
       P.express('worried');
       P.anim.listen = 1;
@@ -889,7 +891,7 @@ export function buildAutumnScripts({ g, P, props, world, cam, stage }) {
     await c.line(1, async () => {
       // (no feet: she looks at where his feet would be; round to her face)
       close(c, { side: 0.9, dist: 2.3, h: 0.7, lookDy: 0.0 });
-      P.lookAtPoint(Sc.x, Sc.z, -0.25);
+      P.lookAtPoint(Sc.x, Sc.z, .33);
       P.express('curious');
       await c.wait(1.2);
     });
@@ -907,7 +909,7 @@ export function buildAutumnScripts({ g, P, props, world, cam, stage }) {
       P.express('worried');
       P.anim.dive = 0.35;
       P.lookTarget = null;
-      P.look(-0.8, 0.25); // (an eye on him all the way)
+      P.look(-0.8, -.39); // (an eye on him all the way)
       await c.A(P.goTo(to.x, to.z, { ghost: true, speed: 1.05, tol: 0.06 }));
       P.anim.dive = 0;
       P.look(0, 0);

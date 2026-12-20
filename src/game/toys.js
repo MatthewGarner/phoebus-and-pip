@@ -260,14 +260,14 @@ export function createToys(g) {
       if (full) {
         const pl = C.play('song', isPip ? { variant: 'pip', dur: 2.6 } : { dur: 2.9 });
         snd.sfx(isPip ? 'dinnerSongPip' : 'dinnerSong', { pan: cpan() });
-        for (const [t, sz] of [[0.85, 0.5], [1.5, 0.62], [2.2, 0.7]]) g.wait(t).then(() => g.stage.puffAt(C, sz * (isPip ? 0.75 : 1)));
+        g.stage.songPuffs(C, null, isPip ? .75 : 1);
         if (wobble) C.anim.wobble = 0.6;
         await pl;
         C.anim.wobble = 0;
       } else {
         const long = held >= Math.min(1.0, fullAt * 0.5);
         const pl = C.play('meow', { variant: isPip ? 'tiny' : long ? 'long' : 'short', dur: long ? 1.5 : 0.7 });
-        g.wait(0.25).then(() => g.stage.puffAt(C, long ? 0.5 : 0.32));
+        g.stage.puffAt(C, long ? .5 : .32, null, .25);
         await pl;
       }
       C.express('proud');

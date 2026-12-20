@@ -116,7 +116,7 @@ export function buildScripts(stage, g) {
     const tz = bird ? bird.pos.z : c.hz;
     await c.turn({ x: tx, z: tz });
     await c.line(0, async () => {
-      const dir = { x: tx - P.pos.x, z: tz - P.pos.z };
+      const dir = { target: bird ? bird.pos : c.h };
       await c.meow('long', 1, 0.42, dir);
     });
     await c.rest(1);
@@ -188,7 +188,7 @@ export function buildScripts(stage, g) {
     await c.line(0, async () => {
       const pl = P.play('song', { dur: 2.9 });
       sfx('dinnerSong');
-      for (const [t0, sz] of [[0.85, 0.5], [1.5, 0.62], [2.2, 0.7]]) c.wait(t0).then(() => c.puff(P, sz, { x: t.x - P.pos.x, z: t.z - P.pos.z })).catch(() => {});
+      stage.songPuffs(P, { target: c.h.def?.bird?.pos || c.h });
       c.wait(1.0).then(scatterBirds).catch(() => {});
       await c.A(pl);
     });
@@ -451,13 +451,15 @@ export function buildScripts(stage, g) {
     const bx = L.butt.x;
     const bz = L.butt.z;
     const endZ = bz + 1.2;
-    await c.go(bx, endZ + 0.62, { speed: 1.5, face: Math.PI });
+    // Leave room for the muzzle and the returning wave in front of
+    // the pipe. With his nose inside it the outward call doubles back.
+    await c.go(bx, endZ + 1.21, { speed: 1.5, face: Math.PI });
+    cam.setShot({ pos: [bx - 3.1, 1.45, endZ + .6], look: [bx, .68, endZ + .64], rate: 2.3, fit: [P] });
     await c.line(0, async () => {
-      await c.meow('low', 1, 0.4, { x: 0, z: -1 });
+      await c.meow('low', 1, .4, { target: { x: bx, y: .6, z: endZ } });
       await c.wait(0.5);
       // a larger, hollower Phoebus meows back
-      props.puffs.emit(bx, 0.7, endZ + 0.05, 0, 1, 1.0, 1.0);
-      g.world.butt && 0;
+      await c.echo(bx, .6, endZ + .02, .8, .85, .78, 1250);
       P.express('worried');
       P.anim.earBackBoost = 0;
       await c.play('flinch', { dur: 0.7 });
@@ -468,6 +470,7 @@ export function buildScripts(stage, g) {
   });
 
   def('trough', 'sit', async (c) => {
+    c.noFade('trough');
     const T = L.trough;
     SOLIDS.exempt.add('trough');
     const rimX = T.x - T.hw - 0.06; // the cat's centre line sits just outside the cap's middle so a hind foot hangs over the water
@@ -509,6 +512,8 @@ export function buildScripts(stage, g) {
   });
 
   def('trough', 'knock', async (c) => {
+    c.noFade('trough');
+    c.cleanup(() => world.trough.showFace('phoebus', false));
     const T = L.trough;
     const n = (stage.counters.troughKnocks = (stage.counters.troughKnocks || 0) + 1);
     if (n === 2 && g.moments && !state.moments.frog) return g.moments.frog(c);
@@ -522,21 +527,14 @@ export function buildScripts(stage, g) {
     await c.line(0, async () => {
       world.trough.showFace('phoebus', true);
       P.look(0, 0.7);
-      await c.play('pat', { dur: 1.0 });
-      sfx('splash');
-      world.trough.ripple(T.x - 0.1, T.z - 0.42, 3);
+      await c.patWater(1);
       await c.wait(0.5);
       P.express('curious');
-      await c.play('pat', { dur: 0.7 });
-      sfx('splash');
-      world.trough.ripple(T.x - 0.1, T.z - 0.42, 3);
+      await c.patWater(.7);
       await c.wait(0.3);
       // harder, to teach it
       P.express('startled');
-      await c.play('pat', { dur: 0.9 });
-      world.trough.ripple(T.x - 0.1, T.z - 0.42, 4);
-      g.droplets.spray(T.x - 0.2, 0.45, T.z - 0.3, 10);
-      world.trough.wobble = 2.2;
+      await c.patWater(.9, true);
       await c.wait(0.9);
     });
     world.trough.showFace('phoebus', false);
@@ -1086,21 +1084,18 @@ export function buildScripts(stage, g) {
   def('bucket', 'meow', async (c) => {
     const K = L.bucket;
     const bk = props.bucket;
-    const p = c.standOff(K.x, K.z, 1.1);
-    await c.go(p.x, p.z, { speed: 1.5 });
-    await c.turn({ x: K.x, z: K.z });
+    await c.closeTo(K.x, K.z, 1.45);
     await c.line(0, async () => {
-      // the rim tips up on his side; he puts his head to the gap
+      // Leave a gap for the visible call between the lip and the lifted rim.
       bk.setLiftSide(P.pos.x - K.x, P.pos.z - K.z);
       bk.lift = 0.3;
       await c.wait(0.5);
       P.look(0, 0.5);
+      const gap = { x: K.x, y: .12, z: K.z };
       for (let k = 0; k < 5; k++) {
-        const dx = K.x - P.pos.x;
-        const dz = K.z - P.pos.z;
         const pl = P.play('meow', { variant: 'low', dur: 0.8 });
-        await c.wait(0.25);
-        props.puffs.emit(K.x, 0.3, K.z, -dx, -dz, 0.95, 0.9);
+        c.puff(P, .34, { target: gap }, .2);
+        await c.wait((P.anim.action?.onsets?.[0] ?? .2) + .08);
         bk.bong(2.2);
         await c.A(pl);
         await c.wait(0.12);
@@ -1408,14 +1403,15 @@ export function buildScripts(stage, g) {
 
   def('knothole', 'meow', async (c) => {
     const K = L.knothole;
-    await c.go(K.x, 11.0, { speed: 1.4 });
-    await c.turn(0);
+    const hole = { x: K.x, y: K.y, z: L.zFar - .08 };
+    await c.go(K.x, hole.z - 1.3, { speed: 1.4, face: 0 });
+    cam.setShot({ pos: [K.x - 2.6, 1.32, hole.z - .94], look: [K.x, .68, hole.z - .62], rate: 2.3, fit: [P] });
     await c.line(0, async () => {
       P.look(0, 0.25);
-      await c.meow('low', 1, 0.3, { x: 0, z: 1 });
+      await c.meow('low', 1, .3, { target: hole });
       await c.wait(0.9);
       g.ui.bubbles.show({ x: K.x, y: 1.0, z: 14.2 }, 'cluck', { kind: 'sound', dur: 1.2 });
-      props.puffs.emit(K.x, 0.9, 12.6, 0, -1, 0.35, 0.8);
+      props.puffs.emit(hole.x, hole.y, hole.z, 0, -1, .35, .8);
       await c.wait(1.2);
     });
     P.look(0, 0);
@@ -1465,10 +1461,7 @@ export function buildScripts(stage, g) {
     await c.line(0, async () => {
       // the full Dinner Song: three syllables, and the wobble
       const pl = P.play('meow', { variant: 'song', dur: 2.3 });
-      for (const t of [0.5, 0.45, 0.45]) {
-        await c.wait(t);
-        c.puff(P, 0.5);
-      }
+      for (const t of [.5, .95, 1.4]) c.puff(P, .5, null, t);
       await c.A(pl);
     });
     await c.rest(1);
@@ -1541,10 +1534,7 @@ export function buildScripts(stage, g) {
     await c.line(0, async () => {
       g.ui.bubbles.show(P, 'ek-ek-ek-ek', { kind: 'sound', dur: 1.7 });
       const pl = P.play('meow', { variant: 'chatter', dur: 1.7 });
-      for (let k = 0; k < 4; k++) {
-        await c.wait(0.3);
-        c.puff(P, 0.3, { x: b.pos.x - P.pos.x, z: b.pos.z - P.pos.z });
-      }
+      for (let k = 1; k <= 4; k++) c.puff(P, .3, { target: b.pos, duration: .28 }, .3 * k);
       await c.A(pl);
       await c.wait(0.5);
     });
@@ -1584,10 +1574,7 @@ export function buildScripts(stage, g) {
     await c.line(0, async () => {
       g.ui.bubbles.show(P, 'Ek-ek-ek', { kind: 'sound', dur: 1.4 });
       const pl = P.play('meow', { variant: 'chatter', dur: 1.4 });
-      for (let k = 0; k < 3; k++) {
-        await c.wait(0.3);
-        c.puff(P, 0.3, { x: b.pos.x - P.pos.x, z: b.pos.z - P.pos.z });
-      }
+      for (let k = 1; k <= 3; k++) c.puff(P, .3, { target: b.pos, duration: .28 }, .3 * k);
       await c.A(pl);
       // they all go up at once
       for (const sb of smallBirds()) if (sb.state !== 'flying') sb.scare(P);
@@ -1649,12 +1636,10 @@ export function buildScripts(stage, g) {
       await c.line(0, async () => {
         for (let k = 0; k < 3; k++) {
           const pl = P.play('meow', { variant: 'short', dur: 1.0 });
-          await c.wait(0.25);
-          c.puff(P, 0.4, { x: pip.pos.x - P.pos.x, z: pip.pos.z - P.pos.z });
+          c.puff(P, .4, { listener: pip }, .25);
           await c.A(pl);
           const pp = pip.play('meow', { variant: 'tiny', dur: 0.9 });
-          await c.wait(0.2);
-          c.puff(pip, 0.28, { x: P.pos.x - pip.pos.x, z: P.pos.z - pip.pos.z });
+          c.puff(pip, .28, { listener: P }, .2);
           await c.A(pp);
           await c.wait(0.15);
         }
@@ -1663,8 +1648,7 @@ export function buildScripts(stage, g) {
     } else {
       await c.line(0, async () => {
         const pl = P.play('meow', { variant: 'short', dur: 0.9 });
-        await c.wait(0.25);
-        c.puff(P, 0.35, { x: pip.pos.x - P.pos.x, z: pip.pos.z - P.pos.z });
+        c.puff(P, .35, { listener: pip }, .25);
         await c.A(pl);
       });
       await c.rest(1);

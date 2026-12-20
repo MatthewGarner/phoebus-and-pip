@@ -87,13 +87,16 @@ export function createStage(g) {
   };
 
   // ---------- helpers shared by scenes and moments ----------
-  const mouthOf = (cat, outP, outD) => {
-    const hd = cat.rig.head;
-    const hr = cat.rig.dims.headR;
-    hd.updateMatrixWorld(true);
-    outP.set(0, -hr * 0.25, hr * 1.25).applyMatrix4(hd.matrixWorld);
-    hd.getWorldDirection(outD);
-    return outP;
+  const mouthOf = (cat, outP, outD, lip = false) => {
+    const { head, dims, gape } = cat.rig;
+    const r = dims.headR;
+    // Get the posed head without walking the eyes, ears and whiskers too.
+    // Contact scenes use the nose. A voice starts lower, at the open lip.
+    head.updateWorldMatrix(true, false);
+    if (lip) outP.set(0, -r * (.499 + .062 * gape.value), r * 1.45);
+    else outP.set(0, -r * .25, r * 1.25);
+    outD.set(0, 0, 1).transformDirection(head.matrixWorld);
+    return outP.applyMatrix4(head.matrixWorld);
   };
   stage.mouthOf = mouthOf;
 
@@ -223,6 +226,19 @@ export function createStage(g) {
         snd.sfx('land');
         await A(jump);
       },
+      // The splash belongs at contact, before the paw withdraws.
+      patWater: async (dur, hard = false) => {
+        const pat = P.play('pat', { dur });
+        await c.wait(dur * .48);
+        const paw = P.rig.legs[1].userData.foot.getWorldPosition(_v);
+        snd.sfx('splash');
+        world.trough.ripple(paw.x, paw.z, hard ? 4 : 3);
+        if (hard) {
+          g.droplets.spray(paw.x, paw.y, paw.z, 10);
+          world.trough.wobble = 2.2;
+        }
+        await A(pat);
+      },
       /** sit/lie down in place (the pose blends in over ~0.6s) */
       settle: async (mode = 'sit', face = null, expr = 'content') => {
         if (face !== null) P.face(face);
@@ -239,15 +255,19 @@ export function createStage(g) {
       /** Phoebus meows: head up, mouth open, a visible puff of sound at the mouth (n puffs) */
       meow: async (variant = 'long', n = 1, size = 0.42, dir = null) => {
         const pl = P.play('meow', { variant, dur: n > 1 ? 0.5 + n * 0.5 : variant === 'desperate' ? 1.7 : 1.3 });
-        const gap = n > 1 ? 0.5 : 0.4;
-        await c.wait(0.22);
-        for (let k = 0; k < n; k++) {
-          c.puff(P, size, dir);
-          if (k < n - 1) await c.wait(gap);
-        }
+        for (let k = 0; k < n; k++) c.puff(P, size, dir, .22 + k * .5);
         await A(pl);
       },
-      puff: (cat, size = 0.42, dir = null) => stage.puffAt(cat, size, dir),
+      puff: (cat, size = 0.42, dir = null, delay = 0) => stage.puffAt(cat, size, dir, delay),
+      // A prop can answer without moving the cat's mouth a second time.
+      echo: async (x, y, z, size, duration, pitch, far = false) => {
+        const cue = snd.sfx('meowLong', { unvoiced: true, volume: .5, pan: g.panOf(x, y, z), pitch, far });
+        if (cue) await c.wait(cue.lead + (cue.syllables[0] ?? cue.onset));
+        const head = P.rig.head;
+        head.updateWorldMatrix(true, false);
+        _d.setFromMatrixPosition(head.matrixWorld);
+        props.puffs.emit(x, y, z, _d.x - x, _d.z - z, size, duration, _d.y - y);
+      },
       /** a swipe at (x,z): wait for the contact point, run `onHit`, wait for the paw to come back */
       swipe: async (onHit, { variant = 'push', dur = 1.5, hit = 0.6, leg = 1 } = {}) => {
         const sw = P.play('swipe', { variant, dur, leg });
@@ -318,15 +338,36 @@ export function createStage(g) {
 
   // ---------- running a scene ----------
   let scripts = null;
-  /** a puff of sound at a cat's mouth. While the cat's voice is playing a sound, the puff waits for its next syllable. */
-  stage.puffAt = (cat, size = 0.4, dir = null) => {
+  // Queue the visual when the voice begins. Waiting a fixed time before
+  // asking for the next syllable missed short calls entirely. The delay
+  // is only the animation timing for a locked/unavailable audio engine.
+  stage.puffAt = (cat, size = .4, dir = null, delay = 0) => {
     const emit = () => {
-      mouthOf(cat, _v, _d);
-      if (dir) props.puffs.emit(_v.x, _v.y, _v.z, dir.x, dir.z, size);
-      else props.puffs.emit(_v.x, _v.y, _v.z, _d.x, _d.z, size);
+      if (!cat.root.visible) return;
+      mouthOf(cat, _v, _d, true);
+      // For a reply between the cats, aim at the listener's face. For a
+      // perched bird or raised object, keep the height of the target.
+      if (dir?.listener) {
+        const head = dir.listener.rig.head;
+        head.updateWorldMatrix(true, false);
+        _d.setFromMatrixPosition(head.matrixWorld).sub(_v);
+      } else if (dir?.target) {
+        const to = dir.target;
+        _d.set(to.x - _v.x, (to.y ?? _v.y) - _v.y, to.z - _v.z);
+      } else if (dir) _d.set(dir.x, dir.y || 0, dir.z);
+      props.puffs.emit(_v.x, _v.y, _v.z, _d.x, _d.z, size, dir?.duration, _d.y);
     };
-    if (cat.anim && cat.anim.deferPuff && cat.anim.deferPuff(emit)) return;
-    emit();
+    if (cat.anim.deferPuff(emit)) return;
+    if (!delay) return emit();
+    const action = cat.anim.action;
+    g.wait(delay).then(() => {
+      if (cat.anim.action === action) emit();
+    });
+  };
+  stage.songPuffs = (cat, dir = null, scale = 1) => {
+    stage.puffAt(cat, .5 * scale, dir, .85);
+    stage.puffAt(cat, .62 * scale, dir, 1.5);
+    stage.puffAt(cat, .7 * scale, dir, 2.2);
   };
 
   stage.reset = () => {

@@ -175,10 +175,8 @@ export function createWinterB(g, api) {
     const b = pip.play('song', { variant: 'pip', dur: dur + 0.25 });
     snd.sfx('dinnerSongPip', { volume: 0.9, pan: g.panOf ? g.panOf(pip.pos.x, 0.5, pip.pos.z) : 0 });
     for (const [t0, s1, s2] of [[0.85, 0.5, 0.36], [1.5, 0.6, 0.44], [2.2, 0.68, 0.5]]) {
-      g.wait(t0).then(() => {
-        g.stage.puffAt(phoebus, s1);
-        g.stage.puffAt(pip, s2);
-      });
+      g.stage.puffAt(phoebus, s1, null, t0);
+      g.stage.puffAt(pip, s2, null, t0);
     }
     return Promise.all([a, b]);
   }

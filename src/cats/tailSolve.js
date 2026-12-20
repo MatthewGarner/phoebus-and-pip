@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { LAYOUT } from '../world/layout.js';
 import { SOLIDS } from '../game/volumes.js';
 
 /**
@@ -13,6 +14,11 @@ import { SOLIDS } from '../game/volumes.js';
  * correction is carried from one frame to the next and only relaxes slowly, it does not pop.
  */
 
+// A perch is exempt from navigation while a cat is sitting on it.
+// The tail still needs to feel both the seat and its narrow backrest.
+const bench = LAYOUT.bench;
+const seat = { ...bench, vhw: .3, vhd: bench.hd, h: .565, y0: .475 };
+const backrest = { ...seat, x: bench.x - .27, vhw: .05, y0: .55, h: 1.215 };
 const MARGIN = 0.012; // clearance kept from scenery and the ground (the other cat moves after this pass; this absorbs it)
 const CAT_MARGIN = 0.006; // clearance kept from the other cat and the human
 const RELAX = 1.6; // per second: how fast a correction lets go once it is no longer needed
@@ -28,6 +34,7 @@ const _o = new THREE.Vector3();
 const _r = new THREE.Vector3();
 const _w = new THREE.Vector3();
 const _d = new THREE.Vector3();
+const _sample = { x: 0, y: 0, z: 0, r: 0 };
 const _push = { x: 0, y: 0, z: 0, depth: 0 };
 const ID = new THREE.Quaternion();
 
@@ -54,7 +61,7 @@ function pushOutOfSolids(s, near, out) {
   }
   for (const b of near.boxes) {
     if (b.y0 && s.y + s.r < b.y0) continue;
-    const hh = b.id === 'shed' ? Math.max(2.3, 3.14 - Math.abs(s.x - b.x) * 0.446) : b.id === 'bench' ? (s.x < b.x - 0.2 ? 1.215 : 0.565) : b.h;
+    const hh = b.id === 'shed' ? Math.max(2.3, 3.14 - Math.abs(s.x - b.x) * 0.446) : b.h;
     if (s.y - s.r > hh) continue;
     const ax = Math.abs(s.x - b.x);
     const az = Math.abs(s.z - b.z);
@@ -139,7 +146,11 @@ function pushOutOfSpheres(s, list, margin, out) {
 function gatherNear(x, z, reach, near) {
   near.circles.length = near.boxes.length = near.capsules.length = near.planes.length = 0;
   for (const c of SOLIDS.circles) if (!c.off && !SOLIDS.exempt.has(c.id) && Math.hypot(x - c.x, z - c.z) < reach + c.rv) near.circles.push(c);
-  for (const b of SOLIDS.boxes) if (!b.off && !SOLIDS.exempt.has(b.id) && Math.abs(x - b.x) < reach + b.vhw && Math.abs(z - b.z) < reach + b.vhd) near.boxes.push(b);
+  for (const b of SOLIDS.boxes) {
+    if (b.off || Math.abs(x - b.x) >= reach + b.vhw || Math.abs(z - b.z) >= reach + b.vhd) continue;
+    if (b.id === 'bench') near.boxes.push(seat, backrest);
+    else if (!SOLIDS.exempt.has(b.id)) near.boxes.push(b);
+  }
   for (const c of SOLIDS.capsules || []) {
     if (SOLIDS.exempt.has(c.id)) continue;
     const mx = Math.min(c.ax, c.bx) - reach;
@@ -199,7 +210,11 @@ export function solveTail(cat, dt, others, ground) {
     let any = 0;
     for (const sm of S) {
       _p.set(0, segLen * sm.f / k, 0).applyMatrix4(tail[sm.seg].matrixWorld); // (matrices are kept current below: no walk up the parents)
-      const s = { x: _p.x, y: _p.y, z: _p.z, r: d.tailR * k * sm.rr + MARGIN };
+      const s = _sample;
+      s.x = _p.x;
+      s.y = _p.y;
+      s.z = _p.z;
+      s.r = d.tailR * k * sm.rr + MARGIN;
       _push.x = _push.y = _push.z = 0;
       let dep = pushOutOfSolids(s, st.near, _push);
       // the ground

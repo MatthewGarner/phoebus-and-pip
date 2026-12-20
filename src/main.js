@@ -189,6 +189,7 @@ game.phoebus = new CatActor(game, phoebusAppearance, { radius: 0.3, walkSpeed: 2
 game.pip = new CatActor(game, pipAppearance, { radius: 0.18, walkSpeed: 2.6, navKey: 'pip', turnRate: 9 });
 game.phoebus.pushW = 0.25;
 game.cats = [game.phoebus, game.pip];
+const phoebusPortrait = game.world.trough.bind(game.pip, game.phoebus);
 game._player = game.phoebus;
 game._follower = game.pip;
 game.snd = snd;
@@ -211,7 +212,7 @@ game.human.onFoot = (i, f) => {
   const surf = game.world.heightAt(f.x, f.z) > 0.12 ? 'stone' : 'grass';
   snd.sfx('step', { surface: surf, pitch: 0.55, volume: 0.55, pan: game.panOf ? game.panOf(f.x, 0.1, z) : 0 });
 };
-game.allot = buildAllotments(scene, game);
+game.allot = buildAllotments(scene, game, phoebusPortrait);
 game.allot.hens.cats = game.cats;
 game.autumnGarden = buildAutumnGarden(game);
 game.winterGarden = buildWinterGarden(game);
@@ -325,7 +326,7 @@ snd.game = game;
     else if (name === 'tumble') snd.sfx('thud');
     else if (name === 'flinch') snd.sfx(pip ? 'pipSqueak' : 'squeak', { volume: 0.7 });
     else if (name === 'groom' || name === 'lickHead' || name === 'lick') snd.sfx('lick');
-    else if (name === 'tailChase') snd.sfx('whoosh', { volume: 0.5 });
+    else if (name === 'chaseTurn') snd.sfx('whoosh', { volume: pip ? .18 : .29 });
     else if (name === 'leap') snd.sfx('boing', { volume: 0.7 });
     else if (name === 'dig') snd.sfx(game.chapterDef.id === 'winter' ? 'crunchSnow' : 'crunchLeaves', { volume: 0.8 });
   };
@@ -843,7 +844,7 @@ function update(dt) {
   // Phoebus sits after a while if left alone
   if (game.mode === 'play') {
     const P = game.player;
-    if (P.speed > 0.3 || game.input.order) {
+    if (P.speed > 0.3 || game.input.order || P.anim.action?.name === 'tailChase') {
       idleT = 0;
       if (P.mode === 'sit') P.mode = 'stand';
     } else if ((idleT += dt) > 7 && P.mode === 'stand' && !P.anim.busy) P.mode = 'sit';
@@ -922,7 +923,6 @@ function update(dt) {
   game.winterHall.update(dt);
   game.props.update(dt);
   game.ui.toasts.update(dt);
-  game.ui.bubbles.update(dt);
   game.moments.update(dt);
   game.ui.bookBtn.classList.toggle('show', (game.mode === 'play' || game.mode === 'end') && !game.ui.book.isOpen);
   game.ui.muteBtn.classList.toggle('show', (game.mode === 'play' || game.mode === 'end') && !game.ui.book.isOpen);
@@ -936,7 +936,6 @@ function update(dt) {
   if (game.clip) testsMod?.sampleClip(game);
   game.goal.update(dt);
   game.destMarker.update(dt);
-  game.hotspots.update(dt);
   // the cat flap swings while Pip is in the doorway
   {
     const p = game.pip.pos;
@@ -974,6 +973,9 @@ function update(dt) {
   }
   game.zzz.update(dt);
   if (!game.camHold) game.cam.update(dt);
+  // Use the same view as the rendered cats, including the pet zoom.
+  game.ui.bubbles.update(dt);
+  game.hotspots.update(dt);
   updateLookUI(dt);
   // Summer's pear crown fades in a round hole round each cat that it would hide (two points per cat: the body and the head)
   if ((game.chapterDef.id === 'summer' || game.chapterDef.id === 'autumn' || game.chapterDef.id === 'winter') && game.summerGarden.root.visible) {

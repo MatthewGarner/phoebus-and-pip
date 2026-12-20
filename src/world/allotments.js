@@ -2,7 +2,6 @@ import * as THREE from 'three';
 import { GeoBatch, lambert, unit, cyl, mulberry } from '../util/geo.js';
 import { LAYOUT as L } from './layout.js';
 import { geoOf, instancesOf, meshOf, ball, texOf, gridTex, occluder, rod, tri, quad, shaded, col } from './art.js';
-import { faceTexture } from './garden.js';
 import { Hens } from './hens.js';
 import { Bees, Butterflies, Steam } from './ambient.js';
 
@@ -214,7 +213,7 @@ const tomatoGeo = () =>
   });
 
 // ---------------------------------------------------------------------------------------------------------------
-export function buildAllotments(scene, game) {
+export function buildAllotments(scene, game, portrait) {
   const root = new THREE.Group();
   root.name = 'allotments';
   root.visible = false;
@@ -428,7 +427,7 @@ export function buildAllotments(scene, game) {
   // ---------- scarecrow ----------
   buildScarecrow(root, occluders, updaters, out);
   // ---------- water tank, deckchair, beehive ----------
-  buildTank(root, occluders, updaters, out);
+  buildTank(root, occluders, updaters, out, portrait);
   buildDeckchair(root, occluders, out);
   buildHive(root, occluders, out);
   // ---------- the allotment shed ----------
@@ -829,7 +828,7 @@ function buildScarecrow(root, occluders, updaters, out) {
 }
 
 // ---------------------------------------------------------------------------------------------------------------
-function buildTank(root, occluders, updaters, out) {
+function buildTank(root, occluders, updaters, out, portrait) {
   const T = A.tank;
   const mat = lambert();
   const b = new GeoBatch();
@@ -853,9 +852,8 @@ function buildTank(root, occluders, updaters, out) {
   water.rotation.x = -Math.PI / 2;
   water.position.set(T.x, wy, T.z);
   root.add(water);
-  const face = new THREE.Mesh(new THREE.PlaneGeometry(0.6, 0.6), new THREE.MeshBasicMaterial({ map: faceTexture('phoebus'), transparent: true, opacity: 0, depthWrite: false }));
-  face.rotation.order = 'YXZ';
-  face.rotation.set(-Math.PI / 2, -Math.PI / 2, 0);
+  const tank = { wobble: 0, ripT: 1, target: 0, y: wy };
+  const face = tank.face = portrait(.68, tank);
   face.position.set(T.x, wy + 0.01, T.z);
   face.renderOrder = 3;
   root.add(face);
@@ -865,19 +863,14 @@ function buildTank(root, occluders, updaters, out) {
   ring.renderOrder = 4;
   ring.visible = false;
   root.add(ring);
-  const tank = { face, wobble: 0, ripT: 1, target: 0, y: wy };
   tank.showFace = (on) => (tank.target = on ? 0.85 : 0);
   tank.ripple = () => {
     tank.ripT = 0;
     tank.wobble = 1.1;
   };
-  let t = 0;
   updaters.push((dt) => {
-    t += dt;
     face.material.opacity += (tank.target - face.material.opacity) * Math.min(1, dt * 6);
     face.visible = face.material.opacity > 0.01;
-    const w = tank.wobble > 0 ? Math.sin(t * 26) * 0.08 * tank.wobble : 0;
-    face.scale.set(1 + w, 1 - w, 1);
     tank.wobble = Math.max(0, tank.wobble - dt * 0.9);
     if (tank.ripT < 1) {
       tank.ripT += dt / 1.1;

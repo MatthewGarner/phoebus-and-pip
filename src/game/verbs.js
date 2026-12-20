@@ -303,7 +303,7 @@ export function createVerbs(game, parent) {
       P.freeze(dur + 0.3);
       snd.sfx('pipMew', { pitch: 1 - i * 0.06 });
       P.play('meow', { variant: i === 0 ? 'tiny' : 'short', dur, silent: true });
-      for (let k = 0; k <= Math.min(i, 1); k++) g.wait(0.2 + k * 0.45).then(() => g.stage.puffAt(P, 0.24 + 0.05 * i));
+      for (let k = 0; k <= Math.min(i, 1); k++) g.stage.puffAt(P, .24 + .05 * i, null, .2 + k * .45);
       g.ui.bubbles.show(P, line.text, { kind: i === 2 ? 'caption' : 'sound', who: 'pip', dur: 2.0 + i * 0.4 });
       return;
     }
@@ -321,7 +321,7 @@ export function createVerbs(game, parent) {
       g.input.clear();
       P.freeze(1.1);
       P.play('meow', { variant: 'short', dur: 0.9 });
-      g.wait(0.25).then(() => g.stage.puffAt(P, 0.32));
+      g.stage.puffAt(P, .32, null, .25);
       return;
     }
     const i = api.selfIdx;
@@ -395,7 +395,7 @@ export function createVerbs(game, parent) {
     P.play('meow', { variant: variant === 'short' ? 'long' : variant, dur: variant === 'song' ? 2.3 : dur, silent: true });
     const n = variant === 'song' ? 3 : i >= 3 ? 2 : 1;
     for (let k = 0; k < n; k++) {
-      g.wait(0.22 + k * 0.5).then(() => g.stage.puffAt(P, 0.3 + 0.1 * i));
+      g.stage.puffAt(P, .3 + .1 * i, null, .22 + k * .5);
     }
     g.ui.bubbles.show(P, line.text, { kind: 'sound', who: 'phoebus', dur: variant === 'song' ? 3.6 : i >= 2 ? 3.0 : 1.7 });
   };
@@ -426,7 +426,7 @@ export function createVerbs(game, parent) {
     P.cancelTask();
     P.freeze(4.7);
     P.express('curious');
-    snd.sfx('whoosh');
+    P.mode = 'stand';
     P.play('tailChase').then(() => P.express('proud'));
     g.ui.bubbles.show(P, lines[0].text, { kind: 'caption', dur: 3.6 });
     if (lines[1]) {

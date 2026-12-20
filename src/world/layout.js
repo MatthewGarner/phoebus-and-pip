@@ -9,7 +9,7 @@ export const LAYOUT = {
   doorstep: { x: 0, z: -11.3, hw: 1.6, hd: 0.7, h: 0.18 },
   start: { x: 1.15, z: -11.13 },
 
-  trough: { x: 4.0, z: -6.8, hw: 0.6, hd: 1.05, rim: 0.4, water: 0.32 },
+  trough: { x: 4.0, z: -6.8, hw: 0.6, hd: 1.05, rim: 0.4, water: 0.36 },
   butt: { x: 5.5, z: -6.8, r: 0.78 },
   troughMark: { x: 2.55, z: -6.6 },
 

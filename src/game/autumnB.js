@@ -192,7 +192,7 @@ export function createAutumnB(g, h) {
     pip.express('proud');
     const pl = pip.play('song', { variant: 'pip', dur });
     snd.sfx('dinnerSongPip', { volume, pan: g.panOf ? g.panOf(pip.pos.x, 0.4, pip.pos.z) : 0 });
-    for (const [t, sz] of [[0.8, 0.36], [1.4, 0.44], [2.0, 0.5]]) g.wait(t).then(() => g.stage.puffAt(pip, sz));
+    for (const [t, sz] of [[0.8, 0.36], [1.4, 0.44], [2.0, 0.5]]) g.stage.puffAt(pip, sz, null, t);
     await pl;
   }
   const waitTurn = async (cat, hd, W) => {
@@ -243,14 +243,14 @@ export function createAutumnB(g, h) {
     singShot();
     snd.sfx('sit', { volume: 0.6 });
     pip.mode = 'sit';
-    pip.lookAtPoint(0, -11.9, 0.55);
+    pip.lookAtPoint(0, -11.9, -.55);
     pip.express('worried');
     await W(g.wait(0.6));
     await h.playLines(W, story.song.before, {
       0: async () => {
         // she settles herself, and draws herself up: information, delivered with feeling
         pip.lookTarget = null;
-        pip.look(0, 0.25);
+        pip.look(0, -.25);
         pip.express('proud');
         await g.wait(1.2);
       },
@@ -267,7 +267,7 @@ export function createAutumnB(g, h) {
         0: async () => {
           pip.express('stunned');
           await g.wait(1.0);
-          pip.look(0, 0.4);
+          pip.look(0, -.4);
           await g.wait(1.4);
         },
         1: async () => {
@@ -295,7 +295,7 @@ export function createAutumnB(g, h) {
     await W(g.wait(1.0));
     snd.sfx('latch', { volume: 0.35, pitch: 1.7 }); // (a switch)
     g.tween((u) => hallLit(u), 0.5);
-    pip.lookAtPoint(0, -11.9, 0.45);
+    pip.lookAtPoint(0, -11.9, -.45);
     pip.anim.listen = 1;
     pip.express('startled');
     await W(g.wait(1.4));
@@ -753,7 +753,7 @@ export function createAutumnB(g, h) {
         2: async () => {
           phoebus.anim.eyesShut = 0;
           // the cold square he is lying in
-          phoebus.lookAtPoint(S.x - 0.3, S.z - 0.1, -0.7);
+          phoebus.lookAtPoint(S.x - .3, S.z - .1, .27);
           await g.wait(2.4);
           phoebus.lookTarget = null;
         },
@@ -917,7 +917,7 @@ export function createAutumnB(g, h) {
       cam.insertHold = g.time + 0.12;
       // from outside, low, on the latch side: her at the door, and him inside in the torchlight, lifting his head
       cam.setShot({ pos: [D.x + 1.55, 0.85, front - 1.95], look: [D.x + 0.05, 0.98, front + 0.7], rate: 9, snap: true, fit: () => [pip, phoebus] });
-      pip.lookAtPoint(S.x, S.z, 0.35);
+      pip.lookAtPoint(S.x, S.z, -.35);
       pip.express('curious');
       phoebus.anim.listen = 0;
       phoebus.express('proud');
@@ -1267,12 +1267,12 @@ export function createAutumnB(g, h) {
         2: async () => {
           // she looks up at him
           pip.anim.eyesShut = 0;
-          pip.look(0, 0.35);
+          pip.look(0, -.25);
           pip.express('curious');
           await g.wait(1.0);
         },
         3: async () => {
-          phoebus.look(0, -0.25);
+          phoebus.look(0, .18);
           phoebus.express('fond');
           await g.wait(1.2);
         },

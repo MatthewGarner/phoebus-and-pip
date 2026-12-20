@@ -44,57 +44,79 @@ function canvasTex(w, h, draw) {
   return t;
 }
 
-/** Soft "sound" arcs (little curved lines) that puff out of a mouth and fade. A pooled set of sprites. */
+/** Painted waves, pooled across meows, the Dinner Song and replies from the scenery. */
 export class SoundPuffs {
   constructor(scene) {
     const tex = canvasTex(96, 96, (g) => {
       g.lineCap = 'round';
-      g.strokeStyle = 'rgba(255,255,255,0.95)';
+      // A warm under-stroke keeps the cream lines legible against the pale sky.
       for (const [r, w] of [[22, 6], [36, 6], [50, 5]]) {
-        g.lineWidth = w;
         g.beginPath();
         g.arc(10, 48, r, -0.62, 0.62);
+        g.strokeStyle = 'rgba(111,66,43,0.42)';
+        g.lineWidth = w + 4;
+        g.stroke();
+        g.strokeStyle = '#fff6db';
+        g.lineWidth = w;
         g.stroke();
       }
     });
+    const from = new THREE.Vector3(), to = new THREE.Vector3();
     this.items = [];
     for (let i = 0; i < 8; i++) {
-      const s = new THREE.Sprite(new THREE.SpriteMaterial({ map: tex, transparent: true, depthWrite: false, opacity: 0, depthTest: false }));
+      const s = new THREE.Sprite(new THREE.SpriteMaterial({ map: tex, depthWrite: false, opacity: 0 }));
+      s.center.set(10 / 96, .5); // the arcs share a centre behind their leading edges
       s.renderOrder = 8;
       s.visible = false;
       scene.add(s);
-      this.items.push({ s, t: 1, dur: 0.6, x: 0, y: 0, z: 0, dx: 0, dz: 0, size: 0.4 });
+      const it = { s, origin: new THREE.Vector3(), direction: new THREE.Vector3() };
+      this.items.push(it);
+      s.onBeforeRender = (_, world, camera) => {
+        // Sprites face the screen. Project BOTH ends of this ray with the
+        // final camera of the frame. World x alone reverses on a reverse
+        // shot and NDC angles are distorted on portrait screens.
+        from.copy(it.origin).applyMatrix4(camera.matrixWorldInverse);
+        to.copy(s.position).applyMatrix4(camera.matrixWorldInverse);
+        const x = from.x * to.z - to.x * from.z;
+        const y = from.y * to.z - to.y * from.z;
+        if (x * x + y * y > 1e-10) s.material.rotation = Math.atan2(y, x);
+      };
     }
-    this.k = 0;
+    this.reset();
   }
-  /** a puff at a world point travelling along (dx,dz) */
-  emit(x, y, z, dx, dz, size = 0.4, dur = 0.6) {
+  reset() {
+    this.k = 0;
+    this.active = false;
+    for (const it of this.items) it.s.visible = false;
+  }
+  emit(x, y, z, dx, dz, size = .4, dur = .6, dy = 0) {
     const it = this.items[this.k++ % this.items.length];
     it.t = 0;
     it.dur = dur;
-    it.x = x;
-    it.y = y;
-    it.z = z;
-    const l = Math.hypot(dx, dz) || 1;
-    it.dx = dx / l;
-    it.dz = dz / l;
     it.size = size;
-    it.s.visible = true;
-    it.s.material.rotation = 0;
+    it.origin.set(x, y, z);
+    it.direction.set(dx, dy, dz).normalize();
+    if (!it.direction.lengthSq()) it.direction.y = 1;
+    it.s.position.copy(it.origin);
+    it.s.material.rotation = Math.PI / 2;
+    it.s.material.opacity = 0;
+    it.s.visible = this.active = true;
   }
   update(dt) {
+    if (!this.active) return;
+    this.active = false;
     for (const it of this.items) {
-      if (it.t >= it.dur) {
-        if (it.s.visible) it.s.visible = false;
+      const { s } = it;
+      if (!s.visible) continue;
+      const u = (it.t += dt) / it.dur;
+      if (u >= 1) {
+        s.visible = false;
         continue;
       }
-      it.t += dt;
-      const u = Math.min(1, it.t / it.dur);
-      const d = 0.1 + u * 0.55 * it.size * 2;
-      it.s.position.set(it.x + it.dx * d, it.y + u * 0.08, it.z + it.dz * d);
-      it.s.scale.setScalar(it.size * (0.6 + u * 0.9));
-      it.s.material.opacity = Math.sin(Math.min(1, u * 1.15) * Math.PI) * 0.95;
-      it.s.visible = u < 1;
+      this.active = true;
+      s.position.copy(it.origin).addScaledVector(it.direction, .035 + it.size * .72 * u);
+      s.scale.setScalar(it.size * (.6 + u * .9));
+      s.material.opacity = .97 * sm(0, .13, u) * (1 - sm(.32, 1, u));
     }
   }
 }
@@ -820,14 +842,23 @@ export function createProps(game) {
       update(dt) {
         this.wob.update(dt);
         this._lift = damp(this._lift, this.lift, 7, dt);
-        pivot.rotation.z = this.wob.x * 0.7;
-        pivot.rotation.x = -this._lift;
+        // Tip about the tangent to the rim on the side opposite the cat.
+        const dir = this.liftDir;
+        pivot.rotation.z = this.wob.x * .7 + this._lift * (dir?.x || 0);
+        pivot.rotation.x = -this._lift * (dir?.z || 0);
+        if (dir && this._lift < .001 && !this.lift) this.centerPivot();
         inner.position.y = 0;
         inner.scale.y = 1 + this.wob.x * 0.15;
       },
       reset() {
         this.wob.reset();
         this.lift = this._lift = 0;
+        this.centerPivot();
+      },
+      centerPivot() {
+        this.liftDir = null;
+        pivot.position.set(0, 0, 0);
+        inner.position.set(0, 0, 0);
       },
       bong(amp = 5) {
         this.wob.kick(amp);
@@ -1382,6 +1413,7 @@ export function createProps(game) {
   };
   P.reset = () => {
     jobs.length = 0;
+    P.puffs.reset();
     P.returns.length = 0;
     P.puddle.reset();
     for (const r of resetters) r.reset();

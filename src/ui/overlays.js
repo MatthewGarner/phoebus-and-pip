@@ -108,7 +108,7 @@ export class Bubbles {
     this.root.appendChild(el);
     const readable = Math.max(1.7, 0.9 + text.length / 15);
     return new Promise((res) => {
-      const it = { el, anchor, t: 0, dur: dur || readable, res, w: 0, h: 0, x: -999, y: -999, dead: false };
+      const it = { el, anchor, kind, t: 0, dur: dur || readable, res, w: 0, h: 0, x: -999, y: -999, dead: false };
       this.items.push(it);
     });
   }
@@ -130,12 +130,13 @@ export class Bubbles {
   }
 
   update(dt) {
+    if (!this.items.length) return;
     const g = this.game;
     const W = window.innerWidth;
     const H = window.innerHeight;
     const sheet = g.ui && g.ui.dialogue && g.ui.dialogue.visible;
-    const minY = 158;
-    const maxY = H - (sheet ? 230 : 120);
+    const minY = Math.min(158, H * .24);
+    const maxY = H - Math.min(sheet ? 230 : 120, H * (sheet ? .38 : .22));
     for (let i = this.items.length - 1; i >= 0; i--) {
       const it = this.items[i];
       it.t += dt;
@@ -154,7 +155,12 @@ export class Bubbles {
         it.h = it.el.offsetHeight;
       }
       this._anchorPoint(it.anchor, this.v);
-      this.v.project(g.camera);
+      // Leave the meow room to travel between the mouth and the
+      // sound caption, even in an overhead shot or a close-up.
+      this.v.applyMatrix4(g.camera.matrixWorldInverse);
+      const space = it.kind === 'sound' && it.anchor.rig ?
+        Math.min(.18 * H, Math.max(28, .39 * H * g.camera.projectionMatrix.elements[5] / -this.v.z)) : 0;
+      this.v.applyMatrix4(g.camera.projectionMatrix);
       let x = (this.v.x * 0.5 + 0.5) * W;
       let y = (-this.v.y * 0.5 + 0.5) * H;
       if (this.v.z > 1) {
@@ -163,7 +169,7 @@ export class Bubbles {
       }
       const half = it.w / 2;
       x = Math.max(10 + half, Math.min(W - 10 - half, x));
-      let top = y - it.h - 12;
+      let top = y - it.h - 12 - space;
       top = Math.max(minY, Math.min(maxY - it.h, top));
       // do not sit on top of another bubble
       for (const o2 of this.items) {

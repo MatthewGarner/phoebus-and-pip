@@ -288,7 +288,7 @@ export function addSummerScripts(env) {
       duckAt(c, 'song');
       const pl = P.play('song', { dur: 2.9 });
       sfx('dinnerSong');
-      for (const [t0, sz] of [[0.85, 0.5], [1.5, 0.62], [2.2, 0.7]]) c.wait(t0).then(() => c.puff(P, sz, { x: Pl.x - P.pos.x, z: Pl.z - P.pos.z })).catch(() => {});
+      g.stage.songPuffs(P, { target: c.h });
       c.wait(1.0).then(() => g.birds.birds.forEach((b) => b.scare && b.scare(P))).catch(() => {});
       await c.A(pl);
       await c.wait(1.2); // (the duck is still coming round)
@@ -302,7 +302,7 @@ export function addSummerScripts(env) {
     await c.turn({ x: Pl.x, z: Pl.z });
     await c.line(0, async () => {
       duckAt(c, 'meow');
-      await c.meow('long', 1, 0.42, { x: Pl.x - P.pos.x, z: Pl.z - P.pos.z });
+      await c.meow('long', 1, .42, { target: c.h });
       await c.wait(0.8);
     });
     await c.rest(1);
@@ -734,7 +734,7 @@ export function addSummerScripts(env) {
     await c.line(0, async () => {
       const pl = P.play('song', { dur: 2.9 });
       sfx('dinnerSong');
-      for (const [t0, sz] of [[0.85, 0.5], [1.5, 0.62], [2.2, 0.7]]) c.wait(t0).then(() => c.puff(P, sz)).catch(() => {});
+      g.stage.songPuffs(P);
       await c.A(pl);
       // a faint high ringing comes back
       sfx('bong', { volume: 0.18, pitch: 2.4 });
@@ -770,8 +770,7 @@ export function addSummerScripts(env) {
       g.fx.burst(C.x, 0.35, C.z, 8, { speed: 0.6, size: 0.04, up: 1.2 });
       await c.wait(1.2);
       // and a roll, which is not sitting
-      await c.run(1.6, (u) => (P.tiltX = Math.sin(u * PI * 2) * 0.5));
-      P.tiltX = 0;
+      await c.A(P.play('rub'));
       await c.wait(0.4);
     });
     await c.rest(1);
@@ -1075,9 +1074,9 @@ export function addSummerScripts(env) {
     const box = g.summerGarden.eveningProps.day;
     const mouth = { x: D.x, z: D.z + Bx.d / 2 };
     P.mode = 'stand';
-    await c.go(D.x - 0.1, mouth.z + 0.75, { speed: 1.5 });
+    await c.go(D.x - 0.1, mouth.z + 1.22, { speed: 1.5 });
     await c.turn(Math.PI);
-    cam.setShot({ pos: [D.x + 1.0, 1.5, D.z + 3.2], look: [D.x + 0.05, 0.55, D.z + 0.3], rate: 1.8, fit: true });
+    cam.setShot({ pos: [D.x + 2.5, 1.45, D.z + 2.8], look: [D.x, .61, mouth.z + .55], rate: 1.8, fit: true });
     pipWatch(c, mouth.x, mouth.z, { dist: 2.1, look: { x: mouth.x, z: mouth.z, pitch: 0 }, side: 1 });
     c.cleanup(() => {
       box.scale.set(1, 1, 1);
@@ -1085,16 +1084,14 @@ export function addSummerScripts(env) {
     });
     await c.line(0, async () => {
       P.lookAtPoint(mouth.x, D.z, 0.15);
-      await c.meow('long', 1, 0.4, { x: 0, z: -1 });
+      await c.meow('long', 1, .4, { target: { ...mouth, y: .55 } });
       // ...and back it comes, bigger: the walls give a little thrum, and a larger puff rolls out of the mouth at him
-      const cue = snd.sfx('meowLong', { volume: 0.5, pitch: 0.82, unvoiced: true });
-      void cue;
+      await c.echo(mouth.x, .55, mouth.z + .05, .75, .6, .82);
       c.bg(c.run(0.9, (u) => {
         const k = 1 + 0.035 * Math.sin(u * Math.PI) * (1 + 0.4 * Math.sin(u * 40));
         box.scale.set(k, 1 + (k - 1) * 0.6, 1);
         box.position.set(D.x * (1 - k), 0, 0);
       }));
-      props.puffs.emit(mouth.x, 0.55, mouth.z + 0.05, 0, 1, 0.75);
       await c.wait(0.35);
       P.express('startled');
       P.anim.earBackPulse && P.anim.earBackPulse();
@@ -1186,6 +1183,8 @@ export function addSummerScripts(env) {
   def('waterTank', 'meow', async (c) => {
     const Tk = A.tank;
     const tank = g.allot.tank;
+    c.noFade('tank');
+    c.cleanup(() => tank.showFace(false));
     const base = c.standOff(Tk.x, Tk.z, 1.45, { x: Tk.x - 1.5, z: Tk.z });
     await c.go(base.x, base.z, { speed: 1.5 });
     await c.turn({ x: Tk.x, z: Tk.z });
@@ -1195,8 +1194,8 @@ export function addSummerScripts(env) {
       await c.wait(0.6);
       // he meows; it says exactly the same thing at exactly the same time
       const pl = P.play('meow', { variant: 'long', dur: 1.5 });
-      await c.wait(0.25);
-      c.puff(P, 0.4, { x: Tk.x - P.pos.x, z: Tk.z - P.pos.z });
+      c.puff(P, .4, { target: c.h }, .25);
+      await c.wait(.25);
       tank.ripple();
       await c.A(pl);
       await c.wait(0.8);
@@ -1282,7 +1281,7 @@ export function addSummerScripts(env) {
     await c.turn({ x: H.x, z: H.z });
     pipWatch(c, H.x, H.z, { dist: 2.0, look: { x: H.x, z: H.z, pitch: 0 }, side: -1 });
     await c.line(0, async () => {
-      await c.meow('long', 1, 0.45, { x: H.x - P.pos.x, z: H.z - P.pos.z });
+      await c.meow('long', 1, .45, { target: c.h });
       // they stop, and look at him with one eye each (they cock their heads); he looks away first
       hens.watch(P.pos.x, P.pos.z, 5);
       await c.wait(1.8);
@@ -1304,7 +1303,7 @@ export function addSummerScripts(env) {
       hens.watch(P.pos.x, P.pos.z, 7);
       const pl = P.play('song', { dur: 2.9 });
       sfx('dinnerSong');
-      for (const [t0, sz] of [[0.85, 0.5], [1.5, 0.62], [2.2, 0.7]]) c.wait(t0).then(() => c.puff(P, sz, { x: H.x - P.pos.x, z: H.z - P.pos.z })).catch(() => {});
+      g.stage.songPuffs(P, { target: c.h });
       c.wait(1.0).then(() => g.birds.birds.forEach((b) => b.scare && b.scare(P))).catch(() => {});
       await c.A(pl);
       // one hen, out of what seems to be respect, lays an egg

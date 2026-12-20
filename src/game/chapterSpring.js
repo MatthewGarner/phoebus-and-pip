@@ -140,9 +140,9 @@ export function createChapter(g) {
     return new Promise((res) => {
       g.tween((u) => {
         pip.pos.x = x0 - 0.55 * u;
+        if (u >= .34) pip.mode = 'stand'; // the chin has cleared the wall
         if (u >= 1) {
-          pip.mode = 'stand';
-          g.wait(0.8).then(res); // let the forepaws come down before anything else moves her
+          g.wait(.46).then(res);
         }
       }, 0.8);
     });
@@ -325,12 +325,14 @@ export function createChapter(g) {
       await playLines(W, story.opening, {
         3: async () => {
           // He notices his own tail. He attacks it. He loses.
-          cam.setShot({ pos: [.28, 1.38, -7.83], look: [.63, .32, -10.86], fit: true, rate: 3.5 });
+          cam.setShot({ pos: [.36, 1.46, -7.67], look: [.79, .31, -10.86], fit: true, rate: 3.5 });
           pip.express('curious');
+          pip.lookAtPoint(phoebus.pos.x, phoebus.pos.z + .2, -.21);
           const spin = phoebus.play('tailChase');
           await g.wait(3.4);
           phoebus.mode = 'sit';
           await spin;
+          pip.look(.22, -.31);
           phoebus.express('proud');
           pip.express('worried');
         },
@@ -445,12 +447,13 @@ export function createChapter(g) {
             (async () => {
               await pip.goTo(T.x - T.hw - 0.9, T.z + 0.35, { speed: 3.8, face: Math.PI / 2 });
               // up onto her back feet, forepaws on the rim, chin out over the water (hips stay clear of the wall)
+              cam.setShot({ pos: [5.1, 3.53, -4.78], look: [3.44, .48, -6.9], rate: 2.6, fit: true, keepSolid: 'trough' });
               pip.mode = 'rim';
               await g.wait(1.1); // rise first, well back from the wall, then shuffle in
-              await pip.goTo(T.x - T.hw - 0.23, T.z + 0.35, { ghost: true, speed: 0.7, tol: 0.03, face: Math.PI / 2 });
+              await pip.goTo(T.x - T.hw - .29, T.z + 0.35, { ghost: true, speed: 0.7, tol: 0.03, face: Math.PI / 2 });
             })(),
           ]);
-          pip.look(0, 0.1);
+          pip.look(0, .24);
         },
         introHooks: {
           0: () => {
@@ -465,14 +468,15 @@ export function createChapter(g) {
               pip.look(1.3, 0.05);
               world.trough.showFace('pip', false);
               await g.wait(1.3);
-              pip.look(0, 0.1);
+              pip.look(0, .24);
               pip.express('curious');
+              pip.anim.slowBlink();
               world.trough.showFace('pip', true);
             },
           },
           beside: {
             0: async () => {
-              await phoebus.goTo(T.x - T.hw - 0.85, T.z - 0.6, { face: Math.PI / 2, speed: 1.8, tol: 0.1 });
+              await phoebus.goTo(T.x - T.hw - .57, T.z - .53, { face: Math.PI / 2, speed: 1.8, tol: .055 });
               phoebus.look(0, 0.75);
               phoebus.express('worried');
               world.trough.showFace('phoebus', true);
@@ -485,8 +489,9 @@ export function createChapter(g) {
               pip.express('happy');
               const pat = pip.play('pat');
               await g.wait(0.5);
-              world.trough.ripple(T.x - 0.1, T.z + 0.35, 3);
+              world.trough.ripple(T.x - T.hw + .2, T.z + .26, 3);
               await pat;
+              world.trough.showFace('pip', false);
               await leaveRim();
               await Promise.all([pip.goTo(T.x - T.hw - 1.0, T.z + 0.6, { speed: 4.5 }), pip.play('leap')]);
               pip.faceToward(phoebus.pos.x, phoebus.pos.z);

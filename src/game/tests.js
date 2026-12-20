@@ -2649,6 +2649,9 @@ export async function syncTest(game) {
     g.setMode('play');
     g.pipAI.enabled = true;
     g.pipAI.setBehavior('beside');
+    // A snap on its own would keep the title's fixed shot, hiding the birds.
+    g.cam.release();
+    g.cam.setStage('spring');
     state.beat = '5 sunbeam';
     P.setPos(x, z, Math.PI - 0.3);
     pip.setPos(x - 0.9, z - 0.8, 0);
@@ -2680,6 +2683,26 @@ export async function syncTest(game) {
     if (Math.abs(r.startOff) > 40) fails.push(`${label}: mouth opens ${r.startOff} ms from the sound`);
     if (Math.abs(r.endOff) > 80) fails.push(`${label}: mouth closes ${r.endOff} ms from the end of the sound`);
   };
+  // Independent screen-space check for a call and its returning echo.
+  // Include the reverse shot and a camera looking nearly straight down.
+  const signals = g.props.puffs;
+  const view = g.camera.clone();
+  for (const eye of [[0, 2, 4], [0, 2, -4], [1, 5, .2]]) {
+    view.position.set(...eye);
+    view.lookAt(0, 0, 0);
+    view.updateMatrixWorld();
+    signals.reset();
+    for (const sign of [-1, 1]) signals.emit(-sign, .4, 0, sign, sign * .6, .5, .6, .23 * sign);
+    signals.update(.2);
+    for (const {s, origin} of signals.items) {
+      if (!s.visible) continue;
+      s.onBeforeRender(g.renderer, g.scene, view);
+      const delta = s.position.clone().project(view).sub(origin.clone().project(view));
+      const angle = Math.atan2(delta.y, delta.x * view.aspect);
+      if (Math.cos(angle - s.material.rotation) < .9999) fails.push('sound arcs facing away from travel at ' + eye);
+    }
+  }
+  signals.reset();
   const puffs = [];
   const origEmit = g.props.puffs.emit.bind(g.props.puffs);
   const _m = new THREE.Vector3();
@@ -3029,7 +3052,9 @@ export async function tenderTest(game) {
     if (!near || !far) fails.push('copycat: no stepping stone hotspot');
     else {
       if (!near.copied) fails.push('copycat: she did not copy the Sit');
-      if (near.secs - far.secs > 0.2) fails.push(`copycat: control came back ${(near.secs - far.secs).toFixed(2)} s later with her copying`);
+      // Six 30 Hz frames are exactly the allowed 200 ms. Accumulated
+      // simulation time can put this a fraction of a microsecond over.
+      if (Math.round((near.secs - far.secs) * 30) > 6) fails.push(`copycat: control came back ${(near.secs - far.secs).toFixed(2)} s later with her copying`);
     }
 
     // ---- 3. idle together ----

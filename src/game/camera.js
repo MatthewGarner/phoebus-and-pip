@@ -218,10 +218,10 @@ export class CameraRig {
    * slowly to `pos2`/`look2` over `dur` seconds (a gentle push-in); `rate` how quickly it settles into the shot (a cut is snap()).
    * It holds until clearShot() or release().
    */
-  setShot({ pos, look, pos2 = null, look2 = null, dur = 10, rate = 3, snap = false, fit = null, ceil = null }) {
+  setShot({ pos, look, pos2 = null, look2 = null, dur = 10, rate = 3, snap = false, fit = null, ceil = null, keepSolid = null }) {
     // fit: the cats (an array, or a function returning one) whose whole heads this shot must keep on screen, clear of the edges,
     // the title chip and the caption. The shot keeps its direction; it stands back and slides only as far as that needs.
-    this.authored = { pos: new THREE.Vector3(...pos), look: new THREE.Vector3(...look), pos2: pos2 && new THREE.Vector3(...pos2), look2: look2 && new THREE.Vector3(...look2), dur, rate, t: 0, p: new THREE.Vector3(), l: new THREE.Vector3(), fit, ceil };
+    this.authored = { pos: new THREE.Vector3(...pos), look: new THREE.Vector3(...look), pos2: pos2 && new THREE.Vector3(...pos2), look2: look2 && new THREE.Vector3(...look2), dur, rate, t: 0, p: new THREE.Vector3(), l: new THREE.Vector3(), fit, ceil, keepSolid };
     if (snap) this.snapNext = true;
   }
   clearShot() {
@@ -350,7 +350,9 @@ export class CameraRig {
     const play = this.mode === 'follow';
     for (const o of this.occluders) {
       let hide = false;
-      if (o.disabled || o.noFade) {
+      // A paw reaching over a ledge can trip the flank ray. Keep the
+      // featured prop solid for the lifetime of its authored shot.
+      if (o.disabled || o.noFade || (this.authored?.keepSolid && this.authored.keepSolid === o.id)) {
         o.target = 1;
         o.fade = snap ? 1 : damp(o.fade, 1, 9, dt);
         for (const m of o.materials) {

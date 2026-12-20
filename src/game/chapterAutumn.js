@@ -363,7 +363,7 @@ export function createChapter(g) {
         pip.anim.listen = 1;
         pip.express('startled');
         await c.wait(0.4);
-        pip.lookAtPoint(tx, tz, 0.55);
+        pip.lookAtPoint(tx, tz, -.55);
         await c.wait(0.8);
       });
       await c.line(1, async () => {
@@ -532,11 +532,11 @@ export function createChapter(g) {
       {
         0: async () => {
           // the flagstone, where the ten o'clock sun should be: he looks down at it, then up at the low sun, unimpressed
-          phoebus.lookAtPoint(F.x, F.z, -0.45);
+          phoebus.lookAtPoint(F.x, F.z, .42);
           phoebus.express('proud');
           await g.wait(1.4);
           phoebus.lookTarget = null;
-          phoebus.look(-0.8, 0.45);
+          phoebus.look(-.8, -.45);
           await g.wait(1.2);
           phoebus.anim.slowBlink();
         },
@@ -745,7 +745,7 @@ export function createChapter(g) {
         pip.mode = 'lie';
         pip.express('neutral');
         await g.wait(0.9);
-        pip.lookAtPoint(his.x, his.z, -0.35);
+        pip.lookAtPoint(his.x, his.z, .35);
         pip.express('worried');
         await g.wait(0.6);
       },
@@ -760,7 +760,7 @@ export function createChapter(g) {
     if (leaf) {
       hooks[i++] = async () => {
         // the leaf: she noses it, very gently, and leaves it where he put it
-        pip.lookAtPoint(his.x, his.z, -0.5);
+        pip.lookAtPoint(his.x, his.z, .24);
         pip.express('content');
         pip.anim.dive = 0.6;
         await g.wait(1.2);
@@ -777,8 +777,9 @@ export function createChapter(g) {
       pip.express('worried');
       await g.wait(0.9);
       snd.sfx('pipMew', { volume: 0.7 });
-      await pip.play('meow', { variant: 'tiny', dur: 0.8, silent: true });
-      g.stage.puffAt(pip, 0.2);
+      const call = pip.play('meow', { variant: 'tiny', dur: 0.8, silent: true });
+      g.stage.puffAt(pip, .2, null, .2);
+      await call;
       await g.wait(0.6);
     };
     hooks[i++] = async () => {
@@ -868,12 +869,12 @@ export function createChapter(g) {
       },
       pace: async () => {
         // she looks down at the step; one paw down off it; then the next; then the path
-        pip.look(0, -0.5);
+        pip.look(0, .5);
         pip.express('worried');
         await g.wait(1.0);
         await pip.play('pat', { dur: 1.0 });
         await pip.goTo(0.3, -10.15, { speed: 0.9, tol: 0.06 });
-        pip.look(0, -0.2);
+        pip.look(0, .2);
         await g.wait(0.5);
         await pip.goTo(0.35, -9.6, { speed: 0.9, tol: 0.06 });
         pip.look(0, 0);
@@ -945,11 +946,11 @@ export function createChapter(g) {
           if (q.z > pip.pos.z - 0.1 && d > 0.25 && d < 2.2 && (!s || d < Math.hypot(s.x - pip.pos.x, s.z - pip.pos.z))) s = q;
         }
         s ||= { x: pip.pos.x + Math.sin(pip.heading) * 0.6, z: pip.pos.z + Math.cos(pip.heading) * 0.6 };
-        pip.lookAtPoint(s.x, s.z, -0.5);
+        pip.lookAtPoint(s.x, s.z, .5);
         await g.wait(1.0);
         await pip.goTo(s.x, s.z, { speed: 0.8, tol: 0.08 });
         pip.lookTarget = null;
-        pip.look(0, -0.2);
+        pip.look(0, .2);
         await g.wait(0.6);
         pip.look(0, 0);
         pip.express('content');
@@ -1124,7 +1125,7 @@ export function createChapter(g) {
       const i = lines.findIndex((l) => re.test(l.text));
       if (i >= 0) hooks[i] = fn;
     };
-    const lookUpAtLatch = () => pip.lookAtPoint(latchAt.x, latchAt.z, 0.85);
+    const lookUpAtLatch = () => pip.lookAtPoint(latchAt.x, latchAt.z, -.64);
     by(/Ah\. Pip\. Good/, async () => {
       // his voice: her ears up, the last few steps at a run, her nose to the door
       pip.express('startled');
@@ -1277,7 +1278,7 @@ export function createChapter(g) {
       pip.supportY = 0.1; // (she lies on the step stone in front of the door)
       pip.express('curious');
       await g.wait(1.0);
-      pip.look(-0.32, -0.45); // (round to the door, and down: her face to the gap)
+      pip.look(-.32, .16); // (round to the door, and down: her face to the gap)
       pip.anim.dive = 0.35;
       pip.anim.headLean = -0.3;
       await g.wait(1.3);

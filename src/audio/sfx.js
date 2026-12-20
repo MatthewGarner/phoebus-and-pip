@@ -142,6 +142,7 @@ function dinnerSongCore(E, D, t, p, cfg) {
   });
   // syllable 3: up, up, crack
   const t3 = t + 1.45 * len;
+  E._syllables = [0, t2 - t, t3 - t];
   catVoice(E, D, t3, {
     ...common, dur: 0.78 * len,
     pitch: fl([[0, 500], [0.25, 650], [0.52, 880], [0.57, 1180], [0.78, 1050]], 700),
@@ -156,8 +157,12 @@ const dinnerSongPip = (E, D, t, p) => dinnerSongCore(E, D, t, p, { pm: 2, flat: 
 
 function chatter(E, D, t, p) {
   const r = E.rand, n = 7 + ((r() * 3) | 0);
+  // The chatter has no recorded envelope. Group its tiny clicks in
+  // pairs so the visible pulses keep time without filling the screen.
+  E._syllables = [];
   let tt = t;
   for (let i = 0; i < n; i++) {
+    if (i % 2 === 0) E._syllables.push(tt - t);
     tone(E, D, tt, { f: (1700 + r() * 350) * p, f2: 1250 * p, dur: 0.045, g: 0.2, a: 0.004, type: 'triangle' });
     noiseHit(E, D, tt, { type: 'bandpass', f: 2600, q: 3, dur: 0.03, g: 0.08, a: 0.002 });
     tt += 0.068 + r() * 0.02;
