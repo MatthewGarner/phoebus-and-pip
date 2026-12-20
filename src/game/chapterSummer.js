@@ -168,7 +168,7 @@ export function createChapter(g) {
     await playLines(W, conv.intro, introHooks, sync);
     const idx = await W(dlg.choose(conv.options));
     const opt = conv.options[idx];
-    recordChoice(opt.style);
+    recordChoice(key, opt.style);
     await playLines(W, opt.outcome, outcomeHooks && outcomeHooks[opt.style], sync);
     if (conv.after) await playLines(W, conv.after, afterHooks, sync);
     dlg.hide();
@@ -820,6 +820,31 @@ export function createChapter(g) {
       await W(g.toys.kick({ hold: g.fx.stalk }));
       pip.express('happy');
     }
+    // The heap is off the main path. Give them a look across to it while they're
+    // still together, so Pip can finish his sentence in Winter on every route.
+    const heap = A.compost;
+    await playLines(W, story.warmHeap, {
+      0: () => {
+        pip.faceToward(heap.x, heap.z);
+        phoebus.faceToward(heap.x, heap.z);
+        pip.express('curious');
+        cam.insert = true;
+        g.allot.steam.puff?.();
+        cam.setShot({ pos: [heap.x + 2.4, 1.65, heap.z - 2.7], look: [heap.x, 0.85, heap.z], snap: true });
+      },
+      2: () => {
+        cam.insert = false;
+        cam.clearShot();
+        cam.converse({ dir: { x: -0.75, z: 0.9 } });
+        cam.snap();
+        pip.faceToward(phoebus.pos.x, phoebus.pos.z);
+      },
+      3: () => {
+        phoebus.faceToward(pip.pos.x, pip.pos.z);
+        phoebus.express('content');
+      },
+    }, true);
+    dlg.hide();
     // the stalk stays on the ground: something to Kick, later
     if (!g.fx.stalk.visible || Math.hypot(g.fx.stalk.position.x - C.x, g.fx.stalk.position.z - C.z) > 6) g.fx.stalkLay(C.x + 0.9, C.z - 1.3, 0.4);
     exitConvo();

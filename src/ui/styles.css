@@ -71,8 +71,8 @@ body {
 }
 
 .pill {
-  background: rgba(27, 29, 42, 0.78);
-  color: #fff;
+  background: rgba(35, 52, 53, .88);
+  color: #fff4d6;
   font-weight: 800;
   font-size: 13px;
   letter-spacing: 0.04em;
@@ -135,9 +135,11 @@ body {
   bottom: 0;
   margin: 0 auto;
   max-width: 560px;
-  background: var(--navy);
-  color: #fff;
-  border-radius: 24px 24px 0 0;
+  background: radial-gradient(ellipse at 28% 2%, #fffdf299, transparent 73%),
+    linear-gradient(100deg, #faebcc, #fff5df 61%, #f5e5c7);
+  color: #372b32;
+  border-radius: 23px 23px 0 0;
+  border-top: 3px solid #efc387;
   padding: 18px calc(var(--safe-right) + 22px) calc(var(--safe-bottom) + 20px) calc(var(--safe-left) + 22px);
   min-height: 168px;
   transform: translateY(105%);
@@ -146,6 +148,20 @@ body {
   box-shadow: 0 -8px 30px rgba(10, 12, 30, 0.35);
   display: flex;
   flex-direction: column;
+}
+
+.sheet:not(.action)::before {
+  content: '';
+  position: absolute;
+  right: calc(var(--safe-right) + 21px);
+  top: 12px;
+  width: 68px;
+  height: 22px;
+  background: url('./sprig.svg') center / contain no-repeat;
+  filter: brightness(.66) sepia(.45);
+  transform: scaleX(-1);
+  opacity: .84;
+  pointer-events: none;
 }
 
 .sheet.open {
@@ -167,9 +183,7 @@ body {
 }
 
 .sheet .text {
-  font-size: 19px;
-  line-height: 1.42;
-  font-weight: 600;
+  font: 500 20px/1.36 'Iowan Old Style', Georgia, serif;
   white-space: pre-wrap;
 }
 
@@ -196,8 +210,8 @@ body {
 .sheet.thought .text {
   font-style: italic;
   font-weight: 400;
-  color: #c9c4f2;
-  font-size: 18.5px;
+  color: #4c3d57;
+  font-size: 19px;
 }
 
 /* action: narration, centred, smaller and lighter */
@@ -215,11 +229,11 @@ body {
 }
 
 .sheet.phoebus .speaker {
-  color: var(--phoebus);
+  color: #246052;
 }
 
 .sheet.pip .speaker {
-  color: var(--pip);
+  color: #a2431c;
 }
 
 .sheet .cont {
@@ -229,7 +243,7 @@ body {
   font-size: 12px;
   font-weight: 700;
   letter-spacing: 0.05em;
-  color: #8a90aa;
+  color: #816a4b;
   opacity: 0;
   transition: opacity 0.25s;
 }
@@ -261,10 +275,11 @@ body {
   font-weight: 700;
   font-size: 17px;
   line-height: 1.3;
-  color: #fff;
-  background: #2b2f45;
-  border: 1.5px solid #3d4262;
-  border-radius: 14px;
+  color: #234841;
+  background: #fffdf2a6;
+  border: 1.5px solid #b7b79a;
+  border-radius: 14px 11px 13px 10px;
+  box-shadow: 0 2px 0 #7c57351a;
   min-height: 48px;
   width: 100%;
   padding: 11px 16px;
@@ -277,15 +292,15 @@ body {
 
 .choices button:hover,
 .choices button:active {
-  background: #373c58;
-  border-color: #5a6190;
+  background: #e0eed4;
+  border-color: #7e9a76;
 }
 
 .choices .key {
   display: none;
   font-size: 12px;
-  color: #8a90aa;
-  border: 1px solid #4a5075;
+  color: #805d32;
+  border: 1px solid #c9b78c;
   border-radius: 5px;
   padding: 0 6px;
 }
@@ -335,15 +350,6 @@ body {
   color: var(--phoebus);
 }
 
-.endcard .epilogue {
-  font-size: 20px;
-  line-height: 1.45;
-  font-weight: 600;
-  max-width: 420px;
-  font-style: italic;
-  color: #e9ebf7;
-}
-
 .endcard .next {
   font-size: 15px;
   color: #a7adc4;
@@ -365,6 +371,18 @@ body {
 }
 
 /* ---- title ---- */
+#ui:has(.title.show) .hud-top { visibility: hidden; }
+.title .t1 em { color: #ffd582; font-weight: 400; }
+.title .t2::before, .title .t2::after {
+  content: '';
+  display: inline-block;
+  width: 67px;
+  height: 22px;
+  margin: 0 12px;
+  background: url('./sprig.svg') center / contain no-repeat;
+  vertical-align: middle;
+}
+.title .t2::after { transform: scaleX(-1); }
 .title {
   position: absolute;
   inset: 0;
@@ -372,11 +390,11 @@ body {
   flex-direction: column;
   align-items: center;
   justify-content: flex-start;
-  padding-top: calc(var(--safe-top) + 16vh);
+  padding-top: calc(var(--safe-top) + 13vh);
   gap: 4px;
   text-align: center;
   color: #fff;
-  background: linear-gradient(to bottom, rgba(20, 24, 50, 0.55), rgba(20, 24, 50, 0) 55%, rgba(20, 24, 50, 0.35));
+  background: linear-gradient(to bottom, rgba(23, 25, 44, 0.76), rgba(23, 25, 44, 0.46) 18%, rgba(23, 25, 44, 0) 36%, transparent 60%, rgba(26, 27, 44, 0.64));
   opacity: 0;
   transition: opacity 0.6s ease;
   pointer-events: none;
@@ -388,29 +406,41 @@ body {
 }
 
 .title .t1 {
-  font-size: 44px;
-  font-weight: 800;
+  font: bold clamp(32px, 11vw, 72px) Georgia, 'Times New Roman', serif;
+  letter-spacing: -.045em;
+  color: #fff6df;
   line-height: 1.05;
   text-shadow: 0 3px 18px rgba(10, 14, 40, 0.55);
 }
 
 .title .t2 {
-  font-size: 22px;
+  font-size: clamp(13px, 3.7vw, 17px);
   font-weight: 700;
   letter-spacing: 0.3em;
   text-transform: uppercase;
-  color: var(--phoebus);
+  color: #ffdfa0;
   text-shadow: 0 2px 10px rgba(10, 14, 40, 0.6);
 }
 
 .title .t3 {
   position: absolute;
   bottom: calc(var(--safe-bottom) + 12vh);
+  background: #ffe3a6;
+  color: #392f35;
+  border-radius: 28px;
+  padding: 14px 30px;
+  box-shadow: 0 4px 0 #c99457, 0 8px 22px #18172645;
   font-size: 15px;
   font-weight: 700;
   letter-spacing: 0.08em;
   animation: nudge 1.8s ease-in-out infinite;
-  text-shadow: 0 2px 8px rgba(10, 14, 40, 0.6);
+}
+
+@media (orientation: landscape) {
+  .title { padding-top: calc(var(--safe-top) + 4vh); }
+  .title .t1 { font-size: min(9vh, 74px); }
+  .title .t2 { font-size: clamp(11px, 2.2vh, 18px); }
+  .title .t3 { bottom: calc(var(--safe-bottom) + 6vh); }
 }
 
 /* gentle vignette */
@@ -439,13 +469,14 @@ body {
 .hs-dot::before {
   content: '';
   position: absolute;
-  left: -5px;
-  top: -5px;
-  width: 10px;
-  height: 10px;
+  left: -4px;
+  top: -4px;
+  width: 8px;
+  height: 8px;
   border-radius: 50%;
-  background: rgba(255, 255, 255, 0.78);
-  box-shadow: 0 0 8px 2px rgba(255, 245, 200, 0.55);
+  background: rgba(255, 251, 226, .86);
+  border: 1px solid #75493250;
+  box-shadow: 0 0 5px #fff6bb99;
   transition: transform 0.25s, background 0.25s, box-shadow 0.25s;
 }
 .hs-dot.near::before {
@@ -454,11 +485,11 @@ body {
   box-shadow: 0 0 14px 5px rgba(255, 240, 170, 0.9);
 }
 .hs-dot.reveal::before {
-  animation: reveal 1.1s ease-out 1;
+  animation: reveal .84s ease-out 1;
 }
 @keyframes reveal {
   0% { transform: scale(0.2); opacity: 0; }
-  35% { transform: scale(2.4); opacity: 1; }
+  35% { transform: scale(1.21); opacity: 1; }
   100% { transform: scale(1); opacity: 1; }
 }
 .hs-label {
@@ -480,22 +511,28 @@ body {
   position: absolute;
   left: 0;
   top: 0;
-  width: 0;
-  height: 0;
+  width: 46px;
+  height: 46px;
+  margin: -23px;
+  padding: 0;
+  border: 2px solid #ffe5a5;
+  border-radius: 50%;
+  box-shadow: 0 3px 12px #25172d45;
+  background: #26253ace;
   opacity: 0;
-  transition: opacity 0.3s;
-  pointer-events: none;
+  transition: opacity 0.18s;
+}
+#ui .edge-arrow:enabled {
+  pointer-events: auto;
+  cursor: pointer;
 }
 .edge-arrow i {
-  position: absolute;
-  left: -14px;
-  top: -14px;
-  width: 0;
-  height: 0;
-  border-left: 14px solid transparent;
-  border-right: 14px solid transparent;
-  border-bottom: 26px solid rgba(255, 238, 160, 0.92);
-  filter: drop-shadow(0 0 6px rgba(255, 220, 120, 0.8));
+  display: block;
+  width: 20px;
+  height: 22px;
+  margin: auto;
+  background: #ffe5a5;
+  clip-path: polygon(50% 0, 100% 100%, 50% 77%, 0 100%);
 }
 
 
@@ -508,13 +545,12 @@ body {
   height: 0;
   border-left: 11px solid transparent;
   border-right: 11px solid transparent;
-  border-bottom: 12px solid var(--navy);
+  border-bottom: 12px solid #f9e9c9;
   transform: translateX(-50%);
   display: none;
 }
 .sheet.human .tail { display: block; }
-.sheet.human .speaker { color: var(--human); }
-.sheet.human .text { color: #f3e3c8; }
+.sheet.human .speaker { color: #744c30; }
 :root { --human: #e7c79a; }
 
 /* ---- the verb ring ---- */
@@ -839,9 +875,18 @@ svg.paw.off { fill: rgba(255, 255, 255, 0.18); }
 /* ---- title menu: Continue / Start again / Chapters ---- */
 .title .t-menu { position: absolute; bottom: calc(var(--safe-bottom) + 9vh); left: 0; right: 0; display: flex; flex-direction: column; align-items: center; gap: 12px; }
 .title .t-menu > * { pointer-events: auto; }
+@media (max-height: 740px) {
+  .title .t-menu { gap: 6px; bottom: calc(4vh + var(--safe-bottom)); }
+  .title .t-menu .t-btn { min-height: 44px; font-size: 16px; }
+}
+@media (orientation: landscape) and (max-height: 580px) {
+  .title .t-menu { flex-direction: row; flex-wrap: wrap; justify-content: center; }
+  .title .t-menu .t-btn { min-width: 114px; padding: 0 12px; }
+  .title .t-ask { width: 100%; }
+}
 .title .t-ask { color: #fff6e0; font-weight: 800; font-size: 17px; text-shadow: 0 2px 8px rgba(10,14,40,0.7); text-align: center; padding: 0 24px; }
 .t-btn { font: inherit; font-weight: 800; font-size: 18px; min-height: 52px; min-width: 220px; border-radius: 999px; border: 2px solid #fff6e0; background: rgba(27,29,42,0.82); color: #fff6e0; cursor: pointer; padding: 0 28px; }
-.t-btn.primary { background: var(--phoebus); color: #1b1d2a; border-color: var(--phoebus); }
+.t-btn.primary { background: #ffe3a6; color: #392f35; border-color: #ffdc8a; }
 .t-btn.danger { background: #e5675a; border-color: #e5675a; color: #fff; }
 
 .verb.fresh { animation: ringPop 0.1s ease-out both, artGlow 1.1s ease-in-out 3; background: #3a5a2a; }
@@ -899,42 +944,17 @@ svg.paw.off { fill: rgba(255, 255, 255, 0.18); }
 
 /* ---- three clearly different containers: speech, thought, narration ---- */
 
-/* speech: solid panel, a bar in the speaker's colour, the line in quotation marks */
-.sheet.phoebus { border-top: 5px solid var(--phoebus); }
-.sheet.pip { border-top: 5px solid var(--pip); }
-.sheet.human { border-top: 5px solid var(--human); }
+/* Dialogue is printed on the same warm stock as the Register. */
 .sheet.phoebus .text::before, .sheet.pip .text::before, .sheet.human .text::before, .sheet.conker .text::before { content: '\201C'; }
 .sheet.phoebus .text::after, .sheet.pip .text::after, .sheet.human .text::after, .sheet.conker .text::after { content: '\201D'; }
 
-/* thought: a paler violet "cloud" panel with a dotted edge and a "thinks" label */
-.sheet.thought {
-  background: #3a3572;
-  border-top: 4px dotted #a79ff0;
-  box-shadow: 0 -8px 30px rgba(58, 53, 114, 0.45);
-}
 .sheet.thought .speaker {
-  color: #c4bdf7;
+  color: #68547d;
   text-transform: none;
-  letter-spacing: 0.01em;
-  font-style: italic;
-  font-weight: 700;
-  font-size: 14px;
+  letter-spacing: .02em;
+  font: italic bold 16px/1.1 Georgia, serif;
 }
-.sheet.thought .speaker::before {
-  content: '\25E6 \25CB \25EF  ';
-  font-style: normal;
-  opacity: 0.85;
-}
-.sheet.thought .text { color: #e7e3ff; }
-/* Pip's thoughts (Autumn): the same cloud, in her warm colour */
-.sheet.thought.pipmind {
-  background: #5b3a2c;
-  border-top: 4px dotted #ffb36b;
-  box-shadow: 0 -8px 30px rgba(91, 58, 44, 0.45);
-}
-.sheet.thought.pipmind .speaker { color: #ffcf9e; }
-.sheet.thought.pipmind .text { color: #fff0e0; }
-
+.sheet.thought.pipmind .speaker { color: #963f26; }
 /* narration: no solid panel at all, just a caption over the scene */
 .sheet.action {
   background: linear-gradient(to top, rgba(20, 22, 36, 0.86), rgba(20, 22, 36, 0.62) 70%, rgba(20, 22, 36, 0));
@@ -944,7 +964,8 @@ svg.paw.off { fill: rgba(255, 255, 255, 0.18); }
   min-height: 120px;
   padding-top: 34px;
 }
-.sheet.action .text { color: #eef0f8; text-shadow: 0 1px 6px rgba(0, 0, 0, 0.6); }
+.sheet.action .cont { color: #ece5d1; }
+.sheet.action .text { color: #fff2d8; font-size: 18px; text-shadow: 0 1px 6px rgba(0, 0, 0, 0.6); }
 
 /* ---- looking around: the back-to-Phoebus button, the one-time hint, the quiet edge markers ---- */
 .back-btn {
@@ -977,7 +998,7 @@ svg.paw.off { fill: rgba(255, 255, 255, 0.18); }
   left: 50%;
   bottom: calc(var(--safe-bottom) + 28px);
   transform: translate(-50%, 6px);
-  background: rgba(255, 255, 255, 0.78);
+  background: rgba(255, 250, 228, 0.84);
   color: #2a3045;
   font-weight: 700;
   font-size: 13.5px;
@@ -1026,8 +1047,7 @@ svg.paw.off { fill: rgba(255, 255, 255, 0.18); }
 
 /* Conker (Winter): a small, sleepy hedgehog's voice, in a soft chestnut */
 :root { --conker: #c99a6a; }
-.sheet.conker { border-top: 5px solid var(--conker); }
-.sheet.conker .speaker { color: var(--conker); }
+.sheet.conker .speaker { color: #7b412a; }
 
 /* (Winter: the Register opens by itself at a page from another volume, one row picked out) */
 .book-rows .row.hl { background: rgba(255, 214, 140, 0.35); border-radius: 8px; box-shadow: 0 0 0 2px rgba(214, 160, 70, 0.55) inset; }

@@ -15,11 +15,20 @@ export function setSolids(o) {
 SOLIDS.exempt = new Set();
 const _v = new THREE.Vector3();
 
-/** Fill `out` ([{x,y,z,r}]) with the cat's collision spheres: spine (3), head, and tail joints. Call root.updateMatrixWorld first. */
-export function catSpheres(cat, out) {
+// Only refresh the branches used here. Calling localToWorld on every
+// tail joint walks the same chain of parents over and over.
+
+export function catSpheres(cat, out, bodiesOnly = false) {
   const rig = cat.rig;
   const d = cat.dims; // world-size dims (Pip grows between chapters)
-  const bodyZ = 0.62 * d.bodyL;
+  // The object's matrix already includes growth. Only radii are world
+  // lengths. Using world offsets here almost doubled Winter Pip's reach.
+  const local = rig.dims;
+  const bodyZ = 0.62 * local.bodyL;
+  rig.torso.updateWorldMatrix(true, false);
+  rig.body.updateWorldMatrix(false, false);
+  rig.neck.updateWorldMatrix(false, false);
+  rig.head.updateWorldMatrix(false, false);
   let n = 0;
   const put = (v, r, kind) => {
     const o = out[n] || (out[n] = { x: 0, y: 0, z: 0, r: 0, kind: '' });
@@ -27,20 +36,27 @@ export function catSpheres(cat, out) {
     n++;
   };
   for (const k of [-0.55, 0, 0.55]) {
-    _v.set(0, d.bodyH * 0.7, bodyZ + k * d.bodyL);
-    rig.torso.localToWorld(_v);
+    _v.set(0, local.bodyH * 0.7, bodyZ + k * local.bodyL);
+    _v.applyMatrix4(rig.body.matrixWorld);
     put(_v, d.bodyW * 0.95, 'body');
   }
-  _v.set(0, 0, d.headR * 0.3);
-  rig.head.localToWorld(_v);
+  _v.set(0, 0, local.headR * 0.3);
+  _v.applyMatrix4(rig.head.matrixWorld);
   put(_v, d.headR * 0.9, 'head');
+  if (bodiesOnly) {
+    out.length = n;
+    return out;
+  }
   const tail = rig.tail;
+  tail[0].parent.updateWorldMatrix(false, false);
   for (let i = 0; i < tail.length; i++) {
-    tail[i].getWorldPosition(_v);
+    tail[i].updateWorldMatrix(false, false);
+    _v.setFromMatrixPosition(tail[i].matrixWorld);
     put(_v, d.tailR * 0.9, 'tail');
   }
   const last = tail[tail.length - 1].children[tail[tail.length - 1].children.length - 1];
-  last.getWorldPosition(_v);
+  last.updateWorldMatrix(false, false);
+  _v.setFromMatrixPosition(last.matrixWorld);
   put(_v, d.tailR * 0.5, 'tail');
   out.length = n;
   return out;
@@ -156,8 +172,7 @@ export function bodyPushOut(cat) {
   r.position.x = cat.pos.x;
   r.position.z = cat.pos.z;
   r.rotation.y = cat.heading + ((cat.anim.pose && cat.anim.pose.spin) || 0); // (facing where she faces now: turning, last frame's facing is out by a frame)
-  r.updateMatrixWorld(true);
-  catSpheres(cat, _bs);
+  catSpheres(cat, _bs, true);
   let mx = 0;
   let mz = 0;
   for (let it = 0; it < 3; it++) {
@@ -279,23 +294,22 @@ const _sb = [];
 /** 3D cat-vs-cat separation: push the cats apart horizontally until no pair of their spheres overlaps. */
 export function separate3D(A, B, wa, wb, { bodies = false, margin = 0.002 } = {}) {
   let total = 0;
+  catSpheres(A, _sa, bodies);
+  catSpheres(B, _sb, bodies);
   for (let it = 0; it < 14; it++) {
-    A.root.updateMatrixWorld(true);
-    B.root.updateMatrixWorld(true);
-    catSpheres(A, _sa);
-    catSpheres(B, _sb);
     let best = 0;
     let bx = 0;
     let bz = 0;
     let by = 0;
     for (const a of _sa) {
-      if (bodies && a.kind === 'tail') continue; // (bodies only: the tails are bent out of the way by their own solve)
       for (const b of _sb) {
-        if (bodies && b.kind === 'tail') continue;
         const dx = a.x - b.x;
         const dy = a.y - b.y;
         const dz = a.z - b.z;
-        const pen = a.r + b.r - Math.hypot(dx, dy, dz);
+        const radius = a.r + b.r;
+        const d2 = dx*dx + dy*dy + dz*dz;
+        if (d2 >= radius * radius) continue;
+        const pen = radius - Math.sqrt(d2);
         if (pen > best) {
           best = pen;
           bx = dx;
@@ -311,10 +325,14 @@ export function separate3D(A, B, wa, wb, { bodies = false, margin = 0.002 } = {}
     const R = best + Math.hypot(bx, by, bz);
     const need = Math.sqrt(Math.max(R * R - by * by, 0)) - l + margin;
     const sw = wa + wb || 1;
-    A.pos.x += (bx / l) * need * (wa / sw);
-    A.pos.z += (bz / l) * need * (wa / sw);
-    B.pos.x -= (bx / l) * need * (wb / sw);
-    B.pos.z -= (bz / l) * need * (wb / sw);
+    // Separation is translation only. Carry the sphere centres along
+    // for the next iteration without rebuilding either rig.
+    const ax = (bx / l) * need * (wa / sw), az = (bz / l) * need * (wa / sw);
+    const cx = (bx / l) * need * (wb / sw), cz = (bz / l) * need * (wb / sw);
+    A.pos.x += ax; A.pos.z += az;
+    B.pos.x -= cx; B.pos.z -= cz;
+    for (const a of _sa) { a.x += ax; a.z += az; }
+    for (const b of _sb) { b.x -= cx; b.z -= cz; }
     A.root.position.x = A.pos.x; A.root.position.z = A.pos.z;
     B.root.position.x = B.pos.x; B.root.position.z = B.pos.z;
     total = best;
@@ -322,8 +340,8 @@ export function separate3D(A, B, wa, wb, { bodies = false, margin = 0.002 } = {}
   return total;
 }
 
-/** Move `mover` horizontally along `dir` until its closest sphere just touches `fixed` (no overlap, no gap). */
-export function settleContact(mover, fixed, tx, tz) {
+/** Move along (tx, tz) to contact, reserving optional space for the next movement. */
+export function settleContact(mover, fixed, tx, tz, clearance = 0) {
   const sm = [];
   const sf = [];
   for (let i = 0; i < 10; i++) {
@@ -333,7 +351,7 @@ export function settleContact(mover, fixed, tx, tz) {
     catSpheres(fixed, sf);
     let gap = 1e9;
     for (const a of sm) for (const b of sf) {
-      const g = Math.hypot(a.x - b.x, a.y - b.y, a.z - b.z) - a.r - b.r;
+      const g = Math.hypot(a.x - b.x, a.y - b.y, a.z - b.z) - a.r - b.r - clearance;
       if (g < gap) gap = g;
     }
     if (Math.abs(gap) < 0.003) return gap;

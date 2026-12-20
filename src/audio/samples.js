@@ -29,7 +29,11 @@ const PIANO_MAX_SECS = 10.5; // longest written note is the finale fermata (~10 
 // Mono, trimmed, with its own loudness (rms of the first 0.5 s) and onset time, so notes can be levelled.
 function preparePiano(ctx, b) {
   const sr = b.sampleRate, n = Math.min(b.length, Math.floor(PIANO_MAX_SECS * sr)), out = ctx.createBuffer(1, n, sr), d = out.getChannelData(0);
-  for (let c = 0; c < b.numberOfChannels; c++) { const x = b.getChannelData(c); for (let i = 0; i < n; i++) d[i] += x[i] / b.numberOfChannels; }
+  const channels = b.numberOfChannels;
+  for (let c = 0; c < channels; c++) {
+    const x = b.getChannelData(c);
+    for (let i = 0; i < n; i++) d[i] += x[i] / channels;
+  }
   const fade = Math.floor(0.4 * sr);
   if (n === Math.floor(PIANO_MAX_SECS * sr)) for (let i = 0; i < fade; i++) d[n - 1 - i] *= i / fade;
   let pk = 0; for (let i = 0; i < n; i++) { const a = Math.abs(d[i]); if (a > pk) pk = a; }
@@ -94,7 +98,16 @@ export function createBank(ctx, opts = {}) {
       return s.p;
     },
     // The sampled piano: ready only when all 20 notes decoded (else the synth piano plays).
-    loadPiano() { return Promise.all(PIANO_FILES.map((f) => bank.load(f))); },
+    async loadPiano() {
+      // A single 16-second stereo decode is ~6 MB before trimming. Two
+      // concurrent loads overlap fetch and decode without queuing twenty
+      // buffers for conversion on the main thread in the same frame.
+      let next = 0;
+      const loadNotes = async () => {
+        while (next < PIANO_FILES.length) await bank.load(PIANO_FILES[next++]);
+      };
+      await Promise.all([loadNotes(), loadNotes()]);
+    },
     pianoReady() { return PIANO_FILES.every((f) => !!piano[f]); },
     pianoFailed() { return PIANO_FILES.some((f) => state[f] && state[f].failed); },
     // nearest recorded note to a (fractional) midi number -> { buf, norm, onset, shift } (shift in semitones)

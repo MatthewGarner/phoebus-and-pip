@@ -1,6 +1,7 @@
 import * as THREE from 'three';
-import { GeoBatch, lambert, unit, mulberry, damp, clamp } from '../util/geo.js';
+import { GeoBatch, unit, mulberry, damp, clamp, smoothGeo, smoothstep, getBlobTexture } from '../util/geo.js';
 import { shaded } from './art.js';
+import { coatMaterial } from '../cats/markings.js';
 
 /**
  * CONKER, a young hedgehog (Winter). The same toy look as the cats: round, small, soft. The spines are a few hundred short soft
@@ -19,7 +20,13 @@ export function buildHedgehog(parent) {
   const group = new THREE.Group();
   group.name = 'conker';
   parent.add(group);
-  const mat = lambert();
+  const shadow = new THREE.Mesh(
+    new THREE.PlaneGeometry(0.39, 0.5).rotateX(-Math.PI / 2),
+    new THREE.MeshBasicMaterial({ map: getBlobTexture(), transparent: true, depthWrite: false })
+  );
+  shadow.position.set(0, 0.004, 0.035);
+  group.add(shadow);
+  const mat = coatMaterial();
   mat.userData.wintrised = true; // (no snow settles on him: he is alive and warm(ish))
   const body = new THREE.Group();
   body.position.y = 0.105;
@@ -31,10 +38,17 @@ export function buildHedgehog(parent) {
   const bb = new GeoBatch();
   // the soft underbody and the skin under the spines
   bb.addFn(unit.sphereMid, shaded(0x7a5a40, 0xb08a64, -1, 1), [0, 0, 0], [0, 0, 0], [BX, BY, BZ]);
-  const tip = new THREE.Color(0xd8c4a0);
-  const mid = new THREE.Color(0x8a6444);
+  const tip = new THREE.Color(0xffda9c);
+  const mid = new THREE.Color(0x995632);
   const root = new THREE.Color(0x4a3220);
-  const spineGeo = unit.sphereTiny;
+  // Round quills with broad roots, narrowing toward the pale end.
+  const quill = new THREE.SphereGeometry(1, 7, 5).rotateX(Math.PI / 2);
+  const qp = quill.attributes.position;
+  for (let i = 0; i < qp.count; i++) {
+    const taper = 1 - 0.46 * qp.getZ(i);
+    qp.setXYZ(i, qp.getX(i) * taper, qp.getY(i) * taper, qp.getZ(i));
+  }
+  const spineGeo = smoothGeo(quill);
   for (let i = 0; i < 300; i++) {
     // a point on the upper/back part of the ellipsoid, behind the face
     let x;
@@ -47,7 +61,7 @@ export function buildHedgehog(parent) {
       x = s * Math.cos(a);
       y = u;
       z = s * Math.sin(a);
-      if (y > -0.25 && z < 0.55 - 0.25 * y) break;
+      if (y > -0.46 && z < 0.77 - 0.04 * y) break;
     }
     const nx = x / BX;
     const ny = y / BY;
@@ -56,8 +70,8 @@ export function buildHedgehog(parent) {
     const n = new THREE.Vector3(nx / nl, ny / nl, nz / nl);
     // spines lie back along the body (toward the tail) and a little out
     const back = new THREE.Vector3(0, 0.15, -1).normalize();
-    const dir = n.clone().multiplyScalar(0.55).add(back.multiplyScalar(0.75)).normalize();
-    const len = R(0.042, 0.06);
+    const dir = n.clone().multiplyScalar(0.88).add(back.multiplyScalar(0.66)).normalize();
+    const len = R(0.038, 0.053);
     const p = new THREE.Vector3(x * BX * 0.9, y * BY * 0.9, z * BZ * 0.9).addScaledVector(dir, len * 0.55);
     const q = new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 0, 1), dir);
     const e = new THREE.Euler().setFromQuaternion(q);
@@ -67,12 +81,13 @@ export function buildHedgehog(parent) {
       (vx, vy, vz, c) => {
         const t = clamp((vz + 1) / 2, 0, 1);
         c.copy(root).lerp(mid, Math.min(1, t * 1.6));
-        if (t > 0.62) c.lerp(tip, (t - 0.62) / 0.38);
+        c.lerp(root, 0.56 * smoothstep(0.48, 0.68, t));
+        c.lerp(tip, smoothstep(0.64, 0.96, t));
         return c.multiplyScalar(lit);
       },
       [p.x, p.y, p.z],
       [e.x, e.y, e.z],
-      [0.0125, 0.0125, len]
+      [0.016, 0.014, len]
     );
   }
   const bodyMesh = bb.mesh(mat, { cast: true, receive: true });
@@ -83,33 +98,73 @@ export function buildHedgehog(parent) {
   head.position.set(0, 0.0, 0.11);
   body.add(head);
   const hb = new GeoBatch();
-  hb.addFn(unit.sphereMid, shaded(0xead2ae, 0xc9a77e, -1, 1), [0, 0.0, 0.02], [0, 0, 0], [0.072, 0.066, 0.068]);
-  hb.addFn(unit.sphereMid, shaded(0xe8cfa8, 0xc4a078, -1, 1), [0, -0.012, 0.075], [-0.12, 0, 0], [0.04, 0.034, 0.062]);
-  hb.addFn(unit.sphereMid, shaded(0x3a2a24, 0x120c0a, -1, 1), [0, -0.006, 0.134], [0, 0, 0], [0.015, 0.013, 0.012]);
-  // the ears: two small round ones, tucked into the spines
-  for (const s of [-1, 1]) hb.addFn(unit.sphereLo, shaded(0xd8b48a, 0xa8825c, -1, 1), [s * 0.05, 0.05, 0.0], [0, 0, 0], [0.018, 0.02, 0.012]);
-  // a little smile line under the snout
-  hb.add(new THREE.TorusGeometry(0.012, 0.0022, 4, 10, Math.PI * 0.8), 0x6a4a3a, [0, -0.03, 0.098], [0.25, 0, Math.PI * 1.1]);
+  // Draw the muzzle out of the same surface as the cheeks. The mask
+  // surrounds the eyes and fades into a cream blaze along the bridge.
+  const face = new THREE.SphereGeometry(1, 40, 26);
+  const fp = face.attributes.position;
+  for (let i = 0; i < fp.count; i++) {
+    const x = fp.getX(i),
+      y = fp.getY(i),
+      z = fp.getZ(i);
+    const muzzle = Math.exp(-5 * x * x - 6 * (y + 0.14) ** 2) * smoothstep(0.35, 0.84, z);
+    fp.setXYZ(i, x * (1 - 0.14 * y), y, z + 0.68 * muzzle);
+  }
+  const cream = new THREE.Color(0xffdfb3),
+    mask = new THREE.Color(0x945136);
+  const blush = new THREE.Color(0xf89879);
+  hb.addFn(
+    smoothGeo(face),
+    (x, y, z, o) => {
+      const ax = Math.abs(x);
+      const ring = Math.hypot(ax - 0.55, y - 0.23);
+      const cheek = Math.hypot(ax - 0.68, y + 0.15);
+      return o
+        .copy(cream)
+        .lerp(mask, 0.87 * smoothstep(0.5, 0.17, ring))
+        .lerp(blush, 0.75 * smoothstep(0.26, 0.06, cheek))
+        .multiplyScalar(0.82 + 0.18 * smoothstep(-0.92, 0.18, y));
+    },
+    [0, 0, 0.02],
+    [0, 0, 0],
+    [0.084, 0.074, 0.071]
+  );
+  for (const s of [-1, 1]) {
+    hb.add(unit.sphereMid, 0x894a36, [s * 0.063, 0.055, 0.013], [0, s * 0.21, -s * 0.49], [0.026, 0.029, 0.014]);
+    hb.add(unit.sphereLo, 0xfaac8b, [s * 0.064, 0.057, 0.022], [0, s * 0.21, -s * 0.49], [0.016, 0.018, 0.007]);
+  }
+  const lip = new THREE.QuadraticBezierCurve3(
+    new THREE.Vector3(-0.015, -0.019, 0.118),
+    new THREE.Vector3(0, -0.03, 0.128),
+    new THREE.Vector3(0.015, -0.019, 0.118)
+  );
+  hb.add(new THREE.TubeGeometry(lip, 10, 0.0022, 5), 0x593027);
   const headMesh = hb.mesh(mat, { cast: true, receive: true });
   head.add(headMesh);
-  const nose = new THREE.Mesh(new THREE.SphereGeometry(0.0085, 10, 8), new THREE.MeshPhongMaterial({ color: 0x0e0a0a, shininess: 90, specular: 0x666666 }));
-  nose.position.set(0, -0.004, 0.146);
+  const nose = new THREE.Mesh(
+    new THREE.SphereGeometry(0.014, 18, 12),
+    new THREE.MeshPhongMaterial({ color: 0x0e0a0a, shininess: 90, specular: 0x666666 })
+  );
+  nose.position.set(0, -0.004, 0.139);
+  nose.scale.set(1.24, 0.86, 0.94);
+  const gleam = new THREE.Mesh(new THREE.SphereGeometry(0.0036, 8, 6), new THREE.MeshBasicMaterial({ color: 0xffecd5 }));
+  gleam.position.set(-0.004, 0.006, 0.011);
+  nose.add(gleam);
   head.add(nose);
   const eyeMat = new THREE.MeshPhongMaterial({ color: 0x0a0808, shininess: 120, specular: 0x9a9a9a });
   const hiMat = new THREE.MeshBasicMaterial({ color: 0xffffff });
-  const lidMat = new THREE.MeshLambertMaterial({ color: 0xd9bb92 });
+  const lidMat = new THREE.MeshLambertMaterial({ color: 0xab6c4f });
   const eyes = [];
   for (const s of [-1, 1]) {
     const pivot = new THREE.Group();
-    pivot.position.set(s * 0.034, 0.018, 0.074);
+    pivot.position.set(s * 0.045, 0.015, 0.076);
     head.add(pivot);
-    const ball = new THREE.Mesh(new THREE.SphereGeometry(0.0145, 14, 10), eyeMat);
+    const ball = new THREE.Mesh(new THREE.SphereGeometry(0.016, 18, 12), eyeMat);
     pivot.add(ball);
     const hi = new THREE.Mesh(new THREE.SphereGeometry(0.0042, 8, 6), hiMat);
-    hi.position.set(-0.004 * s + 0.003, 0.006, 0.0115);
+    hi.position.set(-0.004, 0.005, 0.014);
     pivot.add(hi);
     // the lid: a skin-coloured cap that comes down over the bead (scale.y 0 = open)
-    const lid = new THREE.Mesh(new THREE.SphereGeometry(0.0162, 14, 8, 0, Math.PI * 2, 0, Math.PI / 2), lidMat);
+    const lid = new THREE.Mesh(new THREE.SphereGeometry(0.0178, 18, 10, 0, Math.PI * 2, 0, Math.PI / 2), lidMat);
     lid.scale.set(1, 1, 1);
     pivot.add(lid);
     eyes.push({ pivot, ball, hi, lid, s });
@@ -117,13 +172,18 @@ export function buildHedgehog(parent) {
   // ---- four tiny feet ----
   const fb = new GeoBatch();
   const feet = [];
-  for (const [fx, fz] of [[-0.07, 0.07], [0.07, 0.07], [-0.07, -0.08], [0.07, -0.08]]) {
+  for (const [fx, fz] of [
+    [-0.07, 0.07],
+    [0.07, 0.07],
+    [-0.07, -0.08],
+    [0.07, -0.08],
+  ]) {
     const f = new THREE.Group();
     f.position.set(fx, 0.025, fz);
     group.add(f);
     feet.push(f);
   }
-  fb.addFn(unit.sphereLo, shaded(0x9a7656, 0x5a4232, -1, 1), [0, -0.012, 0.012], [0, 0, 0], [0.022, 0.016, 0.03]);
+  fb.addFn(unit.sphereMid, shaded(0x9a7656, 0x5a4232, -1, 1), [0, -0.006, 0.012], [0, 0, 0], [0.024, 0.019, 0.032]);
   const footGeo = fb.geometry();
   for (const f of feet) {
     const m = new THREE.Mesh(footGeo, mat);
@@ -147,6 +207,7 @@ export function buildHedgehog(parent) {
     shiver: 0,
     curl: 0,
     lidRest: 0.35,
+    oneEye: false,
     lidK: 0.35,
     talking: false,
     lookTarget: null,
@@ -171,6 +232,7 @@ export function buildHedgehog(parent) {
       this.heading = heading;
       this.y = y;
       this.task = null;
+      this.oneEye = false;
       group.position.set(x, y, z);
       group.rotation.y = heading;
     },
@@ -224,7 +286,11 @@ export function buildHedgehog(parent) {
       const br = Math.sin(t * 1.7) * 0.025 * (1 - this._curl * 0.5);
       const c = this._curl;
       body.scale.set(1 + 0.06 * c + br * 0.5, 1 + br - 0.04 * c, 1 - 0.16 * c);
-      body.position.set(Math.sin(t * 58) * 0.0035 * this._shiv, 0.105 - 0.012 * c + Math.abs(Math.sin(this._walkPh)) * 0.008 * this.speed, 0);
+      body.position.set(
+        Math.sin(t * 58) * 0.0035 * this._shiv,
+        0.105 - 0.012 * c + Math.abs(Math.sin(this._walkPh)) * 0.008 * this.speed,
+        0
+      );
       body.rotation.z = Math.sin(t * 47) * 0.03 * this._shiv;
       // walking feet (a small quick trundle)
       this._walkPh += dt * 14 * this.speed;
@@ -264,9 +330,10 @@ export function buildHedgehog(parent) {
       this.lidK = damp(this.lidK, lid, 18, dt);
       for (const e of eyes) {
         // (the lid is a cap a little bigger than the bead: turned back behind it, it is open; over the top half, sleepy; over the front, shut)
-        e.lid.rotation.x = -Math.PI / 2 + this.lidK * Math.PI;
-        e.lid.visible = this.lidK > 0.02;
-        e.hi.visible = this.lidK < 0.75;
+        const closed = this.oneEye && e.s < 0 ? 1 : this.lidK;
+        e.lid.rotation.x = -Math.PI / 2 + closed * Math.PI;
+        e.lid.visible = closed > 0.02;
+        e.hi.visible = closed < 0.75;
         // the scrunch: the face screws up round the eyes
         e.pivot.scale.set(1 + 0.25 * this._scrunch, 1 - 0.45 * this._scrunch, 1);
         e.pivot.rotation.z = -e.s * 0.35 * this._scrunch;

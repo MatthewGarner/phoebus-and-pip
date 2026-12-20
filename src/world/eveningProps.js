@@ -31,7 +31,7 @@ export function buildEveningProps(parent) {
     const wz0 = cz - B.d / 2;
     const wz1 = cz + B.d / 2;
     const hz0 = cz + B.cutZ0;
-    const hz1 = cz + B.cutZ1;
+    const hz1 = wz1;
     const wx = cx + B.w / 2 - t / 2;
     b.rbox(t, B.h - B.cutH, B.d, CARD, [wx, B.cutH + (B.h - B.cutH) / 2, cz], undefined, undefined, 0.012);
     b.rbox(t, B.cutH, hz0 - wz0, CARD, [wx, B.cutH / 2, (wz0 + hz0) / 2], undefined, undefined, 0.012);
@@ -41,7 +41,11 @@ export function buildEveningProps(parent) {
     b.rbox(B.w - 2 * t, t, B.d - t, INNER, [cx, t / 2, cz + t / 2], undefined, undefined, 0.01); // the floor
     // inner lining
     b.box(0.006, B.h - 2 * t, B.d - t, INNER, [cx - B.w / 2 + t + 0.003, B.h / 2, cz + t / 2]);
-    b.box(0.006, B.h - 2 * t, B.d - t, INNER, [cx + B.w / 2 - t - 0.003, B.h / 2, cz + t / 2]);
+    // The dark lining follows the same two panels as the collision shape.
+    // A full sheet here used to close the opening round his tail.
+    const liningX = wx - t / 2 - 0.003;
+    b.box(0.006, B.h - B.cutH - t, B.d - t, INNER, [liningX, (B.h + B.cutH - t) / 2, cz + t / 2]);
+    b.box(0.006, B.cutH - t, hz0 - wz0 - t, INNER, [liningX, (B.cutH + t) / 2, (hz0 + wz0 + t) / 2]);
     b.box(B.w - 2 * t, B.h - 2 * t, 0.006, INNER, [cx, B.h / 2, cz - B.d / 2 + t + 0.003]);
     b.box(B.w - 2 * t, 0.006, B.d - t, INNER, [cx, B.h - t - 0.003, cz + t / 2]);
     // brown tape down the top and the front edge, a printed arrow and a label
@@ -50,13 +54,26 @@ export function buildEveningProps(parent) {
     // side flaps curling out at the front corners
     b.rbox(0.28, 0.025, 0.4, CARD_D, [cx - B.w / 2 - 0.06, 0.2, cz + B.d / 2 + 0.17], [0, -0.55, 1.45], undefined, 0.008);
     parentG.add(b.mesh(mat, { cast: true, receive: true }));
-    // the front: a flap that was folded down and has come half open at the top edge (it hangs forward), hinged on that edge so
-    // that it can be patted and swing
+    // Score the lid at the actual lip. Keep the fold shallow enough to see
+    // both ears when he turns to Pip, including the tip of a swivelling ear.
     const fb = new GeoBatch();
-    fb.rbox(B.w - 0.02, 0.025, 0.34, CARD_D, [0, -0.128, 0.112], [0.85, 0, 0], undefined, 0.01);
+    const pitch = 0.14;
+    const lip = 0.33;
+    const centre = [0, -Math.sin(pitch) * lip / 2, Math.cos(pitch) * lip / 2];
+    fb.rbox(B.w - 0.02, 0.026, lip, CARD, centre, [pitch, 0, 0], undefined, 0.009);
+    fb.box(0.1, 0.004, lip, 0xb98f4e, [0, centre[1] + 0.014, centre[2]], [pitch, 0, 0]);
+    fb.rbox(B.w - 0.024, 0.019, 0.008, CARD_D, [0, centre[1] * 2, centre[2] * 2], [pitch, 0, 0], undefined, 0.003);
+    const lid = fb.mesh(mat, { cast: true, receive: true });
+    lid.position.set(cx, B.h - 0.014, wz1 - 0.006);
+    parentG.add(lid);
+
+    // A short loose flap at paw height. The day-box pat swings it about
+    // the bottom fold, beside the doorway rather than across the cat.
+    const tab = new GeoBatch();
+    tab.rbox(0.32, 0.018, 0.28, CARD_D, [0.15, 0.072, 0.118], [-0.55, 0, 0], undefined, 0.008);
     const flap = new THREE.Group();
-    flap.position.set(cx, B.h - 0.07 + 0.128, cz + B.d / 2 + 0.12 - 0.112);
-    flap.add(fb.mesh(mat, { cast: true, receive: true }));
+    flap.position.set(cx - B.w / 2 + 0.01, t - 0.01, wz1 - 0.005);
+    flap.add(tab.mesh(mat, { cast: true, receive: true }));
     parentG.add(flap);
     return flap;
   };

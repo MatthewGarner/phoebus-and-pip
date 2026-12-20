@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { buildPlushBed } from './plushBed.js';
 import { GeoBatch, lambert, unit, cyl, mulberry } from '../util/geo.js';
 import { meshOf, ball, shaded, texOf, rod } from './art.js';
 import { SOLIDS } from '../game/volumes.js';
@@ -400,30 +401,12 @@ export function buildWinterHall(game) {
 
   // ---------------- the fluffy bed (by the radiator), with most of its blanket gone ----------------
   const BED = { x: 0, z: -0.15, sx: 1.4, sy: 1.15, sz: 1.22 }; // (big enough for two grown cats lying together)
-  {
-    const g = new THREE.Group();
-    g.position.set(BED.x, 0, BED.z);
-    g.scale.set(BED.sx, BED.sy, BED.sz);
-    root.add(g);
-    const b = new GeoBatch();
-    const fleece = (y) => new THREE.Color(0xeadfc8).lerp(new THREE.Color(0xb9a78a), Math.max(0, Math.min(1, 0.5 - y * 4)));
-    b.addFn(new THREE.TorusGeometry(0.56, 0.17, 16, 40), (x, y, z, c) => c.copy(fleece(z)), [0, 0.16, 0], [PI / 2, 0, 0], [1, 1, 0.95]);
-    b.addFn(new THREE.CylinderGeometry(0.6, 0.62, 0.1, 36), shaded(0xd9c8aa, 0xa8967a, -0.5, 0.5), [0, 0.05, 0]);
-    ball(b, 0xe6d8bf, 0xc4b294, 0, 0.1, 0, 0.5, 0.06, 0.5, unit.sphereMid);
-    // fluff on the rim: little soft tufts all round, so the edge is plush and not a tube
-    for (let i = 0; i < 40; i++) {
-      const a = (i / 40) * PI * 2 + R(-0.05, 0.05);
-      const r = 0.56 + R(-0.03, 0.06);
-      ball(b, 0xeadfc8, 0xcdbd9e, Math.cos(a) * r, 0.27 + R(0, 0.03), Math.sin(a) * r, 0.075, 0.045, 0.075, unit.sphereMid);
-    }
-    const bed = meshOf(b, lambert(), { name: 'hallBed', cast: true, receive: true });
-    g.add(bed);
-    // the dent where the blanket used to be (a little paler, where it kept the light off)
-    const d = new GeoBatch();
-    ball(d, 0xefe4cf, 0xd8c8aa, 0.05, 0.115, -0.02, 0.36, 0.015, 0.3, unit.sphereMid);
-    g.add(meshOf(d, lambert(), { name: 'hallBedDent', cast: false, receive: true }));
-  }
-  const bedTop = 0.165 * BED.sy; // (the top of the cushion: what a cat lying in it rests on)
+  const bedTop = 0.165 * BED.sy;
+  const bedGroup = new THREE.Group();
+  bedGroup.position.set(BED.x, 0, BED.z);
+  bedGroup.scale.set(BED.sx, BED.sy, BED.sz);
+  root.add(bedGroup);
+  const settleBed = buildPlushBed(game, bedGroup, 'hallBed', bedTop + 0.02);
 
   // ---------------- the light: the set's own (the garden's is put back on leave) ----------------
   const saved = {};
@@ -446,7 +429,7 @@ export function buildWinterHall(game) {
         const c = at(BED.x, BED.z);
         for (let i = 0; i < 18; i++) {
           const a = (i / 18) * PI * 2;
-          out.push({ x: c.x + Math.cos(a) * 0.58 * BED.sx, y: 0.17 * BED.sy, z: c.z + Math.sin(a) * 0.58 * BED.sz, r: 0.215 * BED.sy }); // (over the plush tufts too)
+          out.push({ x: c.x + Math.cos(a) * 0.58 * BED.sx, y: 0.17 * BED.sy, z: c.z + Math.sin(a) * 0.58 * BED.sz, r: 0.169 * BED.sy });
         }
         return out;
       },
@@ -534,6 +517,7 @@ export function buildWinterHall(game) {
     },
     update(dt) {
       if (!api.on) return;
+      settleBed(dt);
       flakes.m.uniforms.uTime.value = game.time;
       flakes.m.uniforms.uScale.value = game.renderer.domElement.height;
       // (the light is the set's, every frame: nothing in the garden's dressing may put the day back while we are in here)

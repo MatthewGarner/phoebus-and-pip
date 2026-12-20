@@ -5,6 +5,36 @@ const KEY = 'phoebusAndPip.save';
 const VERSION = 1;
 const STYLES = ['beside', 'ahead', 'pace'];
 
+// Only old saves need the original order. Replaying Summer can append more choices,
+// so only recover its answers when the history fits a single pass.
+const SPRING = ['catflap', 'waterbutt', 'sprinkler', 'bath', 'sunbeam'];
+const SUMMER = ['fence', 'catmint', 'song', 'tree', 'lap', 'box'];
+function readAnswers(d) {
+  const answers = {};
+  if (isObj(d.answers)) {
+    for (const key of [...SPRING, ...SUMMER, 'blanket']) {
+      if (STYLES.includes(d.answers[key])) answers[key] = d.answers[key];
+    }
+  } else if (Array.isArray(d.history) && d.chapters.spring && d.history.length < 200) {
+    const keys = [...SPRING];
+    // A twelfth answer might be a replay of the fence rather than the blanket.
+    // Don't assign a previous Summer's lines to a player replaying that chapter.
+    const summer = d.chapters.summer;
+    const count = d.history.length - SPRING.length;
+    if (d.chapters.spring.completed && summer) {
+      if (!summer.completed && count <= SUMMER.length) keys.push(...SUMMER);
+      else if (summer.completed && d.current?.chapter !== 'summer') {
+        if (count === SUMMER.length) keys.push(...SUMMER);
+        else if (count === SUMMER.length + 1 && d.chapters.winter) keys.push(...SUMMER, 'blanket');
+      }
+    }
+    keys.forEach((key, i) => {
+      if (STYLES.includes(d.history[i])) answers[key] = d.history[i];
+    });
+  }
+  return answers;
+}
+
 const isObj = (o) => o && typeof o === 'object' && !Array.isArray(o);
 const boolMap = (o) => {
   const r = {};
@@ -21,6 +51,7 @@ export function validate(d) {
     v: VERSION,
     tally: { beside: d.tally.beside | 0, ahead: d.tally.ahead | 0, pace: d.tally.pace | 0 },
     lastStyle: STYLES.includes(d.lastStyle) ? d.lastStyle : null,
+    answers: readAnswers(d),
     history: Array.isArray(d.history) ? d.history.filter((s) => STYLES.includes(s)).slice(-200) : [],
     chapters: {},
     current: null,
@@ -103,6 +134,7 @@ export function createSave(game, storage = null) {
         tally: { ...state.tally },
         lastStyle: state.lastStyle,
         history: state.history.slice(-200),
+        answers: { ...state.answers },
         chapters,
         current: api.done ? null : { chapter: api.chapterId, beat: api.beatNo },
         finished: !!(prev.finished || api.finished),
@@ -158,6 +190,7 @@ export function createSave(game, storage = null) {
         state.tally = { ...d.tally };
         state.lastStyle = d.lastStyle;
         state.history = d.history.slice();
+        state.answers = { ...d.answers };
         state.arts = { ...d.arts };
         state.flags = {};
         if (d.carry.pipCarriesMouse) state.flags.pipCarriesMouse = true;
@@ -187,6 +220,7 @@ export function createSave(game, storage = null) {
       state.tally = { ...d.tally };
       state.lastStyle = d.lastStyle;
       state.history = d.history.slice();
+      state.answers = { ...d.answers };
       state.arts = { ...d.arts };
       state.hints = { ...d.hints };
       const c = d.chapters[api.chapterId] || { register: {}, moments: {}, route: null, world: {} };

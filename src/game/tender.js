@@ -322,12 +322,26 @@ export function createTender(g) {
     pip.anim.knead = 1;
     pip.anim.kneadRate = rate;
     pip.anim.eyesShut = 1;
+    // A flank is almost vertical, unlike the blanket in Winter. Anchor
+    // the two presses to his moving coat, on either side of a rib.
+    const side = sideOf(P, pip);
+    const targets = [new THREE.Vector3(), new THREE.Vector3()];
     return tie(
       'knead',
       () => {
         P.anim.dent = pip.anim.kneadPress || 0;
+        const d = P.rig.dims;
+        for (let i = 0; i < 2; i++) {
+          // Press below her chin, on the lower curve of his flank. A
+          // target at mid-height puts her wrist inside her cheek.
+          const z = .572 * d.bodyL + (i ? side : -side) * .51 * pip.dims.bodyW;
+          targets[i].set(side * (.95 * d.bodyW + .33 * pip.dims.legR), .132 * d.bodyH, z);
+          P.rig.body.localToWorld(targets[i]);
+        }
+        pip.anim.kneadTargets = targets;
       },
       () => {
+        pip.anim.kneadTargets = null;
         pip.anim.knead = 0;
         P.anim.dent = 0;
       }

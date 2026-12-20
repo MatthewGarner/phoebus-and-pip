@@ -53,6 +53,8 @@ export function createStage(g) {
   /** the lines for thing `id` and verb `v`; variants cycle. Returns { lines, kind } */
   stage.pickLines = (id, v, advance = true) => {
     const T = active.play.things[id] || {};
+    const memory = T.recall?.[state.answers[T.recall.choice]]?.[v];
+    if (memory) return { lines: memory, kind: v === 'sit' ? 'sit' : 'own' };
     let set = null;
     let kind = 'own';
     if (v === 'look') {

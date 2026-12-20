@@ -77,6 +77,8 @@ export class Hotspots {
     this._goalE = this._entry('goal', { id: 'goal', label: 'Go here', standR: 0, kind: 'goal' }, 'goal', 'Go here');
     this._birdE = new Map();
     this._sp = [];
+    this.headPoint = new THREE.Vector3();
+    this.faces = [{}, {}];
   }
 
   /** the tappable things of a chapter (Spring's list, or Summer's, which depends on the world built for it) */
@@ -240,14 +242,14 @@ export class Hotspots {
   }
 
   /** screen position (CSS px) and radius (px) of a hotspot point; null when behind the camera */
-  project(h, o = this._sp) {
+  project(h, o = this._sp, minRadius = MIN_R_PX) {
     this.v.set(h.x, h.y, h.z).project(this.camera);
     if (this.v.z > 1) return null;
     o.sx = (this.v.x * 0.5 + 0.5) * this.width;
     o.sy = (-this.v.y * 0.5 + 0.5) * this.height;
     const dist = this.camera.position.distanceTo(this.v.set(h.x, h.y, h.z));
     const pxPerUnit = this.height / (2 * dist * Math.tan((this.camera.fov * Math.PI) / 360));
-    o.rpx = Math.max(MIN_R_PX, h.r * pxPerUnit);
+    o.rpx = Math.max(minRadius, h.r * pxPerUnit);
     return o;
   }
 
@@ -346,6 +348,15 @@ export class Hotspots {
   update(dt) {
     const list = this.collect();
     this.pressT = Math.max(0, (this.pressT || 0) - dt);
+    // Even a dot on a distant prop can drift across a face in a close shot.
+    // Fade the overlay at the actual projected head, keeping taps unchanged.
+    let faceCount = 0;
+    for (const cat of this.game.cats) {
+      if (!cat.root.visible || cat.visibleScale < 0.5) continue;
+      const head = cat.rig.head.getWorldPosition(this.headPoint);
+      head.r = cat.dims.headR * 1.34;
+      if (this.project(head, this.faces[faceCount], 0)) faceCount++;
+    }
     let n = 0;
     for (const h of list) {
       if (h.id === 'goal' || h.def.kind === 'self' || h.def.kind === 'tail') continue; // the glowing paw is the goal marker
@@ -353,7 +364,18 @@ export class Hotspots {
       const s = this.project(h);
       if (!s || s.sx < 12 || s.sx > this.width - 12 || s.sy < 70 || s.sy > this.height - 12) continue;
       const d = this._dot(n++);
-      d.style.transform = `translate(${s.sx.toFixed(1)}px,${s.sy.toFixed(1)}px)`;
+      // Mark a living thing just above it, leaving the face unobstructed.
+      // The hit area stays on the animal.
+      const lift = h.def.kind === 'pip' || h.def.kind === 'bird' ? Math.min(s.rpx * .87, 48) : 0;
+      const y = Math.max(70, s.sy - lift);
+      let opacity = 1;
+      for (let i = 0; i < faceCount; i++) {
+        const f = this.faces[i];
+        const edge = Math.hypot(s.sx - f.sx, y - f.sy) - f.rpx;
+        opacity = Math.min(opacity, Math.max(0, (edge - 4) / 15));
+      }
+      d.style.opacity = opacity.toFixed(2);
+      d.style.transform = `translate(${s.sx.toFixed(1)}px,${y.toFixed(1)}px)`;
       d.style.display = 'block';
       if (!this.revealed.has(h.key)) {
         this.revealed.add(h.key);

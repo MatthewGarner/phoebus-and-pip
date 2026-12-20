@@ -5,9 +5,9 @@ export const LAYOUT = {
   zFar: 12,
   bounds: { minX: -6.55, maxX: 6.55, minZ: -11.6, maxZ: 11.55 },
 
-  flap: { x: 0, z: -12 },
+  flap: { x: 0, z: -12, height: 0.86 },
   doorstep: { x: 0, z: -11.3, hw: 1.6, hd: 0.7, h: 0.18 },
-  start: { x: 1.15, z: -10.55 },
+  start: { x: 1.15, z: -11.13 },
 
   trough: { x: 4.0, z: -6.8, hw: 0.6, hd: 1.05, rim: 0.4, water: 0.32 },
   butt: { x: 5.5, z: -6.8, r: 0.78 },
@@ -105,8 +105,8 @@ LAYOUT.summer = {
   knotStand: { x: 1.8, z: 10.9 }, // where Phoebus stands for the fence conversation
   bed: { x0: -6.85, x1: -5.95, z0: -3.8, z1: 7.0 },
   // the evening (beats 6 to 8): the cardboard box lying on its side by the back door, its open front toward the garden, and a small recycling pile
-  box: { x: -1.45, z: -10.05, w: 1.14, d: 1.3, h: 1.32, t: 0.035, cutH: 1.0, cutZ0: -0.25, cutZ1: 0.65 },
-  pile: { x: -2.55, z: -10.25 },
+  box: { x: -1.45, z: -10.05, w: 1.14, d: 1.3, h: 1.52, t: 0.03, cutH: 1.0, cutZ0: -0.25 },
+  pile: { x: -2.97, z: -10.25 },
   // in the day the same box stands over by the house wall, open toward the garden (Sit: "We used to both fit"); in the evening it has
   // been put out by the back door with the recycling
   dayBox: { x: -4.45, z: -10.4 },
@@ -216,7 +216,7 @@ export function buildObstacles(chapter = 'spring') {
     { id: 'fenceL', axis: 'x', pos: -6.95, side: 1, h: 1.72 },
     { id: 'fenceR', axis: 'x', pos: 6.95, side: -1, h: 1.72 },
     { id: 'fenceF', axis: 'z', pos: 11.93, side: -1, h: 1.72 },
-    { id: 'house', axis: 'z', pos: -11.98, side: 1, h: 4.7, hole: { x0: -0.31, x1: 0.31, y1: 0.62 } }, // the cat flap
+    { id: 'house', axis: 'z', pos: -11.98, side: 1, h: 4.7, hole: { x0: -0.31, x1: 0.31, y1: LAYOUT.flap.height } }, // the cat flap
   ];
   // tree blossom blobs (birds only)
   const ellipsoids = L.crown.map(([dx, y, dz, r]) => ({ x: L.tree.x + dx, y, z: L.tree.z + dz, rx: r, ry: r * 0.85, rz: r }));
@@ -294,7 +294,7 @@ function buildSummerObstacles(worn = false) {
     { id: 'fenceL', axis: 'x', pos: -6.95, side: 1, h: 1.72 },
     { id: 'fenceR', axis: 'x', pos: 6.95, side: -1, h: 1.72 },
     { id: 'allotEnd', axis: 'z', pos: 35.9, side: -1, h: 1.9 },
-    { id: 'house', axis: 'z', pos: -11.98, side: 1, h: 4.7, hole: { x0: -0.31, x1: 0.31, y1: 0.62 } },
+    { id: 'house', axis: 'z', pos: -11.98, side: 1, h: 4.7, hole: { x0: -0.31, x1: 0.31, y1: LAYOUT.flap.height } },
   ];
   const ellipsoids = L.crown.map(([dx, y, dz, r]) => ({ x: L.tree.x + dx, y, z: L.tree.z + dz, rx: r, ry: r * 0.85, rz: r }));
   // the pear tree's branches (thin horizontal capsules: a cat resting on one is measured against its top, see volumes.js)
@@ -382,7 +382,7 @@ function eveningBoxSolids(which = 'evening') {
     // (the day box is walked round: its whole footprint is on the nav grids, but it is nothing for the clip checks)
     ...(which === 'day' ? [{ id: 'dayBoxFoot', x: B.x, z: B.z + 0.05, hw: B.w / 2 + 0.06, hd: B.d / 2 + 0.06, vhw: 0, vhd: 0, h: -1 }] : []),
     mk('boxL', B.x - B.w / 2 + t / 2, B.z, t / 2, B.d / 2, B.h),
-    // the right wall has a doorway cut low in it (z from B.z-0.25 to the open front, up to y 0.9): his tail goes out through it
+    // the right wall has a doorway cut low in it (from cutZ0 to the open front, up to cutH): his tail goes out through it
     mk('boxRtop', B.x + B.w / 2 - t / 2, B.z, t / 2, B.d / 2, B.h, B.cutH),
     mk('boxRback', B.x + B.w / 2 - t / 2, B.z + (-B.d / 2 + B.cutZ0) / 2, t / 2, (B.cutZ0 + B.d / 2) / 2, B.cutH),
     mk('boxBack', B.x, B.z - B.d / 2 + t / 2, B.w / 2, t / 2, B.h),

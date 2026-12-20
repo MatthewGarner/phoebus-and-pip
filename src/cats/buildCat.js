@@ -1,292 +1,195 @@
+import { shadowGrid, shadowSurface, sphereShadow } from './shadow.js';
+import { bodyMesh } from './mantle.js';
+import { makeLimb, joinLimbs } from './limbs.js';
 import * as THREE from 'three';
-import { GeoBatch, lambert, unit, cyl, smoothstep as sm, smoothGeo } from '../util/geo.js';
-import { markingMaterial } from './markings.js';
+import { GeoBatch, unit, smoothstep as sm, smoothGeo, clamp } from '../util/geo.js';
+import { buildFace } from './face.js';
+import { coatMaterial } from './markings.js';
 
-const TAIL_SEGS = 6;
-const _c1 = new THREE.Color();
-const _c2 = new THREE.Color();
+function leg(app, index, material) {
+  const { legLen: L, legR: r, bodyW, bodyL } = app.dims;
+  const { socks, legBand } = app.shapes;
+  const c = app.colors;
+  const front = index < 2;
+  const band = legBand?.leg === index ? legBand : null;
+  const pivot = new THREE.Group();
+  pivot.position.set((index % 2 ? 1 : -1) * bodyW * 0.57, 0, front ? bodyL * 1.24 : 0);
+  const b = new GeoBatch();
+  const paw = new THREE.Color(c.paw);
+  const tabby = new THREE.Color(c.stripe ?? c.fur);
+  makeLimb(pivot, app, index, (x, y, z, o) => {
+      const side = index % 2 ? 1 : -1;
+      const outside = x * side,
+        f = 1 + y;
+      // The upper edge of each sock wanders round the wrist. The black
+      // spot on his right is mostly on the back, just above his paw.
+      const wobble = 0.023 * Math.sin(x * 3 + 1.6 * z) + 0.026 * x - 0.022 * z;
+      let d = socks[index] - f + wobble;
+      if (!c.stripe && front) {
+        if (band) {
+          const crest = band.y + 0.037 * outside - 0.011 * z + 0.021 * Math.sin(2 * x + z);
+          const slash = 0.053 - Math.hypot(0.35 * (z - 0.13 - 1.5 * (f - 0.35)), 0.47 * (f - 0.35));
+          d = Math.max(d, band.w - 0.024 * x - Math.abs(f - crest), Math.min(slash, 0.18 * (outside - 0.48)));
+          d = Math.max(d, -0.189 * (x + 0.68) - Math.abs(f - 0.766) * 0.239);
+        } else {
+          const wrist = Math.hypot(0.211 * (z + 0.85), f - 0.149) - 0.145;
+          d = Math.min(d, wrist, 0.858 - x + 0.84 * Math.abs(f - 0.179));
+          d = Math.max(d, 0.7 - f - 0.117 * outside - 0.167 * Math.max(0, z));
+        }
+      }
+      const white = sm(-0.031, 0.031, d + 0.008 * Math.sin(18 * x + 43 * f));
+      o.setHex(c.fur).lerp(paw, white);
+      if (c.stripe) {
+        const bands = Math.abs(f - 0.21 * x * 0.32 + 0.09 * z - 0.79);
+        o.lerp(tabby, 0.65 * sm(0.088, 0.029, bands) * (1 - white));
+      }
+      return o.multiplyScalar(0.76 + 0.24 * sm(-1, 0.61, z));
+  });
 
-/** Smooth, pointed-but-soft ear: a teardrop with real thickness. */
-function earGeometry(W, H, T) {
-  const g = unit.sphereMid.clone();
-  const pa = g.getAttribute('position');
-  for (let i = 0; i < pa.count; i++) {
-    const x = pa.getX(i);
-    const y = pa.getY(i);
-    const z = pa.getZ(i);
-    const t = (y + 1) / 2; // 0 base .. 1 tip
-    const taper = Math.pow(1 - t, 0.75);
-    pa.setXYZ(i, x * W * taper, t * H, z * T * (0.35 + 0.65 * taper));
+  // Place the paw about its sole so the actor can cancel leg stretch without
+  // breaking contact. Three shallow lobes shape the toes in the same surface.
+  const foot = new THREE.SphereGeometry(1, 32, 16);
+  const fp = foot.attributes.position;
+  for (let i = 0; i < fp.count; i++) {
+    const x = fp.getX(i),
+      y = fp.getY(i),
+      z = fp.getZ(i);
+    const cleft = sm(0.181, 0, Math.abs(Math.abs(x) - 0.343)) * sm(0.22, 0.79, z);
+    fp.setXYZ(i, x * (1 + 0.09 * z), Math.max(-0.8, y - 0.25 * cleft), z - 0.133 * cleft);
   }
-  return smoothGeo(g);
+  b.addFn(
+    smoothGeo(foot),
+    (x, y, z, o) =>
+      o
+        .copy(paw)
+        .multiplyScalar(
+          0.59 +
+            0.41 * sm(-0.84, 0.19, y) -
+            0.22 * sm(0.53, 1, y) -
+            0.24 * sm(0.15, 0, Math.abs(Math.abs(x) - 0.354)) * sm(0.42, 0.82, z)
+        ),
+    [0, 0.654 * r, 0.516 * r],
+    [0, 0, 0],
+    [1.19 * r, 0.817 * r, 1.518 * r]
+  );
+  // The bean shapes sit flush in the sole. They show when a paw rolls
+  // toward us in a loaf, or when a hind foot kicks up with the toy.
+  b.add(unit.sphereLo, c.pad, [0, 0.03 * r, 0.31 * r], [0, 0, 0], [0.54 * r, 0.051 * r, 0.43 * r]);
+  for (const s of [-1, 1]) {
+    b.add(unit.sphereLo, c.pad, [s * 0.31 * r, 0.04 * r, 0.13 * r], [0, 0, 0], [0.31 * r, 0.056 * r, 0.28 * r]);
+    b.add(unit.sphereLo, c.pad, [s * 0.245 * r, 0.025 * r, 1.266 * r], [0, -s * 0.18, 0], [0.19 * r, 0.052 * r, 0.277 * r]);
+    b.add(unit.sphereLo, c.pad, [s * 0.691 * r, 0.043 * r, 0.909 * r], [0, -s * 0.52, 0], [0.172 * r, 0.056 * r, 0.249 * r]);
+  }
+  const pawMesh = b.mesh(material, { cast: true });
+  sphereShadow(pawMesh, 32, 16, 12, 7);
+  // Keep the pink pads just proud of the sole. Making both perfectly
+  // flat here causes flicker when the cat shows us a paw during a kick.
+  const sole = pawMesh.geometry.attributes.position;
+  for (let j = 0; j < sole.count; j++) sole.setY(j, Math.max(-.015*r, sole.getY(j)));
+  // Unique toe vertices for contact. The pads add at most .015r.
+  const outline = new Float32Array(fp.count*3);
+  for (let j=0; j<fp.count; j++) {
+    outline[j*3] = fp.getX(j)*1.19*r;
+    outline[j*3+1] = (fp.getY(j)*.817+.654)*r;
+    outline[j*3+2] = (fp.getZ(j)*1.518+.516)*r;
+  }
+  pivot.userData.outline = outline;
+  // Cancel leg scaling before rotating the paw around the contact
+  // sample, otherwise lifting the wrist shears the toes and drags the sole.
+  const ankle = new THREE.Group();
+  ankle.position.set(0, -L - 0.25 * r, 0.55 * r);
+  const footPivot = new THREE.Group();
+  pawMesh.position.z = -0.55 * r;
+  footPivot.add(pawMesh);
+  ankle.add(footPivot);
+  pivot.add(ankle);
+  pivot.userData.paw = ankle;
+  pivot.userData.foot = footPivot;
+  return pivot;
 }
 
-/**
- * One procedural cat for both Phoebus and Pip. Everything organic is a dense, smoothly shaded
- * ellipsoid / tapered tube; markings are vertex colours with soft, deliberate boundaries.
- *
- * root -> tilt -> torso -> { body, neck -> head -> {headMesh, jaw, ears, eyes{ball,pupil,lid}, whiskers}, legs[4], tail[N] }
- */
+// Keep the six animation and collision joints, but skin one soft taper over
+// them. The tip remains a child of the last joint for volume sampling.
+function buildTail(app, material, torso) {
+  const { tailLen: length, tailR: radius, bodyH, bodyL } = app.dims;
+  const n = 6,
+    step = length / n;
+  const base = new THREE.Group();
+  const tail = [];
+  let parent = base;
+  for (let i = 0; i <= n; i++) {
+    const joint = new THREE.Bone();
+    if (i) joint.position.y = step;
+    parent.add(joint);
+    if (i < n) tail.push(joint);
+    parent = joint;
+  }
+  const profile = [];
+  for (let i = 0; i <= 36; i++) {
+    const t = i / 36;
+    profile.push(new THREE.Vector2(radius * (1 - 0.39 * t * t), length * t));
+  }
+  for (let i = 1; i <= 4; i++) {
+    const a = (Math.PI * i) / 8;
+    profile.push(new THREE.Vector2(0.61 * radius * Math.cos(a), length + 0.61 * radius * Math.sin(a)));
+  }
+  const geo = new THREE.LatheGeometry(profile, 14);
+  const p = geo.attributes.position;
+  const indices = [],
+    weights = [],
+    colors = [];
+  const c = app.colors;
+  const fur = new THREE.Color(c.fur),
+    stripe = new THREE.Color(c.stripe ?? c.fur);
+  const color = new THREE.Color();
+  for (let i = 0; i < p.count; i++) {
+    const t = p.getY(i) / step;
+    // Quadratic weights keep the curve tangent through each joint,
+    // particularly at the tip when a happy tail curls over.
+    const j = Math.floor(t);
+    const f = t - j;
+    indices.push(clamp(j - 1, 0, n - 1), Math.min(j, n - 1), Math.min(j + 1, n - 1), 0);
+    weights.push(0.5 * (1 - f) ** 2, 0.5 + f - f * f, 0.5 * f * f, 0);
+    color.copy(fur).lerp(stripe, sm(0.3, 0.12, Math.abs(t / 1.6 - Math.round(t / 1.6))));
+    color.toArray(colors, 3 * i);
+  }
+  geo.setAttribute('color', new THREE.Float32BufferAttribute(colors, 3));
+  geo.setAttribute('skinIndex', new THREE.Uint16BufferAttribute(indices, 4));
+  geo.setAttribute('skinWeight', new THREE.Float32BufferAttribute(weights, 4));
+  const mesh = new THREE.SkinnedMesh(geo, material);
+  mesh.castShadow = true;
+  shadowSurface(mesh, shadowGrid(profile.length - 1, 14, 15, 8, (i,j) => j * profile.length + i, true));
+  mesh.boundingSphere = new THREE.Sphere(new THREE.Vector3(), length + radius);
+  base.add(mesh);
+  base.updateMatrixWorld(true);
+  mesh.bind(new THREE.Skeleton(tail));
+  base.position.set(0, bodyH, -0.3 * bodyL);
+  torso.add(base);
+  return tail;
+}
+
 export function buildCat(app) {
   const d = app.dims;
-  const c = app.colors;
-  const m = app.markings;
-  const sh = app.shapes;
-  const L = d.legLen;
-  const { bodyW: bw, bodyH: bh, bodyL: bl, headR: hr } = d;
-
-  const material = lambert();
-  const lidMat = new THREE.MeshBasicMaterial({ color: c.lid, side: THREE.DoubleSide });
-  const root = new THREE.Group();
-  const tilt = new THREE.Group();
-  const torso = new THREE.Group();
+  const material = coatMaterial(d.headR);
+  const root = new THREE.Group(),
+    tilt = new THREE.Group(),
+    torso = new THREE.Group();
   root.add(tilt);
   tilt.add(torso);
-  torso.position.set(0, L, -0.62 * bl);
+  torso.position.set(0, d.legLen, -0.62 * d.bodyL);
 
-  const shadowed = (mesh) => {
-    mesh.castShadow = true;
-    return mesh;
-  };
-  const col = (hex) => _c1.set(hex);
-  const mix = (a, b, t) => _c2.copy(a).lerp(b, t);
-  const white = new THREE.Color(c.white);
-  const fur = new THREE.Color(c.fur);
-  const furLight = new THREE.Color(c.furLight);
-  const stripe = new THREE.Color(c.stripe || c.fur);
-  const outc = new THREE.Color();
-
-  // ---- body (+ bib, belly) ----
-  const bodyZ = 0.62 * bl;
-  const bb = new GeoBatch();
-  bb.addFn(
-    unit.sphereHi,
-    (x, y, z) => {
-      // fur gets a touch lighter on the back so the form reads
-      outc.copy(fur).lerp(furLight, sm(-0.2, 0.9, y) * 0.9);
-      if (m.bib) {
-        const front = sm(0.3, 0.78, z);
-        const low = sm(sh.bibTopY, -0.25, y);
-        const wide = 1 - sm(sh.bibWidth * 0.7, sh.bibWidth * 1.15, Math.abs(x));
-        const belly = sm(-0.5, -0.9, y) * sm(-0.5, 0.35, z) * (1 - sm(0.3, 0.6, Math.abs(x)));
-        outc.lerp(white, Math.max(front * low * wide, belly * 0.9));
-      }
-      if (m.stripes) {
-        const dx = Math.min(Math.abs(x - 0.45), Math.abs(x + 0.45), Math.abs(x));
-        outc.lerp(stripe, (1 - sm(0.04, 0.12, dx)) * sm(0.55, 0.9, y) * 0.9);
-      }
-      return outc;
-    },
-    [0, bh * 0.7, bodyZ],
-    [0, 0, 0],
-    [bw, bh, bl]
-  );
-  // haunches (same smooth fur, blended into the body)
-  for (const s of [-1, 1]) {
-    bb.add(unit.sphereMid, c.fur, [s * bw * 0.55, bh * 0.45, bodyZ - bl * 0.5], [0, 0, 0], [bw * 0.62, bh * 0.78, bl * 0.4]);
-  }
-  const body = shadowed(bb.mesh(material));
-  torso.add(body);
-
-  // ---- neck + head ----
+  const mantle = coatMaterial(d.headR, 'body');
+  mantle.color = material.color;
+  const body = bodyMesh(app, mantle);
+  const limb = coatMaterial(d.headR, 'shaft');
+  limb.color = material.color;
   const neck = new THREE.Group();
-  neck.position.set(0, bh * 1.0, bodyZ + bl * 0.88);
-  torso.add(neck);
-  const head = new THREE.Group();
-  neck.add(head);
-  const hs = d.headSquash;
-  const fz = hr * 0.3;
-  // the skull: fur only in the vertex colours; the markings (blaze, white muzzle, tabby stripes) are painted per pixel by its own
-  // material (cats/markings.js), so their edges are smooth curves however close the camera comes
-  const headC = [0, 0, hr * 0.3];
-  const headS = [hr * hs[0], hr * hs[1], hr * hs[2]];
-  const hb = new GeoBatch();
-  hb.addFn(unit.sphereHi, (x, y) => outc.copy(fur).lerp(furLight, sm(0, 0.9, y) * 0.8), headC, [0, 0, 0], headS);
-  const headMesh = shadowed(hb.mesh(markingMaterial(app, 'head', headC, headS, material)));
-  head.add(headMesh);
-  // soft cheek ruffs (blended into the head), the inside of the mouth, the nose: the ordinary material
-  const hb2 = new GeoBatch();
-  for (const s of [-1, 1]) hb2.add(unit.sphereMid, c.fur, [s * hr * 0.6, -hr * 0.22, hr * 0.2], [0, 0, 0], [hr * 0.42, hr * 0.38, hr * 0.42]);
-  hb2.add(unit.sphereLo, c.mouth, [0, -hr * 0.47, fz + hr * 0.62], [0, 0, 0], [hr * 0.2, hr * 0.07, hr * 0.2]); // seen when the jaw drops
-  hb2.add(unit.sphereLo, c.nose, [0, -hr * 0.1, fz + hr * 1.02], [0, 0, 0], [hr * 0.1, hr * 0.07, hr * 0.065]);
-  headMesh.add(shadowed(hb2.mesh(material)));
-
-  // lower jaw (opens when the cat speaks); carries the chin patch
-  const jaw = new THREE.Group();
-  jaw.position.set(0, -hr * 0.4, fz + hr * 0.35);
-  // (white; the chin patch is painted per pixel, as the face markings are)
-  const jawC = [0, -hr * 0.18, hr * 0.23];
-  const jawS = [hr * 0.28, hr * 0.2, hr * 0.28];
-  const jb = new GeoBatch();
-  jb.addFn(unit.sphereMid, () => outc.copy(white), jawC, [0, 0, 0], jawS);
-  jaw.add(jb.mesh(markingMaterial(app, 'jaw', jawC, jawS, material)));
-  head.add(jaw);
-
-  // the inside of the mouth: dark rose with a tongue, shown only when the jaw is dropped wide (a meow, the Dinner Song)
-  const maw = new THREE.Group();
-  maw.position.set(0, -hr * 0.46, fz + hr * 0.56);
-  maw.visible = false;
-  const mwb = new GeoBatch();
-  mwb.add(unit.sphereMid, 0x4d1a28, [0, 0, 0], [0, 0, 0], [hr * 0.34, hr * 0.34, hr * 0.36]);
-  mwb.add(unit.sphereLo, 0xe5808f, [0, -hr * 0.1, hr * 0.06], [0, 0, 0], [hr * 0.2, hr * 0.09, hr * 0.27]);
-  maw.add(mwb.mesh(material));
-  head.add(maw);
-
-  // ears (pivot at base): soft teardrops with thickness
-  const ears = [];
-  const earOuter = earGeometry(d.earW, d.earH, d.earW * 0.5);
-  const earInner = earGeometry(d.earW * 0.62, d.earH * 0.78, d.earW * 0.3);
-  for (const s of [-1, 1]) {
-    const pivot = new THREE.Group();
-    pivot.position.set(s * hr * 0.58, hr * 0.62, hr * 0.2);
-    pivot.rotation.z = -s * 0.28;
-    pivot.rotation.x = -0.12;
-    const eb = new GeoBatch();
-    eb.add(earOuter, c.fur, [0, -d.earH * 0.05, 0]);
-    eb.add(earInner, c.innerEar, [0, d.earH * 0.02, d.earW * 0.2]);
-    pivot.add(eb.mesh(material));
-    head.add(pivot);
-    ears.push(pivot);
-  }
-
-  // eyes: ball (iris) + pupil + closed-eye line
-  const eyes = [];
-  const er = d.eyeR;
-  for (const s of [-1, 1]) {
-    const eg = new THREE.Group();
-    eg.position.set(s * hr * 0.42, hr * 0.14, fz + hr * 0.84);
-    eg.rotation.y = s * 0.25;
-    const ballB = new GeoBatch();
-    const pupB = new GeoBatch();
-    if (d.eyeStyle === 'slit') {
-      ballB.add(unit.sphereMid, c.eye, [0, 0, 0], [0, 0, 0], [er * 1.15, er * 1.1, er * 0.5]);
-      ballB.add(unit.sphereLo, c.highlight, [er * 0.35, er * 0.4, er * 0.5], [0, 0, 0], [er * 0.2, er * 0.2, er * 0.15]);
-      pupB.add(unit.sphereMid, c.pupil, [0, 0, er * 0.3], [0, 0, 0], [er * 0.34, er * 0.95, er * 0.3]);
-    } else {
-      // a kitten's big round eye, built like his: a thin dark rim, a warm amber-brown iris that is darker at the top and lighter low
-      // down (where light pools in an eye), a big soft pupil, and catchlights painted flush on the surface (see below)
-      const top = _c1.setHex(c.iris).clone();
-      const low = _c2.setHex(c.irisLow || c.iris).clone();
-      // (the rim only a hair wider than the iris and set back behind it: a fine line at the edge, never a dark band round the eye)
-      ballB.add(unit.sphereMid, c.rim || c.eye, [0, 0, -er * 0.07], [0, 0, 0], [er * 1.08, er * 1.15, er * 0.46]);
-      ballB.addFn(unit.sphereMid, (x, y, z, o) => o.copy(top).lerp(low, sm(0.35, -0.85, y)), [0, 0, 0], [0, 0, 0], [er * 1.05, er * 1.12, er * 0.52]);
-      pupB.add(unit.sphereMid, c.eye, [0, er * 0.03, er * 0.2], [0, 0, 0], [er * 0.68, er * 0.78, er * 0.33]);
-    }
-    const ball = ballB.mesh(material);
-    const pupil = pupB.mesh(material);
-    eg.add(ball, pupil);
-    if (d.eyeStyle !== 'slit') {
-      // the catchlights: two flat, unlit discs lying just on the front of the eye (a big one up and out, a small one low and in), so
-      // they read as light in the eye rather than beads stuck to it, and stay clean in any light; they hide with the ball
-      const hb = new GeoBatch();
-      const onSurf = (x, y) => er * 0.52 * Math.sqrt(Math.max(0, 1 - (x / (er * 1.05)) ** 2 - (y / (er * 1.12)) ** 2)) + er * 0.06;
-      const big = [er * 0.34, er * 0.4]; // (the same place in both eyes, as his are: one light)
-      const sml = [-er * 0.3, -er * 0.4];
-      hb.add(unit.sphereMid, c.highlight, [big[0], big[1], onSurf(big[0], big[1])], [0, 0, 0], [er * 0.27, er * 0.25, er * 0.02]);
-      hb.add(unit.sphereMid, c.highlight, [sml[0], sml[1], onSurf(sml[0], sml[1])], [0, 0, 0], [er * 0.11, er * 0.1, er * 0.02]);
-      const hl = hb.mesh(new THREE.MeshBasicMaterial({ vertexColors: true, color: 0xf2ede6 }));
-      ball.add(hl);
-    }
-    const lid = new THREE.Mesh(new THREE.TorusGeometry(er * 0.95, er * 0.2, 6, 14, Math.PI), lidMat);
-    lid.rotation.z = Math.PI;
-    lid.position.set(0, er * 0.15, er * 0.2);
-    lid.visible = false;
-    eg.add(lid);
-    head.add(eg);
-    eyes.push({ group: eg, ball, pupil, lid, side: s });
-  }
-
-  // whiskers (thick enough not to shimmer)
-  const wb = new GeoBatch();
-  for (const s of [-1, 1]) {
-    for (const k of [-1, 0, 1]) {
-      wb.box(hr * 0.85, 0.011, 0.011, c.whisker, [s * hr * 0.7, -hr * 0.22 + k * hr * 0.08, fz + hr * 0.74], [0, s * -0.55, k * s * 0.18]);
-    }
-  }
-  head.add(wb.mesh(material));
-
-  // ---- legs: smooth tapered limbs with rounded paws; socks are a soft gradient ----
-  const legs = [];
-  const legX = bw * 0.62;
-  const frontZ = bl * 1.24;
-  const legDefs = [
-    { x: -legX, z: frontZ, front: true },
-    { x: legX, z: frontZ, front: true },
-    { x: -legX, z: 0, front: false },
-    { x: legX, z: 0, front: false },
-  ];
-  const legGeo = new THREE.CylinderGeometry(1, 0.82, 1, 14, 10);
-  const r = d.legR;
-  const band = sh.legBand; // a black ring across one white sock (Phoebus's left forelimb)
-  legDefs.forEach((def, li) => (def.band = !!band && band.leg === li));
-  for (const def of legDefs) {
-    const sockH = def.band ? sh.sockHeight + 0.14 : sh.sockHeight; // the banded sock is taller so white shows above and below the ring
-    const piv = new THREE.Group();
-    piv.position.set(def.x, 0, def.z);
-    const lb = new GeoBatch();
-    lb.addFn(
-      legGeo,
-      (x, y) => {
-        outc.copy(fur);
-        if (m.socks) outc.lerp(col(c.paw), 1 - sm(-0.5 + sockH - 0.08, -0.5 + sockH + 0.1, y));
-        if (def.band) {
-          const f = y + 0.5;
-          const bm = sm(band.y - band.w - 0.035, band.y - band.w + 0.035, f) * (1 - sm(band.y + band.w - 0.035, band.y + band.w + 0.035, f));
-          outc.lerp(col(c.fur), bm);
-        }
-        return outc;
-      },
-      [0, -L / 2, 0],
-      [0, 0, 0],
-      [r * 1.05, L, r * 1.05]
-    );
-    lb.addFn(unit.sphereMid, () => outc.set(m.socks ? c.paw : c.fur), [0, -L + r * 0.45, r * 0.55], [0, 0, 0], [r * 1.25, r * 0.7, r * 1.7]);
-    if (def.front) lb.add(unit.sphereMid, c.fur, [0, -L * 0.06, -r * 0.1], [0, 0, 0], [r * 1.75, L * 0.3, r * 1.9]); // shoulder blends the limb into the chest
-    if (!def.front) lb.add(unit.sphereMid, c.fur, [0, -L * 0.1, -r * 0.2], [0, 0, 0], [r * 1.7, L * 0.38, r * 2.4]);
-    piv.add(shadowed(lb.mesh(material)));
-    if (def.front) {
-      // toes: four small beans at the front of the paw, hidden until they spread (making biscuits)
-      const toes = new THREE.Group();
-      const beans = [];
-      for (let k = 0; k < 4; k++) {
-        const tb = new GeoBatch();
-        tb.add(unit.sphereMid, m.socks ? c.paw : c.fur, [0, 0, 0], [0, 0, 0], [r * 0.36, r * 0.32, r * 0.4]);
-        const bean = tb.mesh(material);
-        toes.add(bean);
-        beans.push(bean);
-      }
-      toes.userData.beans = beans;
-      toes.position.set(0, -L + r * 0.42, r * 1.2);
-      toes.visible = false;
-      piv.add(toes);
-      piv.userData.toes = toes;
-    }
-    torso.add(piv);
-    legs.push(piv);
-  }
-
-  // ---- tail: a smooth tapered tube made of short overlapping capsules (curves without kinks) ----
-  const tail = [];
-  const segLen = d.tailLen / TAIL_SEGS;
-  let parent = new THREE.Group();
-  parent.position.set(0, bh * 1.0, -bl * 0.3);
-  torso.add(parent);
-  for (let i = 0; i < TAIL_SEGS; i++) {
-    const r0 = d.tailR * (1 - (i / TAIL_SEGS) * 0.55);
-    const r1 = d.tailR * (1 - ((i + 1) / TAIL_SEGS) * 0.55);
-    const tb = new GeoBatch();
-    const ringCol = m.tailStripes && i % 2 === 1 ? c.stripe : c.fur;
-    tb.add(new THREE.CylinderGeometry(r1, r0, segLen * 1.02, 12, 1), ringCol, [0, segLen / 2, 0]);
-    tb.add(unit.sphereMid, ringCol, [0, segLen, 0], [0, 0, 0], [r1 * 1.02, r1 * 1.02, r1 * 1.02]);
-    const seg = new THREE.Group();
-    seg.add(shadowed(tb.mesh(material)));
-    parent.add(seg);
-    tail.push(seg);
-    const next = new THREE.Group();
-    next.position.y = segLen;
-    seg.add(next);
-    parent = next;
-  }
-
-  return { root, tilt, torso, body, neck, head, headMesh, jaw, maw, ears, eyes, legs, tail, material, dims: d };
+  neck.position.set(0, d.bodyH, 1.5 * d.bodyL);
+  const face = buildFace(app, material);
+  neck.add(face.head);
+  const legs = [0, 1, 2, 3].map((i) => leg(app, i, material));
+  const limbs = joinLimbs(legs, limb, d);
+  torso.add(body, neck, ...legs, limbs);
+  const tail = buildTail(app, material, torso);
+  return { root, tilt, torso, body, age: 0, neck, ...face, legs, limbs, tail, material, dims: d };
 }

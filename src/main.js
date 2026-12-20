@@ -1,7 +1,9 @@
 import * as THREE from 'three';
 import './ui/styles.css';
 import { buildGarden } from './world/garden.js';
+import { installSceneryCulling } from './world/culling.js';
 import { createLighting } from './world/lighting.js';
+import { paintScenery } from './world/paint.js';
 import { Sprinkler } from './world/sprinkler.js';
 import { Droplets, GoalMarker, DestMarker, Zzz } from './world/fx.js';
 import { LAYOUT as L } from './world/layout.js';
@@ -45,13 +47,13 @@ import { createSummerFx } from './game/summerFx.js';
 import { createTreeMoves } from './game/treeMoves.js';
 import { audio } from './audio/index.js';
 import { RegisterBook } from './ui/book.js';
-import { sampleClip } from './game/tests.js';
+import { createFrameMeter } from './ui/frameMeter.js';
 import { separate3D, setSolids, catSpheres } from './game/volumes.js';
 import { solveTail } from './cats/tailSolve.js';
 import * as volumesMod from './game/volumes.js';
 
 const debug = new URLSearchParams(location.search).has('debug');
-import * as testsMod from './game/tests.js';
+const testsMod = debug ? await import('./game/tests.js') : null;
 
 const canvas = document.getElementById('game');
 const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' });
@@ -211,6 +213,7 @@ game.autumnGarden = buildAutumnGarden(game);
 game.winterGarden = buildWinterGarden(game);
 game.winterHall = buildWinterHall(game);
 game.blanket = createBlanket(game);
+installSceneryCulling(game);
 game.summerGarden.cats = game.cats;
 game.treeMoves = createTreeMoves(game);
 game.houseLights = (k) => game.summerGarden.windows.setLit(k);
@@ -346,6 +349,7 @@ game.ui.dialogue.now = () => game.time * 1000;
 // whose thoughts these are: Phoebus's, except in Autumn once the player is Pip (an Autumn script may still set dialogue.thinker itself)
 game.ui.dialogue.thinkerFn = () => game.ui.dialogue.thinker || (game.chapterDef.id === 'autumn' && game.player === game.pip ? 'Pip' : null);
 game.ui.dialogue.onTyping = (line) => {
+  if (line) for (const cat of game.cats) cat.anim.attention.line(cat, line, game.ui.dialogue.cps, game.time);
   game.phoebus.anim.speaking = !!line && line.who === 'phoebus';
   game.pip.anim.speaking = !!line && line.who === 'pip';
   game.winterGarden.conker.talking = !!line && line.who === 'conker';
@@ -373,6 +377,7 @@ if (game.save.data && game.save.data.audio) {
   if (game.save.data.audio.volume !== null) audio.setVolume({ master: game.save.data.audio.volume });
 }
 game.audioVolume = () => audio.getVolume().master;
+game.lighting.paint = paintScenery(scene);
 game.dressing = createDressing(game);
 
 const VERB_ORDER = ['look', 'sit', 'knock', 'meow', 'bath', 'kick', 'song', 'weave', 'blink'];
@@ -436,6 +441,7 @@ game.openChapter = (id) => {
   active.main = def.story.main;
   active.play = def.story.play;
   game.save.chapterId = id;
+  if (id !== 'autumn') game.autumnGarden.tuft.wear(null);
   game.dressing.dress(def.dressing);
   game.area = 'garden';
   game.hotspots.setChapter(id);
@@ -450,9 +456,7 @@ game.openChapter = (id) => {
 };
 /** Pip's size (she grows between chapters): her body scale, collision radius and nav clearance all follow */
 game.setPipGrowth = (k) => {
-  game.pip.bodyScale = k;
-  game.pip.radius = 0.18 * k;
-  game.pip.anim.eyeSize = 1 - 0.24 * Math.max(0, Math.min(1, (k - 1) / 0.7)); // (her eyes take less of her face as she grows: 0.82 by Autumn)
+  game.pip.setGrowth(k);
   game.buildAreas(game.chapterDef.id);
 };
 /** which cat the tap-to-walk input drives. Phoebus is absent when Pip is the player. */
@@ -543,10 +547,10 @@ game.resetScene = () => {
 /**
  * Compile the shaders the chapter will need, now, behind the title or the chapter card. A lit material's shader depends on how many
  * lights there are and which cast shadows, so the torch's light coming on later would recompile every one of them at that moment (a
- * visible hitch): both variants are compiled here, and switching between them later is a lookup.
+ * visible hitch). Only Autumn uses the torch, so compile both variants there.
  */
 game.precompile = () => {
-  const sp = game.torch && game.torch.spot;
+  const sp = game.chapterDef.id === 'autumn' && game.torch.spot;
   const vis0 = sp ? sp.visible : false;
   try {
     renderer.compile(scene, camera);
@@ -586,6 +590,7 @@ game.startChapter = (id, { again = false, title = false } = {}) => {
     state.tally = { ...c.tally };
     state.lastStyle = c.lastStyle;
     state.history = c.history.slice();
+    state.answers = { ...c.answers };
     state.arts = { ...c.arts };
     state.flags = { ...c.flags };
     state.register = {};
@@ -594,7 +599,7 @@ game.startChapter = (id, { again = false, title = false } = {}) => {
   } else {
     if (id === 'spring') resetState();
     else game.save.beginChapter(id);
-    game.chapterStart = { tally: { ...state.tally }, lastStyle: state.lastStyle, history: state.history.slice(), arts: { ...state.arts }, flags: { ...state.flags } };
+    game.chapterStart = { tally: { ...state.tally }, lastStyle: state.lastStyle, history: state.history.slice(), answers: { ...state.answers }, arts: { ...state.arts }, flags: { ...state.flags } };
   }
   game.ui.refreshBook();
   game.save.write(); // (the new chapter is now the current one: a reload resumes it at its start)
@@ -612,7 +617,7 @@ game.continueSaved = () => {
   game.ui.hideTitle();
   game.save.apply();
   game.ui.refreshBook();
-  game.chapterStart = { tally: { ...state.tally }, lastStyle: state.lastStyle, history: state.history.slice(), arts: { ...state.arts }, flags: { ...state.flags } };
+  game.chapterStart = { tally: { ...state.tally }, lastStyle: state.lastStyle, history: state.history.slice(), answers: { ...state.answers }, arts: { ...state.arts }, flags: { ...state.flags } };
   chapter.start(sv.beat, { title: false, resume: true });
   game.precompile();
   return true;
@@ -750,15 +755,11 @@ function keepApartInScenes() {
   const pip = game.pip;
   if (game.chapterDef.id === 'winter' || game.mode === 'play' || game.noSeparate || pip.crossing || ph.crossing) return;
   if (!ph.root.visible || !pip.root.visible || pip.visibleScale < 0.99 || ph.visibleScale < 0.99) return;
-  ph.root.updateMatrixWorld(true);
-  pip.root.updateMatrixWorld(true);
-  catSpheres(ph, _kaA);
-  catSpheres(pip, _kaB);
+  catSpheres(ph, _kaA, true);
+  catSpheres(pip, _kaB, true);
   let worst = 0;
   for (const a of _kaA) {
-    if (a.kind === 'tail') continue;
     for (const b of _kaB) {
-      if (b.kind === 'tail') continue;
       worst = Math.max(worst, a.r + b.r - Math.hypot(a.x - b.x, a.y - b.y, a.z - b.z));
     }
   }
@@ -789,7 +790,7 @@ function solveTails(dt) {
     if (!shown(cat)) continue;
     _tsOthers.length = 0;
     if (shown(other) && !cat.tailNoOther) {
-      catSpheres(other, theirs); // (its getters bring each matrix up to date)
+      catSpheres(other, theirs);
       _tsOthers.push(theirs);
     }
     if (game.human.shown && game.human.root.visible && !game.human.ignore.has(cat)) _tsOthers.push(game.human.spheres());
@@ -841,6 +842,8 @@ function update(dt) {
   }
   updateWet(game, dt);
   game.tender.update(dt);
+  game.phoebus.anim.attention.update(game, game.phoebus, game.pip, dt);
+  game.pip.anim.attention.update(game, game.pip, game.phoebus, dt);
   game.phoebus.update(dt);
   game.pip.update(dt);
   if (!game.phoebus.root.visible) {
@@ -904,9 +907,10 @@ function update(dt) {
   game.blanket.update(dt);
   if (game.winterB && game.winterB.update) game.winterB.update(dt);
   keepApartInScenes();
+  if (game.chapterDef.id === 'autumn') game.autumnB?.touch?.();
   solveTails(dt);
   soundUpdate(dt);
-  if (game.clip) sampleClip(game);
+  if (game.clip) testsMod?.sampleClip(game);
   game.goal.update(dt);
   game.destMarker.update(dt);
   game.hotspots.update(dt);
@@ -916,7 +920,9 @@ function update(dt) {
     const p = game.pip.pos;
     const sm = (a, b, x) => Math.max(0, Math.min(1, (x - a) / (b - a)));
     const open = Math.abs(p.x) < 0.5 ? Math.min(sm(-12.8, -12.3, p.z), 1 - sm(-11.6, -10.9, p.z)) : 0;
-    game.world.flap.target = 1.15 * open * open * (3 - 2 * open);
+    // The flap must lift above the ears, including while Pip looks up at Phoebus.
+    const heldUp = game.chapterDef.id === 'spring' && !game.pipAI.enabled && p.z < -11.4;
+    game.world.flap.target = (heldUp ? 2.78 : 1.62) * open * open * (3 - 2 * open);
     if (open > 0.35 !== !!game._flapOn) {
       game._flapOn = open > 0.35;
       if (game.mode !== 'convo' || game.pipAI.enabled) snd.sfx('flap', { volume: 0.6 });
@@ -963,7 +969,7 @@ function update(dt) {
     game.summerGarden.tree.setHole(camera.position, tg);
   }
   game.dressing.cull();
-  game.lighting.follow(game.cam.look.x, game.cam.look.z, camera.position);
+  game.lighting.follow(game.cam.look.x, game.cam.look.z, camera.position, game.time);
   if (debug) {
     const t = state.tally;
     game.ui.setDebug(
@@ -973,6 +979,13 @@ function update(dt) {
 }
 
 // ---- looking around: the back-to-Phoebus button, the quiet edge markers and the one-time hint ----
+game.ui.arrow.addEventListener('click', () => {
+  if (game.mode !== 'play' || !game.goal.pos || !game.ui.arrowPos) return;
+  if (game.tender && game.tender.tapGate()) return;
+  game.verbs.closeRing();
+  const { x, z } = game.goal.pos;
+  game.input.orderGround(x, z);
+});
 game.ui.backBtn.addEventListener('click', () => game.cam.glideBack());
 const _hudRects = [];
 let _hudT = 0;
@@ -1073,12 +1086,28 @@ function updateLookUI(dt) {
 
 game._step = update;
 game.renderNow = () => renderer.render(scene, camera);
-let last = performance.now();
+const meter = new URLSearchParams(location.search).has('perf') ? createFrameMeter(renderer) : null;
+let last = 0;
 let shadowFrame = 0;
+document.addEventListener('visibilitychange', () => {
+  last = 0;
+  meter?.reset();
+});
 function frame(now) {
-  const dt = Math.min(0.05, (now - last) / 1000);
+  requestAnimationFrame(frame);
+  if (document.hidden && !debug) return;
+  // A 120 Hz phone needs only every second tick. Allow normal jitter at
+  // 60 Hz without accidentally turning a slightly early frame into 30 Hz.
+  if (last && now - last < 9.5) return;
+  const dt = last ? Math.min(0.05, (now - last) / 1000) : 1 / 60;
   last = now;
   if (!game.paused) update(dt);
+  // The opaque Register covers the entire canvas below its CSS max-width.
+  // Continue the story and audio so closing the book is seamless.
+  if (game.ui.book.isOpen && window.innerWidth <= 560) {
+    meter?.reset();
+    return;
+  }
   // the shadow pass is most of the overview's cost (the whole garden casts): pinched right out, where every shadow is a few pixels,
   // it is redrawn every fourth frame; otherwise every frame
   shadowFrame = (shadowFrame + 1) % 4;
@@ -1086,10 +1115,12 @@ function frame(now) {
   inLoop = true;
   renderer.render(scene, camera);
   inLoop = false;
-  requestAnimationFrame(frame);
+  meter?.sample(now);
 }
 requestAnimationFrame(frame);
 
+// Match the lighting of a new game to a resumed Spring chapter.
+game.dressing.dress(game.chapterDef.dressing);
 chapter.start(0, { title: true });
 game.precompile();
 
@@ -1339,7 +1370,7 @@ if (debug) {
       if (!document.getElementById('shotcss')) {
         const st = document.createElement('style');
         st.id = 'shotcss';
-        st.textContent = '*{transition:none!important;animation-duration:0s!important}.debug,.hud-top,.book-btn,.mute-btn{display:none!important}';
+        st.textContent = '*{transition:none!important;animation-duration:0s!important}.debug,.hud-top,.book-btn,.mute-btn,.edge-arrow{display:none!important}';
         document.head.appendChild(st);
       }
       document.querySelector('.fade').style.opacity = '0';

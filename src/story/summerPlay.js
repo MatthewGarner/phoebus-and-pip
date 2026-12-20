@@ -21,7 +21,7 @@ export const things = {
         { who: 'thought', text: 'Yes. That\'s why I chose it.' },
       ],
     },
-    kick: [[{ who: 'action', text: 'He kicks a towel to death. It takes a while. The towel is very brave.' }]],
+    kick: [[{ who: 'action', text: 'He kicks a towel until it gives in. It takes a while. The towel is very brave.' }]],
   },
 
   sunLounger: {
@@ -43,7 +43,7 @@ export const things = {
       note: 'Sat on the edge. The edge is not an edge. It is a lie made of air.',
       lines: [
         { who: 'action', text: 'He steps onto the inflatable rim. The rim folds. He is in the pool, up to the elbows.' },
-        { who: 'pip', text: 'Was that the foot thing again?' },
+        { who: 'pip', text: 'How many feet went in?' },
         { who: 'phoebus', text: 'We will not be discussing the feet.' },
       ],
     },
@@ -64,10 +64,10 @@ export const things = {
 
   hose: {
     name: 'The hose',
-    look: [[{ who: 'thought', text: 'The hose. I know its weakness now.' }]],
+    look: [[{ who: 'thought', text: 'The hose. It has a soft spot.' }]],
     sit: {
       warmth: 2,
-      note: 'Sat on it again. The sprinkler stopped again. I am beginning to suspect I\'m magic.',
+      note: 'Sat on it. The sprinkler stopped. I am beginning to suspect I\'m magic.',
       lines: [{ who: 'action', text: 'He sits on the hose without even looking. Across the lawn, the sprinkler gives up.' }],
     },
   },
@@ -114,7 +114,7 @@ export const things = {
 
   compostHeap: {
     name: 'The compost heap',
-    look: [[{ who: 'thought', text: 'Everything they don\'t want, in one pile, quietly cooking. Warm all the way down. Remember this place.' }]],
+    look: [[{ who: 'thought', text: 'Everything they don\'t want, in one pile, quietly cooking. Warm all the way down.' }]],
     sit: {
       warmth: 5,
       note: 'Warm from underneath. Even at night. Even in the cold, I expect. Smells like the inside of a week.',
@@ -216,7 +216,7 @@ export const things = {
   allotmentShed: {
     name: 'The other shed',
     look: [[
-      { who: 'thought', text: 'The other shed. There is a shelf in there that gets the sun in the afternoon, when the year turns. I\'m saving it.' },
+      { who: 'phoebus', text: 'See that shelf in the shed? It gets the last of the sun in autumn. I\'m saving it.' },
       { who: 'pip', text: 'Saving it for what?' },
       { who: 'phoebus', text: 'For when I need it.' },
     ]],
@@ -267,7 +267,7 @@ export const things = {
     sit: null,
     sitRefused: [
       [{ who: 'thought', text: 'She has got bigger. She is still not furniture.' }],
-      [{ who: 'pip', text: 'You\'re thinking about sitting on me again.' }, { who: 'phoebus', text: 'I think about a great many things.' }],
+      [{ who: 'pip', text: 'Are you thinking about sitting on me?' }, { who: 'phoebus', text: 'I think about a great many things.' }],
     ],
     knock: [[{ who: 'action', text: 'He pats her head. She pats his. He pats hers. This becomes a fight, and then a wash, and then a nap, in that order.' }]],
     meow: [
@@ -283,7 +283,7 @@ export const things = {
       [{ who: 'action', text: 'Mrrp.' }],
       [{ who: 'action', text: 'Mrrow?' }],
       [{ who: 'action', text: 'Mrrraow. (It is very hot and he would like that looked into.)' }],
-      [{ who: 'action', text: 'He flops onto his side in the shade as if he has been shot.' }],
+      [{ who: 'action', text: 'He reaches the shade. All four legs go off duty at once.' }],
       [{ who: 'action', text: 'He washes one leg, very thoroughly, to show that the flop was a decision.' }],
     ],
     tail: [[{ who: 'action', text: 'He goes for the tail. Pip goes for the tail. For a moment he has two enemies. It is the best moment of his week.' }]],
@@ -338,10 +338,10 @@ export const moments = {
     title: 'Remember this place',
     how: 'Sit on the compost heap.',
     lines: [
-      { who: 'pip', text: 'Why is it warm? There isn\'t any sun on it.' },
-      { who: 'phoebus', text: 'It makes its own. From the inside.' },
-      { who: 'pip', text: 'Things can do that?' },
-      { who: 'phoebus', text: 'Apparently.' },
+      { who: 'pip', text: 'Can you feel it through your fur?' },
+      { who: 'phoebus', text: 'All the way through to my middle.' },
+      { who: 'pip', text: 'Is that a long way?' },
+      { who: 'phoebus', text: 'That will do, Pip.' },
     ],
   },
 

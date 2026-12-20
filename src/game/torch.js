@@ -199,6 +199,7 @@ export function createTorch(g) {
       lens.material.color.setRGB(0.55 + 0.45 * T.level, 0.52 + 0.43 * T.level, 0.45 + 0.35 * T.level);
     },
     reset() {
+      T.intensity = 24;
       if (T.lent) T.lend(false);
       T.hold(false);
       T.aim = null;

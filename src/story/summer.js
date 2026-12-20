@@ -40,8 +40,8 @@ export const conversations = {
     intro: [
       { who: 'pip', text: 'It\'s big through there. I can see all of it and it keeps going.' },
       { who: 'phoebus', text: 'It does that.' },
-      { who: 'pip', text: 'Am I bigger now? You said when I was bigger.' },
-      { who: 'phoebus', text: 'You\'re some.' },
+      { who: 'pip', text: 'How much bigger am I now?' },
+      { who: 'phoebus', text: 'Some.' },
     ],
     options: [
       { style: 'ahead', text: 'Last one through is a cabbage.', outcome: [
@@ -137,7 +137,7 @@ export const conversations = {
       { who: 'pip', text: 'It\'s warm up here! Phoebus! There\'s room. Is there room?' },
     ],
     options: [
-      { style: 'ahead', text: 'I was going to sit there first anyway.', outcome: [
+      { style: 'ahead', text: 'I can fit. Breathe in.', outcome: [
         { who: 'action', text: 'He jumps up. There isn\'t room. He sits on Pip, a bit, and on the lap, a bit.' },
         { who: 'human', text: 'Oof. Both of you? Really?' },
       ] },
@@ -162,10 +162,12 @@ export const conversations = {
       { who: 'pip', text: 'Phoebus. When the box goes back, do I go in it?' },
       { who: 'phoebus', text: 'Back where?' },
       { who: 'pip', text: 'Where I was before. I came in the box. So when it goes back...' },
-      { who: 'thought', text: 'I had not known that was a thing a kitten could be carrying around. I had thought she was looking at the box because it is an excellent box.' },
-      { who: 'phoebus', text: 'The box is not going anywhere. I have sat in it.' },
+      { who: 'thought', text: 'All this time I thought she was looking at the box because it\'s an excellent box.' },
+      { who: 'phoebus', text: 'You\'re staying, Pip.' },
+      { who: 'action', text: 'He looks down at the box.' },
+      { who: 'phoebus', text: 'So\'s this. I\'ve sat in it.' },
       { who: 'pip', text: 'So?' },
-      { who: 'phoebus', text: 'So it is mine. That is the Law of Sitting. Anything I have sat on is mine, and what is mine stays. The bed. The lap. This box. That jumper.' },
+      { who: 'phoebus', text: 'The Law of Sitting. Anything I\'ve sat on is mine. And what\'s mine stays. The bed. The lap. This box. That jumper.' },
       { who: 'pip', text: 'That\'s not a real law.' },
       { who: 'phoebus', text: 'It has never once been broken.' },
     ],
@@ -184,6 +186,11 @@ export const conversations = {
         { who: 'phoebus', text: 'I\'ll check. I check every day.' },
       ] },
     ],
+    afterScuffle: [
+      { who: 'pip', text: 'Does your tail count?' },
+      { who: 'phoebus', text: 'It\'s attached.' },
+      { who: 'action', text: 'She sits on his tail. He allows it.' },
+    ],
     after: [
       { who: 'pip', text: '...What if somebody sits on you?' },
       { who: 'phoebus', text: 'Nobody has ever tried.' },
@@ -191,6 +198,14 @@ export const conversations = {
     ],
   },
 };
+
+// From the herb bed, before the cats are free to explore the allotments.
+export const warmHeap = [
+  { who: 'pip', text: 'Phoebus. Is that pile of leaves breathing?' },
+  { who: 'phoebus', text: 'That\'s the compost heap. It makes its own heat. From the inside.' },
+  { who: 'pip', text: 'Even at night?' },
+  { who: 'phoebus', text: 'Even at night. Remember this place.' },
+];
 
 // The Weave, played up the garden to the back door after `song`. The player
 // walks back and forth in front of the human's feet to steer them to the bowl.
@@ -257,7 +272,7 @@ export const tree = {
     { who: 'pip', text: 'Don\'t help with this one.' },
     { who: 'action', text: 'She does it on her own, and lands badly, and is delighted.' },
     { who: 'pip', text: 'I was the right size for down!' },
-    { who: 'thought', text: 'She was the wrong size for down and she did it anyway. That is better. I did not say so.' },
+    { who: 'thought', text: 'She didn\'t look back to see if I was there. I was.' },
   ],
 };
 
@@ -265,12 +280,6 @@ export const ending = [
   { who: 'action', text: 'The last of the sun, on the back step. One cat in a box. One cat on a tail.' },
   { who: 'thought', text: 'The sun stays late in summer. I allow it.' },
 ];
-
-export const epilogue = {
-  beside: 'Pip is learning that she is not on her own.',
-  ahead: 'Pip is learning that she can.',
-  pace: 'Pip is learning that there is no hurry.',
-};
 
 export const endCard = {
   heading: 'End of Summer',

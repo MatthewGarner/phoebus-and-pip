@@ -12,9 +12,8 @@
 // effect, her map), finds him, cannot open the door, and fetches the human
 // with the Dinner Song and the Weave.
 //
-// Wherever a set of lines is keyed by beside / ahead / pace, use Pip's leading
-// style across the whole game so far. These are the player's own words coming
-// back.
+// On the way out Pip recalls individual answers. By the time she brings
+// him home, the way she speaks is her own.
 
 export const chapter = {
   id: 'autumn',
@@ -48,20 +47,23 @@ export const bed = [
 export const thresholds = {
   doorstep: {
     hint: 'Go out through the cat flap. On your own.',
+    first: [{ who: 'thought', text: 'It\'s the same step in the dark. It is.' }],
     beside: [{ who: 'thought', text: 'He\'d be right next to me. So I\'ll walk where he\'d be walking.' }],
     ahead: [{ who: 'thought', text: 'Race you to the water butt, Pip. Ready? Go.' }],
     pace: [{ who: 'thought', text: 'Only the doorstep. Then only the path. Then only the lawn.' }],
   },
   lawn: {
     hint: 'Cross the dark lawn',
+    first: [{ who: 'thought', text: 'It\'s only grass. I\'ve met grass.' }],
     beside: [{ who: 'thought', text: 'Stay on the dry side. Whichever side he\'d be on.' }],
-    ahead: [{ who: 'thought', text: 'Last one across the lawn is a cabbage.' }],
-    pace: [{ who: 'thought', text: 'Just the next stone. Don\'t look at the others. Just that one.' }],
+    ahead: [{ who: 'thought', text: 'We run when it turns its back. ...It\'s not looking. Go!' }],
+    pace: [{ who: 'thought', text: 'The long way, round by the daffodils. I know where they were.' }],
   },
   fence: {
     hint: 'Through the hole in the far fence',
+    first: [{ who: 'thought', text: 'He might be just through there.' }],
     beside: [{ who: 'thought', text: 'I go, you go, nobody gets left. ...I\'ll go for both of us.' }],
-    ahead: [{ who: 'thought', text: 'I got up a tree in four jumps. I can do a dark fence in one.' }],
+    ahead: [{ who: 'thought', text: 'Last one through is a cabbage. ...I hope it\'s me.' }],
     pace: [{ who: 'thought', text: 'Have a good look first. It\'ll still be there. So will he.' }],
   },
 };
@@ -80,25 +82,25 @@ export const search = {
   flagstone: [{ who: 'thought', text: 'The ten o\'clock. But it isn\'t ten o\'clock. It\'s nearly dark o\'clock, and the stone\'s gone cold.' }],
   bench: [{ who: 'thought', text: 'The bench. Warm from eleven until two, he says. It isn\'t two. It isn\'t warm. He isn\'t on it.' }],
   box: [{ who: 'thought', text: 'The box. It\'s still here. He said it would be. He isn\'t in it, though, and he\'s nearly always in it.' }],
-  laundryBasket: [{ who: 'thought', text: 'There\'s a dent in the washing where he was. It\'s cold. He hasn\'t been here since before.' }],
+  laundryBasket: [{ who: 'thought', text: 'There\'s a dent in the washing where he was. It\'s cold. I put my paw in it. There\'s room for three more.' }],
   greenhouse: [{ who: 'thought', text: 'The house made of sun. There\'s no sun left in it. Just tomatoes, in the dark, not being Phoebus.' }],
   compostHeap: [
-    { who: 'thought', text: 'It\'s still warm. He said it would be, even at night. He said remember this place.' },
+    { who: 'thought', text: 'It\'s still warm. Even at night. He said to remember this place.' },
     { who: 'thought', text: 'I\'m remembering it. He\'s not here.' },
   ],
   henRun: [{ who: 'thought', text: 'The hens are all in a row with their heads tucked in. Nobody\'s lost in there.' }],
   scarecrow: [
     { who: 'thought', text: 'He\'s bigger in the dark.' },
-    { who: 'thought', text: 'Phoebus says he\'s got no feet. You can\'t chase anybody with no feet.' },
+    { who: 'thought', text: 'He hasn\'t got any feet. You can\'t chase anybody with no feet.' },
     { who: 'action', text: 'She walks past the scarecrow. She does not run. It is quite a near thing.' },
   ],
-  catmintPatch: [{ who: 'thought', text: 'It\'s gone all brown. I smelled it anyway. Nothing arrived.' }],
+  catmintPatch: [{ who: 'thought', text: 'It\'s gone all brown. I had a sniff. My feet didn\'t do anything.' }],
 };
 
 // When Pip is in the allotments and has checked three or more places.
 export const heard = [
   { who: 'action', text: 'From the other shed, very faintly, and trying not to sound worried: mrrp.' },
-  { who: 'thought', text: 'The shelf. He was saving it.' },
+  { who: 'thought', text: 'That\'s his little one.' },
 ];
 
 // At the shed door. Phoebus is a muffled voice.
@@ -120,11 +122,15 @@ export const shedDoor = [
 export const song = {
   hint: 'Sing the Dinner Song at the back door',
   before: [{ who: 'thought', text: 'It\'s not begging. It\'s information. Delivered with feeling.' }],
-  // The Song, by how well the player performs it. All three work.
-  attempts: [
-    [{ who: 'action', text: 'A small sound comes out. It is not the Song. A light stays on, and nothing else happens.' }, { who: 'thought', text: 'That one was mine. It\'ll grow. Again.' }],
-    [{ who: 'action', text: 'Three syllables. A wobble in the middle. It is small, and flat, and enormous.' }],
-  ],
+  // If the first squeak doesn't reach the kitchen, she remembers her lesson.
+  small: { who: 'action', text: 'A small sound comes out. A light stays on, and nothing else happens.' },
+  again: {
+    beside: { who: 'thought', text: 'Again. I\'ll do his bit too.' },
+    ahead: { who: 'thought', text: 'Three gardens away. And I only need the kitchen.' },
+    pace: { who: 'thought', text: 'That one was mine. It\'ll grow. Again.' },
+    first: { who: 'thought', text: 'They didn\'t hear. I\'ve got another one.' },
+  },
+  full: [{ who: 'action', text: 'Three syllables. A wobble in the middle. It is small, and flat, and enormous.' }],
   answered: [
     { who: 'human', text: 'Pip? What on earth... you\'ve been fed. You\'ve BEEN fed.' },
     { who: 'action', text: 'She sings it again, straight at their knees.' },
@@ -151,7 +157,6 @@ export const weave = {
 export const shedInside = [
   { who: 'thought', text: 'I have sat on the shelf, the flowerpot, the bag of compost and the lawnmower. By law this is now entirely my shed. It has not made it any warmer.' },
   { who: 'thought', text: 'I sent her in. That was correct. It is cold and she is small.' },
-  { who: 'thought', text: 'I have always been the one who goes and finds the warm place. I have never once wondered what it is like to be the one it\'s found for.' },
   { who: 'thought', text: 'The sun will not know where I am in the morning. I will not be there to bring it.' },
   { who: 'thought', text: 'She will think I didn\'t come.' },
   { who: 'action', text: 'A long quiet. Wind. Then, a long way off, a sound.' },
@@ -167,8 +172,8 @@ export const out = {
     { who: 'phoebus', text: 'I had it under control.' },
   ],
   reply: {
-    beside: [{ who: 'pip', text: 'It was dark. I was right next to the door the whole time. I said.' }],
-    ahead: [{ who: 'pip', text: 'Race you to the house. Loser was scared.' }],
+    beside: [{ who: 'pip', text: 'I had to go away a bit. I came straight back.' }],
+    ahead: [{ who: 'pip', text: 'Race you home. ...Stay where I can see you.' }],
     pace: [{ who: 'pip', text: 'We only have to do the path. Then only the doorstep.' }],
   },
   after: [
@@ -188,12 +193,6 @@ export const ending = [
   { who: 'phoebus', text: '...Yes. You were.' },
   { who: 'action', text: 'He goes on washing her head long after it is clean.' },
 ];
-
-export const epilogue = {
-  beside: 'Pip has learned that being next to someone works in the dark as well.',
-  ahead: 'Pip has learned that she is faster than being scared.',
-  pace: 'Pip has learned that a long way is only short ways, one after another.',
-};
 
 export const endCard = {
   heading: 'End of Autumn',
@@ -217,14 +216,27 @@ export const things = {
     sit: { warmth: 2, note: 'Crunchy. I went in further than I meant to.', lines: [{ who: 'action', text: 'She sits on the leaf pile and goes straight down until only her ears are showing.' }] },
     kick: [[{ who: 'action', text: 'She jumps into the leaves and kicks them everywhere. Just the once. Even tonight. You have to.' }]],
   },
+  catmintPatch: {
+    name: 'The catmint',
+    recall: {
+      choice: 'catmint',
+      beside: { look: [{ who: 'thought', text: 'I found a stalk. I left him his end.' }] },
+      ahead: { look: [{ who: 'thought', text: 'I had two good sniffs. The cabbages are quite safe.' }] },
+      pace: { look: [{ who: 'thought', text: 'It\'s gone all brown. I smelled it anyway. Nothing arrived.' }] },
+    },
+  },
   puddle: {
     name: 'The puddle',
+    recall: {
+      choice: 'waterbutt',
+      ahead: { knock: [{ who: 'action', text: 'She pats the cat in the puddle on the nose. This time it\'s a draw. They nod to each other.' }] },
+    },
     look: [[
       { who: 'thought', text: 'There\'s a cat in the water.' },
       { who: 'thought', text: 'She doesn\'t look worried. She looks busy.' },
     ]],
     knock: [[{ who: 'action', text: 'She pats the cat in the puddle on the nose. The cat pats back at exactly the same time. They nod to each other.' }]],
-    sitRefused: [[{ who: 'thought', text: 'He put one foot in the trough once and we\'re not allowed to talk about it.' }]],
+    sitRefused: [[{ who: 'thought', text: 'There\'s a cat in there already.' }]],
   },
   conker: {
     name: 'A conker',
@@ -244,12 +256,25 @@ export const things = {
   },
   doorstep: {
     name: 'The doorstep',
-    look: [[{ who: 'thought', text: 'I only did the doorstep, the first day. It was the whole world. It\'s quite a small step.' }]],
-    sit: { warmth: 2, note: 'Where I started.', lines: [{ who: 'thought', text: 'The doorstep is good. I said that once.' }] },
+    look: [[{ who: 'thought', text: 'The doorstep used to be much further from the ground.' }]],
+    sit: { warmth: 2, note: 'Where I started.', lines: [{ who: 'thought', text: 'Room for two. Still.' }] },
+    recall: {
+      choice: 'catflap',
+      beside: { look: [{ who: 'thought', text: 'Right next to. That\'s where he stood. Just there.' }] },
+      ahead: { look: [{ who: 'thought', text: 'I fell over here. I was winning at the time.' }] },
+      pace: {
+        look: [{ who: 'thought', text: 'Only the doorstep, he said. It was the whole world. It\'s quite a small step.' }],
+        sit: [{ who: 'thought', text: 'The doorstep is good. I said that once.' }],
+      },
+    },
   },
   waterButt: {
     name: 'The water butt',
-    look: [[{ who: 'thought', text: 'I won a race to this once. Or he let me. I never asked.' }]],
+    look: [[{ who: 'thought', text: 'It\'s a long way from the doorstep, looking back.' }]],
+    recall: {
+      choice: 'catflap',
+      ahead: { look: [{ who: 'thought', text: 'I won a race to this once. Or he let me. I never asked.' }] },
+    },
   },
   sprinkler: {
     name: 'The sprinkler',
@@ -258,7 +283,7 @@ export const things = {
   },
   moon: {
     name: 'The moon',
-    look: [[{ who: 'thought', text: 'That\'s the other one. The night one. He says he lets the sun rest. I wonder who brings that.' }]],
+    look: [[{ who: 'thought', text: 'That\'s the other one. The night one. I wonder who brings that.' }]],
     song: [[{ who: 'action', text: 'She sings a little of the Song at the moon. The moon, like the sprinkler, does not negotiate.' }]],
   },
   misterMouse: {
@@ -286,7 +311,7 @@ export const fallback = {
   kick: [[{ who: 'thought', text: 'There isn\'t time for kicking. There\'s nearly always time for kicking. Not tonight.' }]],
   song: [[{ who: 'thought', text: 'I should save it. I don\'t know how many I\'ve got.' }]],
   weave: [[{ who: 'thought', text: 'There\'s no feet to get under. I need feet.' }]],
-  bath: [[{ who: 'action', text: 'She washes one paw, quickly. He says you should always look your best, especially when things are going wrong.' }]],
+  bath: [[{ who: 'action', text: 'She washes one paw, quickly. The other one will have to wait.' }]],
 };
 
 export const moments = {

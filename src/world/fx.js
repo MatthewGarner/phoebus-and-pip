@@ -128,7 +128,7 @@ export class GoalMarker {
     g.fillRect(0, 0, 4, 64);
     const beam = new THREE.Mesh(
       new THREE.CylinderGeometry(0.25, 0.45, 1.8, 14, 1, true),
-      new THREE.MeshBasicMaterial({ map: new THREE.CanvasTexture(col), transparent: true, opacity: 0.22, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide })
+      new THREE.MeshBasicMaterial({ map: new THREE.CanvasTexture(col), transparent: true, opacity: 0.095, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide })
     );
     beam.position.y = 0.9;
     beam.renderOrder = 5;
@@ -275,9 +275,9 @@ export class DestMarker {
   set(x, z) {
     this.pos = { x, z };
     this.mesh.position.set(x, this.game.world.heightAt(x, z) + 0.05, z);
-    this.d0 = Math.max(1.2, Math.hypot(x - this.game.phoebus.pos.x, z - this.game.phoebus.pos.z));
+    this.d0 = Math.max(1.2, Math.hypot(x - this.game.player.pos.x, z - this.game.player.pos.z));
     this.target = 1;
-    this.alpha = Math.max(this.alpha, 0.2);
+    this.alpha = Math.max(this.alpha, 0.72);
     this.mesh.visible = true;
     this.t = 0;
   }
@@ -293,7 +293,7 @@ export class DestMarker {
     this.alpha += (this.target - this.alpha) * Math.min(1, dt * (this.target ? 10 : 5));
     if (this.alpha < 0.01 && !this.target) this.mesh.visible = false;
     if (!this.pos) return;
-    const P = this.game.phoebus.pos;
+    const P = this.game.player.pos;
     const d = Math.hypot(this.pos.x - P.x, this.pos.z - P.z);
     const s = 0.55 + 0.95 * Math.min(1, d / Math.min(this.d0, 4));
     const pulse = 1 + Math.sin(this.t * 6) * 0.04;

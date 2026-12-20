@@ -296,7 +296,10 @@ export function stepAgent(a, dt, g) {
   if (cd > 0.04 && !arrived) {
     const want = Math.atan2(cx - pos.x, cz - pos.z);
     const ad = angDiff(a.heading, want);
-    const maxT = a.turnRate * dt;
+    // A player-directed turn can start quickly at rest. Leave the
+    // authored pace of walks in scenes and Pip's following unchanged.
+    const extra = Math.max(0, (g.turnRate ?? 0) - a.turnRate);
+    const maxT = (a.turnRate + extra * clamp(1 - a.fwd / 2.8, 0, 1)) * dt;
     a.heading += clamp(ad, -maxT, maxT);
     const al = Math.abs(ad);
     tgt *= al > 1.5 ? 0 : 1 - clamp((al - 0.35) / 1.2, 0, 1) * 0.9; // slow through sharp turns so it arcs

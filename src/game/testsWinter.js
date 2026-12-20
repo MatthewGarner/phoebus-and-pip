@@ -31,6 +31,7 @@ const fresh = async (g, beat = 0, style = 'beside') => {
   g.startChapter('winter');
   state.tally = { ...SETS[style] };
   state.lastStyle = style;
+  state.answers = { catflap: style };
   await runFor(g, 0.3);
   if (beat) g.resumeBeat(beat);
   await runFor(g, 0.3);
@@ -45,7 +46,7 @@ export async function winterRouteTest(g, routes = null) {
   noCss();
   routes ||= [
     { style: 'beside', order: ['underShed', 'behindButt', 'greenhouse', 'compostHeap'], mouse: true, kept: true },
-    { style: 'ahead', order: ['compostHeap'], mouse: false, kept: false },
+    { style: 'ahead', catflap: 'beside', order: ['compostHeap'], mouse: false, kept: false },
     { style: 'pace', order: ['behindButt', 'greenhouse', 'underShed', 'compostHeap'], wander: true, mouse: true, kept: false },
   ];
   const fails = [];
@@ -101,6 +102,9 @@ export async function winterRouteTest(g, routes = null) {
     g.startChapter('winter', { title: true });
     state.tally = { ...SETS[R.style] };
     state.lastStyle = R.style;
+    const catflap = R.catflap || R.style;
+    state.answers = { catflap };
+    const echo = g.chapterDef.story.main.conker.answer[catflap][0];
     // (what she carries over from the autumn: Mister Mouse, and whether she kept the conker)
     if (R.mouse) state.flags.pipCarriesMouse = true;
     else delete state.flags.pipCarriesMouse;
@@ -134,6 +138,7 @@ export async function winterRouteTest(g, routes = null) {
           row.beats.push(state.beat);
         }
         if (g.mode === 'end') break;
+        if (dlg0.visible && dlg0.cur === echo) row.heardEcho = true;
         // a choice (the blanket's): the one in this route's style, with a real tap on its button
         {
           const d = g.ui.dialogue;
@@ -296,6 +301,7 @@ export async function winterRouteTest(g, routes = null) {
     if (R.mouse) want.push('5 mouse');
     for (const n of want) if (!row.beats.some((b) => b.startsWith(n))) fails.push(`${tag}: never reached ${n}`);
     if (!R.mouse && row.beats.some((b) => b.startsWith('5 mouse'))) fails.push(`${tag}: Mister Mouse was put down, and she has not got him`);
+    if (!row.heardEcho) fails.push(tag + ': Pip forgot the cat flap');
     if (row.choices[0] !== R.style) fails.push(`${tag}: the blanket choice taken was ${row.choices[0]}`);
     if (g.mode !== 'end' || !/The End/.test(row.card)) fails.push(`${tag}: no end card (at ${state.beat}, ${row.seconds}s): ${row.card}`);
     if (row.unlocked !== 'spring,summer,autumn,winter') fails.push(`${tag}: chapters open after the end: ${row.unlocked}`);

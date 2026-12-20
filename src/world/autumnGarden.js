@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { buildPlushBed } from './plushBed.js';
 import { Reflector } from 'three/addons/objects/Reflector.js';
 import { GeoBatch, lambert, unit, cyl, mulberry } from '../util/geo.js';
 import { LAYOUT as L } from './layout.js';
@@ -600,19 +601,10 @@ export function buildAutumnGarden(game) {
     g.position.set(B.x, 0, B.z);
     g.scale.set(1.22, 1.15, 1.08); // (big enough for the two of them: it is his bed, and she is nearly his size now)
     root.add(g);
-    const b = new GeoBatch();
-    // a deep round plush bed: a fat rolled rim, a soft cushion, two tones of oatmeal fleece
-    const fleece = (x, y, z) => new THREE.Color(0xe9dcc6).lerp(new THREE.Color(0xb8a68a), Math.max(0, Math.min(1, 0.5 - y * 4)));
-    b.addFn(new THREE.TorusGeometry(0.56, 0.17, 14, 34), (x, y, z, c) => c.copy(fleece(x, z, y)), [0, 0.16, 0], [Math.PI / 2, 0, 0], [1, 1, 0.95]);
-    b.addFn(new THREE.CylinderGeometry(0.6, 0.62, 0.1, 32), shaded(0xd9c8aa, 0xa8967a, -0.5, 0.5), [0, 0.05, 0]);
-    ball(b, 0xe6d8bf, 0xc4b294, 0, 0.1, 0, 0.5, 0.06, 0.5, unit.sphereMid);
-    const bed = meshOf(b, lambert(), { name: 'fluffyBed' });
-    g.add(bed);
-    // the dent on his side of it, where he always is
-    const d = new GeoBatch();
-    ball(d, 0xcbb898, 0xb3a080, 0.18, 0.115, -0.06, 0.3, 0.02, 0.24, unit.sphereMid);
-    const dent = meshOf(d, lambert(), { name: 'fluffyBed', cast: false });
-    g.add(dent);
+    // The scene positions the remembered hollow under his leaf.
+    const top = 0.14;
+    const dent = new THREE.Object3D();
+    out.updaters.push(buildPlushBed(game, g, 'fluffyBed', top, dent));
     // the leaf from the summer (only if he kept it): a green going gold, on the cushion on his side
     const lb = new GeoBatch();
     lb.addFn(unit.sphereLo, shaded(0xb8b84a, 0x8a9a3a, -1, 1), [0, 0, 0], [0, 0, 0], [0.07, 0.01, 0.11]);
@@ -633,7 +625,7 @@ export function buildAutumnGarden(game) {
     const glow = new THREE.Mesh(new THREE.PlaneGeometry(2.4, 2.0), new THREE.MeshBasicMaterial({ map: glowTex, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending }));
     glow.position.set(-B.x / 1.22, 1.0 / 1.15, (-14.8 - B.z) / 1.08);
     g.add(glow);
-    out.bed = { group: g, leaf, dent, x: B.x, z: B.z, top: 0.14 };
+    out.bed = { group: g, leaf, dent, x: B.x, z: B.z, top };
   }
 
   // ---------------- the hens' roost, across the run ----------------

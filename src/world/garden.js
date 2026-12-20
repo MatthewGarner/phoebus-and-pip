@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { createPlanting } from './planting.js';
 import { GeoBatch, lambert, unit, cyl, mulberry } from '../util/geo.js';
 import { LAYOUT as L, buildObstacles } from './layout.js';
 
@@ -24,7 +25,7 @@ export function canvasTex(w, h, draw, { repeat, srgb = true, nearest = false } =
 function lawnTexture() {
   return canvasTex(512, 896, (g, w, h) => {
     const r = mulberry(3);
-    g.fillStyle = '#a2d46a';
+    g.fillStyle = '#91c769';
     g.fillRect(0, 0, w, h);
     // large, soft, low-contrast colour drifts (no stripes, no speckle, nothing that tiles or has a hard edge)
     const tints = ['rgba(255,244,160,', 'rgba(70,150,80,', 'rgba(190,214,100,', 'rgba(110,190,125,'];
@@ -40,22 +41,51 @@ function lawnTexture() {
       g.fillStyle = gr;
       g.fillRect(x - rad, y - rad, rad * 2, rad * 2);
     }
+    // Soft pools of shade at the fence and under the spring canopy.
+    for (let i = 0; i < 95; i++) {
+      const x = (i % 2 ? w : 0) + (r() - .5) * w * .56;
+      const y = r() * h;
+      const rad = 30 + 97 * r();
+      const shade = g.createRadialGradient(x,y,0,x,y,rad);
+      shade.addColorStop(0,'#24635837');
+      shade.addColorStop(1,'#24635800');
+      g.fillStyle = shade;
+      g.fillRect(x-rad,y-rad,rad*2,rad*2);
+    }
+    // Brush marks are baked once and filtered by the lawn's mipmaps.
+    for (let i = 0; i < 9000; i++) {
+      g.fillStyle = i % 3 ? '#fff68b1d' : '#208b572a';
+      g.beginPath();
+      g.ellipse(r()*w, r()*h, .55+r(), 1+r()*2.4, r()-.5, 0, Math.PI*2);
+      g.fill();
+    }
   });
 }
 
 function brickTexture() {
   return canvasTex(
-    128, 64,
+    512, 256,
     (g, w, h) => {
-      g.fillStyle = '#d9c9b6';
+      g.scale(4,4);
+      g.fillStyle = '#c48c72';
       g.fillRect(0, 0, w, h);
       const r = mulberry(11);
-      const cols = ['#b5503f', '#a9473a', '#bd5a46', '#b04b3a', '#c0604b'];
+      const cols = ['#bf6e52', '#b56651', '#cb785d', '#bc6956', '#c67555'];
       for (let row = 0; row < 4; row++) {
         const off = row % 2 ? 16 : 0;
         for (let col = -1; col < 4; col++) {
           g.fillStyle = cols[Math.floor(r() * cols.length)];
-          g.fillRect(col * 32 + off + 1, row * 16 + 1, 30, 14);
+          const x = col * 32 + off, y = row * 16;
+          g.beginPath();
+          g.roundRect(x+.5, y+.55, 31, 14.95, 1.25);
+          g.fill();
+          const patina = g.createLinearGradient(x,y,x,y+16);
+          patina.addColorStop(0,'#ffebbe55');
+          patina.addColorStop(.14,'#ffcf9220');
+          patina.addColorStop(.88,'#813a3214');
+          patina.addColorStop(1,'#52243755');
+          g.fillStyle = patina;
+          g.fill();
         }
       }
     },
@@ -121,12 +151,9 @@ export function faceTexture(kind) {
     } else {
       g.fillStyle = '#f7f5ee';
       g.beginPath();
-      g.ellipse(64, 78, 16, 38, 0, 0, Math.PI * 2);
+      g.ellipse(64, 90, 42, 22, 0, 0, Math.PI * 2);
       g.fill();
-      g.beginPath();
-      g.ellipse(64, 94, 24, 16, 0, 0, Math.PI * 2);
-      g.fill();
-      g.fillStyle = '#d3e36f';
+      g.fillStyle = '#bad189';
       for (const s of [-1, 1]) {
         g.beginPath();
         g.ellipse(64 + s * 24, 60, 11, 12, 0, 0, Math.PI * 2);
@@ -135,14 +162,14 @@ export function faceTexture(kind) {
         g.beginPath();
         g.ellipse(64 + s * 24, 60, 4, 10, 0, 0, Math.PI * 2);
         g.fill();
-        g.fillStyle = '#d3e36f';
+        g.fillStyle = '#bad189';
       }
       g.fillStyle = '#121216';
       g.beginPath();
       g.ellipse(64, 110, 7, 5, 0, 0, Math.PI * 2);
       g.fill();
     }
-    g.fillStyle = '#e58a8a';
+    g.fillStyle = kind === 'pip' ? '#e58a8a' : '#36232e';
     g.beginPath();
     g.ellipse(64, 84, 5, 4, 0, 0, Math.PI * 2);
     g.fill();
@@ -232,19 +259,26 @@ export function buildGarden(scene) {
     solid.rbox(2.1, 0.1, 0.3, 0xdcd4c0, [wx, 1.55, -11.85], undefined, undefined, 0.025); // sill
   }
   solid.box(0.18, 4.4, 0.18, 0x7c8390, [6.6, 2.3, -11.88]); // down-pipe
-  // door: a frame, and a panel with a real cat-flap hole (x +-0.31, y 0..0.62)
+  // door: a frame, and a panel with a real cat-flap hole (x +-0.31, y 0..hinge)
   const HX = 0.31;
-  const HY = 0.62;
+  const HY = L.flap.height;
   solid.rbox(0.12, 2.55, 0.12, 0xf3efe3, [-DW - 0.02, 1.28, -11.96], undefined, undefined, 0.02);
   solid.rbox(0.12, 2.55, 0.12, 0xf3efe3, [DW + 0.02, 1.28, -11.96], undefined, undefined, 0.02);
   solid.rbox(2 * DW + 0.28, 0.12, 0.12, 0xf3efe3, [0, 2.56, -11.96], undefined, undefined, 0.02);
   const panel = (x0, x1, y0, y1, col) => solid.rbox(x1 - x0, y1 - y0, 0.1, col, [(x0 + x1) / 2, (y0 + y1) / 2, -11.9], undefined, undefined, 0.012);
-  panel(-DW + 0.05, -HX, 0, 2.5, 0x6f8aa3);
-  panel(HX, DW - 0.05, 0, 2.5, 0x6f8aa3);
-  panel(-HX, HX, HY, 2.5, 0x6f8aa3);
-  solid.box(1.2, 0.8, 0.04, 0x5e7890, [0, 1.8, -11.84]);
-  solid.box(1.2, 0.7, 0.04, 0x5e7890, [0, 1.2, -11.84]);
-  solid.add(unit.sphereLo, 0xe6c15a, [0.6, 1.4, -11.82], [0, 0, 0], [0.06, 0.06, 0.06]);
+  panel(-DW + 0.05, -HX, 0, 2.5, 0x49858a);
+  panel(HX, DW - 0.05, 0, 2.5, 0x49858a);
+  panel(-HX, HX, HY, 2.5, 0x49858a);
+  // Recessed panels and a brass knob catch the light behind Pip.
+  for (const x of [-.34, .34]) {
+    solid.rbox(.59, 1.12, .045, 0x32636d, [x,1.78,-11.847]);
+    solid.rbox(.52, 1.04, .065, 0x6ba0a0, [x,1.77,-11.83]);
+    solid.rbox(.45, .97, .086, 0x488084, [x,1.77,-11.82]);
+  }
+  solid.rbox(.17,.33,.065,0xb47a37,[.762,1.36,-11.82]);
+  solid.addFn(unit.sphereMid, (x,y,z,o)=>o.setHex(y > .55 ? 0xffedaa : 0xeeb855),
+    [.762,1.41,-11.735],[0,0,0],[.094,.094,.084]);
+  solid.rbox(.025,.055,.015,0x593a32,[.762,1.265,-11.784]);
   // flap frame (light surround), and the flap itself on a hinge (animated)
   solid.box(0.05, HY + 0.04, 0.06, 0xe9e4d6, [-HX - 0.025, HY / 2, -11.86]);
   solid.box(0.05, HY + 0.04, 0.06, 0xe9e4d6, [HX + 0.025, HY / 2, -11.86]);
@@ -253,8 +287,17 @@ export function buildGarden(scene) {
   flapPivot.position.set(0, HY, -11.82);
   {
     const fb = new GeoBatch();
-    fb.rbox(2 * HX - 0.02, HY - 0.02, 0.025, 0x3a4a5c, [0, -(HY - 0.02) / 2, 0], undefined, undefined, 0.01);
+    fb.rbox(2 * HX - 0.02, HY - 0.02, 0.025, 0x3a6165, [0, -(HY - 0.02) / 2, 0], undefined, undefined, 0.01);
     fb.box(2 * HX - 0.02, 0.04, 0.035, 0x8a9aab, [0, -(HY - 0.04), 0]);
+    // The inside of the flap faces the player when it is hooked open.
+    fb.rbox(.53,.76,.015,0x61888a,[0,-HY/2,-.014]);
+    fb.rbox(.48,.71,.017,0x416b71,[0,-HY/2,-.019]);
+    const brass = 0xe6b96c;
+    fb.add(unit.sphereMid,brass,[0,-.37,-.029],[0,0,0],[.097,.079,.012]);
+    for (const s of [-1,1]) {
+      fb.add(unit.sphereLo,brass,[s*.052,-.517,-.029],[0,0,-s*.16],[.036,.049,.012]);
+      fb.add(unit.sphereLo,brass,[s*.128,-.452,-.029],[0,0,-s*.43],[.032,.045,.012]);
+    }
     const fm = fb.mesh(lambert(), { cast: true });
     flapPivot.add(fm);
     groups.house.flapMat = fm.material;
@@ -422,11 +465,16 @@ export function buildGarden(scene) {
 
   // ---------- stepping stones (small, irregular, sunk into the grass) ----------
   const stones = [];
+  const stoneProfile = [[0,-.45],[.93,-.45],[1,-.17],[.98,.14],[.9,.38],[.76,.46],[0,.46]]
+    .map(([r,y])=>new THREE.Vector2(r,y));
+  const flag = (sides) => new THREE.LatheGeometry(stoneProfile, sides);
   const pebble = (x, z, r, col) => {
     stones.push({ x, z });
     const sx = r * (0.8 + rng() * 0.45);
     const sz = r * (0.8 + rng() * 0.45);
-    solid.add(cyl(1, 1.08, 1, 6 + Math.floor(rng() * 2)), col, [x, -0.012, z], [0, rng() * 3, 0], [sx, 0.1, sz]);
+    const sides = 8 + Math.floor(rng() * 2);
+    solid.addFn(flag(sides), (u,y,v,c)=>c.setHex(col).multiplyScalar(.86+.27*y),
+      [x,-.009,z],[0,rng()*3,0],[sx,.1,sz]);
   };
   for (let i = 0; i <= 10; i++) {
     const t = i / 10;
@@ -439,7 +487,7 @@ export function buildGarden(scene) {
     const S3 = stones[2];
     L.stone3.x = S3.x;
     L.stone3.z = S3.z;
-    solid.add(cyl(1, 1.06, 1, 9), 0xe0d6c0, [S3.x, 0.03, S3.z], [0, 0.4, 0], [0.4, 0.06, 0.4]);
+    solid.add(flag(10), 0xe0d6c0, [S3.x, 0.03, S3.z], [0, 0.4, 0], [0.4, 0.06, 0.4]);
   }
   for (let i = 0; i < 5; i++) {
     const t = i / 4;
@@ -944,7 +992,11 @@ export function buildGarden(scene) {
     g.fillStyle = gr;
     g.fillRect(0, 0, 32, 32);
   });
-  const motes = new THREE.Points(moteGeo, new THREE.PointsMaterial({ map: moteTex, size: 0.09, transparent: true, opacity: 0.8, blending: THREE.AdditiveBlending, depthWrite: false }));
+  // The camera passes through the shaft for Biscuits. Keep foreground
+  // dust fine enough that a mote can't blot out a cat's eye.
+  const motes = new THREE.Points(moteGeo, new THREE.PointsMaterial({
+    map: moteTex, size: 5, sizeAttenuation: false, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false,
+  }));
   motes.frustumCulled = false;
   scene.add(motes);
 
@@ -996,6 +1048,7 @@ export function buildGarden(scene) {
   let time = 0;
   function update(dt) {
     time += dt;
+    world.planting.update(time);
     const fl = world.flap;
     if (fl.free) {
       // a scripted swing: a loose, springy flap (batted by a paw)
@@ -1031,7 +1084,7 @@ export function buildGarden(scene) {
     // (beamK: how much of the sun has arrived on the flagstone, 0..1; 1 unless a scene is bringing it in)
     const bk = world.beamK ?? 1;
     shaftMat.uniforms.uOpacity.value = (0.34 + Math.sin(time * 0.9) * 0.04 + world.beamBoost) * bk;
-    motes.material.opacity = 0.8 * bk;
+    motes.material.opacity = 0.51 * bk;
     for (let i = 0; i < MOTES; i++) {
       const m = moteData[i];
       m.t += m.sp * dt;
@@ -1064,6 +1117,7 @@ export function buildGarden(scene) {
   }
 
   const world = {
+    planting: createPlanting(scene, stones),
     obstacles,
     heightAt,
     interests,

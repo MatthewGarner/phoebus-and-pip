@@ -150,9 +150,10 @@ export function createProps(game) {
     const potMat = lambert();
     const bodyGeo = () => {
       const b = new GeoBatch();
-      b.add(cyl(0.46, 0.32, 0.56, 14), 0xc9714a, [0, 0.28, 0]);
-      b.add(cyl(0.52, 0.52, 0.1, 14), 0xb9633f, [0, 0.6, 0]);
-      b.add(cyl(0.4, 0.4, 0.05, 14), 0x5b4332, [0, 0.63, 0]);
+      b.add(cyl(0.46, 0.32, 0.56, 28), 0xc9714a, [0, 0.28, 0]);
+      b.add(cyl(0.52, 0.52, 0.1, 28), 0xb9633f, [0, 0.6, 0]);
+      b.add(cyl(.438,.432,.029,28),0xffac74,[0,.441,0]);
+      b.add(cyl(0.4, 0.4, 0.05, 28), 0x5b4332, [0, 0.63, 0]);
       return b;
     };
     const flowerGeo = (seed) => {
@@ -163,9 +164,19 @@ export function createProps(game) {
         const fz = Math.sin(a) * 0.17;
         const h = 0.5 + (i % 3) * 0.09;
         b.add(cyl(0.017, 0.02, h, 5), 0x4f8a3c, [fx, h / 2, fz]);
-        b.add(unit.sphere, i % 2 ? 0xff9ec0 : 0xfff3a0, [fx, h + 0.02, fz], [0, 0, 0], [0.12, 0.1, 0.12]);
-        b.add(unit.sphereLo, 0xffd23a, [fx, h + 0.06, fz], [0, 0, 0], [0.04, 0.03, 0.04]);
-        b.add(unit.sphereLo, 0x6db04e, [fx * 0.5, 0.1, fz * 0.5], [0, 0, 0], [0.16, 0.07, 0.12]);
+        const tint = i % 2 ? 0xff86ac : 0xfff2ac;
+        for (let j=0;j<6;j++) {
+          const angle = j*TAU/6+a;
+          const y = Math.cos(angle)*.078;
+          b.add(unit.sphereLo,tint,[fx+Math.sin(angle)*.09,h+y,fz-.54*y],
+            [-.5,0,-angle],[.064,.088,.043]);
+        }
+        b.add(unit.sphereLo,0xffb139,[fx,h+.02,fz+.043],[0,0,0],[.067,.062,.064]);
+        for (let j=0;j<4;j++) {
+          const t = j*1.6 + a;
+          b.add(unit.sphereLo,j%2 ? 0x55944b : 0x91be56,
+            [fx+.089*Math.sin(t),.089+j*.054,fz+.089*Math.cos(t)],[.35,t,.35],[.084,.051,.196]);
+        }
       }
       return b;
     };
@@ -775,7 +786,8 @@ export function createProps(game) {
     scene.add(g);
     const b = new GeoBatch();
     b.add(cyl(0.31, 0.38, 0.44, 14), 0xd45d4a, [0, 0.22, 0]);
-    b.add(cyl(0.4, 0.4, 0.05, 14), 0xb44a3a, [0, 0.025, 0]);
+    b.add(cyl(.438,.432,.029,28),0xffac74,[0,.441,0]);
+      b.add(cyl(0.4, 0.4, 0.05, 28), 0xb44a3a, [0, 0.025, 0]);
     b.add(cyl(0.285, 0.285, 0.02, 14), 0xe06f5b, [0, 0.445, 0]);
     b.add(new THREE.TorusGeometry(0.2, 0.014, 5, 16, Math.PI), 0x8b8f96, [0.5, 0.04, 0.1], [Math.PI / 2, 0, 0.3]);
     const { pivot, inner } = pivoted(g, 0, 0, 0);

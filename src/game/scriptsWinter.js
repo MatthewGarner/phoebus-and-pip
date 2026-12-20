@@ -1166,6 +1166,10 @@ export function buildWinterScripts({ g, P, pip, cam, world, main }) {
         })()
       );
     const steam = g.allot.steam;
+    // Keep Pip in frame through the hop, including the approach to the heap.
+    cam.setShot({ pos: [C.x + 3.0, 1.05, C.z - 1.75], look: [C.x + 0.55, 0.75, C.z - 0.55], rate: 1.8, fit: true });
+    c.cleanup(() => (cam.easeIn = 0));
+    await c.wait(1 / 30);
     // 0: He sits on the compost heap. The snow has not settled on it. A little steam is coming off the top.
     await c.line(0, async () => {
       await c.hop(C.x + 0.15, C.z + 0.1, 0.97, { dur: 0.85, arc: 0.6, face: PI * 0.72 }); // (facing down the heap toward her and the path)
@@ -1173,9 +1177,6 @@ export function buildWinterScripts({ g, P, pip, cam, world, main }) {
       sfx('sit', { volume: 0.4, pitch: 0.7 });
       c.run(1.5, (u) => (steam.level = 0.7 + 0.6 * u)).catch(() => {});
       P.express('content');
-      // (from the path side, low: him on top, the steam, and her below)
-      cam.setShot({ pos: [C.x + 3.0, 1.05, C.z - 1.75], look: [C.x + 0.55, 0.75, C.z - 0.55], rate: 1.8, fit: () => [P, pip].filter((q) => q.root.visible) });
-      c.cleanup(() => (cam.easeIn = 0));
       await c.wait(1.2);
     });
     if (took) {

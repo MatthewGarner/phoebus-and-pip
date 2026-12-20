@@ -519,7 +519,7 @@ export function addSummerScripts(env) {
       await c.wait(1.8);
     });
     await c.rest(1);
-    // the moment: Pip, who has come to look, wants to know why it is warm
+    // Pip wants to know just how far the warmth goes
     if (foundMoment(g, 'volcano')) {
       c.lines = active.play.moments.volcano.lines;
       pip.faceToward(P.pos.x, P.pos.z);
@@ -882,6 +882,8 @@ export function addSummerScripts(env) {
       c.bg(pip.goTo(D.x + 0.85, D.z + Bx.d / 2 + 0.7, { speed: 2.2, tol: 0.12 }));
     }
     P.collide = false;
+    // Give the camera a frame to fit Pip before the first caption appears.
+    await c.wait(1 / 30);
     // 0: He gets in the box. Pip gets in the box. There is a moment where it might work. It does not work.
     await c.line(0, async () => {
       await c.A(P.goTo(D.x - 0.12, D.z + 0.05, { ghost: true, speed: 1.1, tol: 0.04 }));

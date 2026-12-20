@@ -3,6 +3,7 @@ export const state = {
   tally: { beside: 0, ahead: 0, pace: 0 },
   lastStyle: null,
   history: [],
+  answers: {}, // The last answer at each conversation, independent of Pip's overall temperament.
   route: null, // 'dash' | 'together' | 'around'
   beat: 'opening',
   register: {}, // thing id -> true (things sat on)
@@ -17,6 +18,7 @@ export function resetState() {
   state.tally = { beside: 0, ahead: 0, pace: 0 };
   state.lastStyle = null;
   state.history = [];
+  state.answers = {};
   state.route = null;
   state.beat = 'opening';
   state.register = {};
@@ -26,7 +28,8 @@ export function resetState() {
   state.newArt = null;
 }
 
-export function recordChoice(style) {
+export function recordChoice(key, style) {
+  state.answers[key] = style;
   state.tally[style] += 1;
   state.lastStyle = style;
   state.history.push(style);

@@ -77,6 +77,9 @@ function onState() {
 }
 
 function unlock() {
+  // Gesture listeners also handle returning from an iOS interruption.
+  // Once running, taps need no new source, resume call or sample warmup.
+  if (running()) return Promise.resolve(true);
   if (!init()) return Promise.resolve(false);
   unlocked = true;
   try {

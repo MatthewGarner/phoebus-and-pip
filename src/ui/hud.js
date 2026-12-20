@@ -74,7 +74,7 @@ export function createUI(parent, { debug }) {
   const card = document.createElement('div');
   card.className = 'endcard';
   card.innerHTML =
-    '<h1></h1><div class="epilogue"></div><div class="tallies"><div class="t-reg"></div><div class="t-mom"></div></div><div class="next"></div><div class="btns"><button type="button" class="cont-ch" style="display:none">Continue</button><button type="button" class="reg">The Register</button><button type="button" class="again">Play again</button></div>';
+    '<h1></h1><div class="tallies"><div class="t-reg"></div><div class="t-mom"></div></div><div class="next"></div><div class="btns"><button type="button" class="cont-ch" style="display:none">Continue</button><button type="button" class="reg">The Register</button><button type="button" class="again">Play again</button></div>';
   parent.appendChild(card);
   const api = { onReplay: null, onBook: null, onContinue: null };
   card.querySelector('.again').addEventListener('click', () => {
@@ -90,10 +90,12 @@ export function createUI(parent, { debug }) {
 
   const titleEl = document.createElement('div');
   titleEl.className = 'title';
-  titleEl.innerHTML = '<div class="t1">Phoebus &amp; Pip</div><div class="t2">Spring</div><div class="t3">tap to begin</div><div class="t-menu"></div>';
+  titleEl.innerHTML = '<div class="t1">Phoebus <em>&amp;</em> Pip</div><div class="t2">Spring</div><div class="t3">Tap to begin</div><div class="t-menu"></div>';
   parent.appendChild(titleEl);
 
-  const arrow = document.createElement('div');
+  const arrow = document.createElement('button');
+  arrow.type = 'button';
+  arrow.setAttribute('aria-label', 'Walk to the paw print');
   arrow.className = 'edge-arrow';
   arrow.innerHTML = '<i></i>';
   parent.appendChild(arrow);
@@ -141,7 +143,9 @@ export function createUI(parent, { debug }) {
     finds,
     bookBtn,
     muteBtn,
+    arrow,
     setArrow(show, x, y, deg) {
+      arrow.disabled = !show;
       arrow.style.opacity = show ? '1' : '0';
       if (show) arrow.style.transform = `translate(${x}px,${y}px) rotate(${deg}deg)`;
     },
@@ -162,7 +166,7 @@ export function createUI(parent, { debug }) {
           window.removeEventListener('keydown', go);
           titleEl.classList.remove('show');
           menu.innerHTML = '';
-          setTimeout(() => res(v), 350);
+          setTimeout(() => res(v), 180);
         };
         const btn = (label, fn, cls = '') => {
           const b = document.createElement('button');
@@ -250,12 +254,11 @@ export function createUI(parent, { debug }) {
       return new Promise((r) => setTimeout(r, ms));
     },
     /** the end card. `o.heading` / `o.next` replace the chapter's own (a chapter that is not finished yet: "To be continued") */
-    showEndCard(epilogueLine, tallies, next = null, o = {}) {
+    showEndCard(tallies, next = null, o = {}) {
       const cb = card.querySelector('.cont-ch');
       cb.style.display = next ? '' : 'none';
       if (next) cb.textContent = `Continue: ${next.season}`;
       card.querySelector('h1').textContent = o.heading || endCardText.heading;
-      card.querySelector('.epilogue').textContent = epilogueLine;
       card.querySelector('.t-reg').textContent = tallies ? tallies.register : '';
       // the moments this player was there for, as a short keepsake list (nothing for the ones not found; no count)
       const mom = card.querySelector('.t-mom');

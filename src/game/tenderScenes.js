@@ -86,11 +86,14 @@ export function createTenderScenes(g) {
   S.biscuits = async (say, wait, { place = true, side = T().sideOf(P, pip) } = {}) => {
     if (place) await S.faceFlank(side, wait);
     S.flankShot(side);
-    // 0: Pip pushes her front paws into his side, one and then the other, over and over, with her eyes shut.
+    // Her paws keep going even as her eyelids get heavy.
     await say(0, async () => {
       pip.express('content');
       T().knead(true, 0.9);
-      await wait(2.6);
+      pip.anim.eyesShut = 0.15;
+      await wait(1.1);
+      pip.anim.eyesShut = 0.65;
+      await wait(1.5);
     });
     // 1: What are you doing?
     await say(1, async () => {
@@ -113,7 +116,7 @@ export function createTenderScenes(g) {
   };
 
   /** close on the two of them from in front of his face, a little round to her side: his face, her profile, her paws on his flank */
-  S.flankShot = (side, { dist = 1.7, rate = 2.2, turn = 0.55 } = {}) => {
+  S.flankShot = (side, { dist = 1.7, rate = 2.2, turn = .704 } = {}) => {
     const h = P.heading + side * turn;
     P.root.updateMatrixWorld(true);
     pip.root.updateMatrixWorld(true);
@@ -123,7 +126,7 @@ export function createTenderScenes(g) {
     const mz = (a.z + b.z) / 2;
     const my = Math.min(a.y, b.y) - 0.05;
     // (well round toward her side and above: her face against his flank, eyes shut, and her paws, not the back of her head)
-    g.cam.setShot({ pos: [mx + Math.sin(h) * dist, my + 0.75, mz + Math.cos(h) * dist], look: [mx, my, mz], pos2: [mx + Math.sin(h) * (dist - 0.35), my + 0.6, mz + Math.cos(h) * (dist - 0.35)], look2: [mx, my, mz], dur: 8, rate, fit: true });
+    g.cam.setShot({ pos: [mx + Math.sin(h) * dist, my + .446, mz + Math.cos(h) * dist], look: [mx, my, mz], pos2: [mx + Math.sin(h) * (dist - 0.35), my + .298, mz + Math.cos(h) * (dist - 0.35)], look2: [mx, my, mz], dur: 8, rate, fit: true });
   };
 
   /** she comes round to lie facing his flank (on `side`), her chest a hand's width from him */
@@ -256,7 +259,7 @@ export function createTenderScenes(g) {
     a0 += Math.max(-0.85, Math.min(0.85, dd));
     const at = (d, up) => [v.x + Math.sin(a0) * d, v.y + up, v.z + Math.cos(a0) * d];
     g.cam.setShot({ pos: at(1.4, 0.7), look: [v.x, v.y + 0.02, v.z], pos2: at(0.68, 0.36), look2: [v.x, v.y + 0.03, v.z], dur: 9, rate: 1.4, fit: true });
-    // 0: Nearly asleep, Pip looks up at him. Her eyes close, slowly, and open, and close. She has no idea she has done it.
+    // Her first proper slow blink, just before she says goodnight.
     await say(0, async () => {
       pip.anim.eyesShut = 0;
       pip.express('fond'); // (soft, heavy, but open enough for the opening to be seen)
@@ -266,18 +269,18 @@ export function createTenderScenes(g) {
       dy = Math.atan2(Math.sin(dy), Math.cos(dy));
       pip.look(Math.max(-1.3, Math.min(1.3, dy)), -0.5);
       await wait(1.6);
-      await pip.anim.perform('sleepy', { side: -side });
+      await pip.anim.perform('slowBlink', { side: -side, hold: 0.4 });
       pip.look(0, 0.2);
-      pip.express('asleep');
+      pip.express('sleepy');
       await wait(0.8);
     });
     // 1: There it is.  (he is looking down at her)
     await say(1, async () => {
-      P.lookAtPoint(pip.pos.x, pip.pos.z, 0.55);
+      P.look(side*.52,.391);
       P.express('fond');
       // (the camera eases back and round in front of them, to take in his face looking down at her)
       const m = [(P.pos.x + pip.pos.x) / 2, 0.42, (P.pos.z + pip.pos.z) / 2];
-      const ca = P.heading + side * 0.55;
+      const ca = P.heading + side * 0.305;
       g.cam.setShot({ pos: [m[0] + Math.sin(ca) * 1.9, 0.95, m[2] + Math.cos(ca) * 1.9], look: [m[0], 0.36, m[2]], rate: 1.0, fit: true });
       await wait(1.4);
       await P.anim.perform('slowBlink', { side, hold: 0.6 });
@@ -286,8 +289,15 @@ export function createTenderScenes(g) {
 
   /** Goodnight anyway: the last thing before the end card */
   S.goodnight = async (say, wait) => {
+    const side = T().sideOf(P, pip);
+    const head = P.rig.head.getWorldPosition(P.root.position.clone());
+    const mid = head.lerp(pip.rig.head.getWorldPosition(head.clone()), .5);
+    const a = P.heading + side*.26;
+    const at = d => [mid.x + Math.sin(a)*d, mid.y+.485, mid.z+Math.cos(a)*d];
+    g.cam.setShot({ pos: at(2.31), pos2: at(1.91), look: mid.toArray(), dur: 12, rate: 1.7, fit: true });
     await say(0, async () => {
-      pip.anim.speaking = true;
+      pip.express('fond');
+      pip.look(-side*.432, -.267);
     });
     await say(1, async () => {
       P.look(0.4 * -T().sideOf(P, pip), 0.1);
@@ -297,9 +307,12 @@ export function createTenderScenes(g) {
       P.express('content');
     });
     await say(3, async () => {
-      P.lookAtPoint(pip.pos.x, pip.pos.z, 0.5);
+      P.look(side*.42,.356);
       P.express('fond');
-      await wait(0.5);
+      pip.look(-side*.159,.22);
+      pip.anim.eyesShut = 1;
+      pip.express('asleep');
+      await wait(1.2);
     });
   };
 

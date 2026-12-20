@@ -782,17 +782,20 @@ export function createChapter(g) {
     state.beat = '2 conker';
     takeControl();
     const k = K();
-    const st = style();
+    const st = state.answers.catflap || style();
     // she gets to him first and lies down, low, nose toward the leaves; he stands a little way behind her
     const pAt = { x: CONK.x + 1.8, z: CONK.z + 0.75 }; // (clear of the cardboard box behind her)
     const hAt = { x: CONK.x + 1.4, z: CONK.z + 1.85 }; // (a step back from her, toward the bench's end: from the hedgehog's side he is clear of her)
     pip.mode = 'stand';
-    // (she goes first: it is her conversation; he follows on. Neither waits for ever on the other.)
+    // She goes first and he follows.
     phoebus.cancelTask();
     await W0(Promise.race([pip.goTo(pAt.x + 0.4, pAt.z - 0.1, { speed: 1.7, tol: 0.15 }), g.wait(6)]));
+    // The player can arrive on either side. Let him pass before her last step,
+    // or his path to the bench can push her behind him for the whole conversation.
+    await W0(Promise.race([phoebus.goTo(hAt.x, hAt.z, { speed: 1.6, tol: 0.1 }), g.wait(6)]));
+    phoebus.cancelTask();
     pip.collide = false;
     await W0(pip.goTo(pAt.x, pAt.z, { ghost: true, speed: 1.0, tol: 0.04 }));
-    await W0(Promise.race([phoebus.goTo(hAt.x, hAt.z, { speed: 1.6, tol: 0.1 }), g.wait(6)]));
     // (they face each other, each cheated a little toward the lawn side, where the camera is)
     const pipHd = Math.atan2(CONK.x - pAt.x, CONK.z - pAt.z) - 0.35;
     pip.face(pipHd);
@@ -801,6 +804,9 @@ export function createChapter(g) {
     SOLIDS.exempt.add('bench');
     const benchOcc = g.world.occluders.find((o) => o.id === 'bench');
     if (benchOcc) benchOcc.disabled = true;
+    // The box is in the foreground of the reverse angles. Leave its collision
+    // alone and take it out of the shot until we cut back to the hunt.
+    g.summerGarden.eveningProps.day.visible = false;
     // the shots, shot and reverse shot: Conker close, low, in front of him (her beyond); Pip close, from just past him; and the three
     const kFront = { x: CONK.x + Math.sin(k.heading) * 0.74, z: CONK.z + Math.cos(k.heading) * 0.74 };
     const conkerShot = (o = {}) => shot([kFront.x, 0.3, kFront.z], [CONK.x, 0.17, CONK.z], () => [k.asCat], { rate: 2.6, ...o });
@@ -813,8 +819,8 @@ export function createChapter(g) {
     // to him, so the camera is on his side of them)
     const threeShot = (o = {}) => shot([CONK.x - 0.22, 1.1, CONK.z - 1.85], [CONK.x + 1.3, 0.35, CONK.z + 0.5], () => [pip, phoebus, k.asCat], o); // (west of the box, past the hedgehog)
     const intro = story.conker.intro;
-    const answer = story.conker.answer[st];
-    const after = story.conker.after;
+    const answer = story.conker.answer[state.answers.catflap || 'first'];
+    const after = state.answers.catflap ? story.conker.after : story.conker.firstMeeting;
     const naming = state.flags.pipKeepsConker ? story.conker.naming.kept : story.conker.naming.plain;
     const kLook = (pitch = 0.35) => (k.lookTarget = { x: pip.pos.x, z: pip.pos.z - 0.5, pitch });
     pip.mode = 'lie';
@@ -908,9 +914,9 @@ export function createChapter(g) {
       },
     });
     pip.anim.dive = 0;
-    // I said that: on the two of them, from the hedgehog's side (his face beyond hers, both turned this way; a close-up of him alone
-    // from in front has her ear across it: she is lying right in front of him)
-    threeShot();
+    // Stay just above the leaves for his reaction. A wider shot from behind
+    // the box puts its flap between the lens and Pip on narrow screens.
+    shot([CONK.x + 0.12, 0.82, CONK.z - 0.55], [CONK.x + 1.32, 0.54, CONK.z + 0.92], () => [pip, phoebus]);
     await playLines(W0, after, {
       0: async () => {
         phoebus.lookAtPoint(pip.pos.x, pip.pos.z, 0.25);
@@ -962,6 +968,7 @@ export function createChapter(g) {
     pip.collide = true;
     SOLIDS.exempt.delete('bench');
     if (benchOcc) benchOcc.disabled = false;
+    g.summerGarden.eveningProps.day.visible = true;
   }
 
   // ====================================================================================================================
@@ -1213,7 +1220,7 @@ export function createChapter(g) {
     if (g.winterB && g.winterB.run) return void (await g.winterB.run(W0, startBeat, seamApi));
     ui.fade(1, 0);
     snd.music.stinger('chapterEnd');
-    ui.showEndCard('', tallyText(), null, { heading: 'To be continued', next: '' });
+    ui.showEndCard(tallyText(), null, { heading: 'To be continued', next: '' });
     g.setMode('end');
   }
   /** everyone where `claimed` left them: Phoebus on the heap, Pip at its foot by the hollow, Conker in it (stage B's starting point) */

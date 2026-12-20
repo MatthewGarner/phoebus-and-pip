@@ -489,7 +489,7 @@ export function createWinterB(g, api) {
     const opts = story.blanket.options;
     const idx = await W0(dlg.choose(opts));
     const opt = opts[idx];
-    recordChoice(opt.style);
+    recordChoice('blanket', opt.style);
     B.choice = opt.style;
     state.flags.blanketStyle = opt.style;
     dlg.hide();
@@ -813,12 +813,9 @@ export function createWinterB(g, api) {
     // the shots: the nest close and low, the two of them either side of it looking down into it (all three faces); Conker's own
     const nestShot = (o = {}) => shot([camN.x, 0.72, camN.z], [NEST.x + 0.42, 0.42, NEST.z + 0.55], () => [phoebus, pip, k.asCat], { rate: 2.4, ...o });
     const kClose = () => {
-      const kh = k.heading;
-      // (from her side of the nest, just above the rolled edge of the blanket, looking down into it at his face, which is turned up
-      // to her: from level with him the edge hides it, and from anywhere else he is looking away)
-      void kh;
-      const toP = Math.atan2(pip.pos.x - k.pos.x, pip.pos.z - k.pos.z) + 0.35;
-      shot([k.pos.x + Math.sin(toP) * 0.66, k.y + 0.5, k.pos.z + Math.cos(toP) * 0.66], [k.pos.x, k.y + 0.17, k.pos.z], () => [k.asCat], { rate: 2.6 });
+      // Before Pip blinks, he faces out of the nest. Later he turns to her.
+      const a = k.oneEye ? k.heading + 0.16 : Math.atan2(pip.pos.x - k.pos.x, pip.pos.z - k.pos.z) + 0.35;
+      shot([k.pos.x + Math.sin(a) * 0.7, k.y + (k.oneEye ? 0.3 : 0.5), k.pos.z + Math.cos(a) * 0.7], [k.pos.x, k.y + 0.14, k.pos.z], () => [k.asCat], { rate: 2.6 });
     };
     const pClose = () => {
       // (on the far side of the nest from her, on the line she looks down: her face, turned to the hedgehog, is turned to us)
@@ -833,7 +830,7 @@ export function createWinterB(g, api) {
     nestShot();
     cam.snap();
     await W0(g.wait(0.4));
-    // nest: 0 Conker turns round three times in the blanket, exactly as Phoebus does, and is asleep
+    // He has one eye on Pip until she blinks at him.
     await S.playLines(W0, story.blanket.nest, {
       0: async () => {
         k.lookTarget = null;
@@ -857,10 +854,11 @@ export function createWinterB(g, api) {
         k.heading = h0;
         k.pos.x = NEST.x;
         k.pos.z = NEST.z;
-        // and down, and asleep
-        k.curl = 0.75;
+        k.curl = 0.18;
         k.shiver = 0;
         k.sleepy = true;
+        k.oneEye = true;
+        kClose();
         snd.sfx('leafRustle', { volume: 0.15 });
         phoebus.express('stunned');
         await g.wait(1.4);
@@ -944,6 +942,7 @@ export function createWinterB(g, api) {
     }
     // her blink, for him (tender.blink.winter.conker), now that he is in the nest
     state.beat = '5 conker blink';
+    k.oneEye = false;
     k.sleepy = false;
     // (he turns round in the nest, to her: a hedgehog's head does not go round over its own back)
     k.heading = Math.atan2(pip.pos.x - k.pos.x, pip.pos.z - k.pos.z) - 0.3;
@@ -981,18 +980,10 @@ export function createWinterB(g, api) {
       4: async () => {
         pClose();
         pip.anim.headLean = 0;
-        pip.express('happy');
-        await g.wait(0.4);
-      },
-      5: async () => {
-        // I never told her what it meant. She worked it out. Of course she did. (on him, and then the three of them)
-        S.shotOn(phoebus, { dist: 2.1, side: 0.55, h: 0.55, lookDy: -0.05 });
-        phoebus.lookAtPoint(pip.pos.x, pip.pos.z, 0.15);
-        phoebus.express('fond');
-        await g.wait(1.0);
-        phoebus.anim.slowBlink();
-        await g.wait(0.8);
+        pip.express('fond');
+        await g.wait(1.1);
         nestShot();
+        phoebus.anim.slowBlink();
         k.lookTarget = null;
         k.curl = 0.8;
         k.sleepy = true;
@@ -1273,16 +1264,16 @@ export function createWinterB(g, api) {
     // left a little; she comes in over the rim on the near side and lies the other way along his front
     // (he lies facing us, his head up; she lies across in front of him, against his chest and his front paws, her head to the left and
     // her back end under his chin: both faces to the camera, his above hers. When she kicks in her sleep, it is up, into his face.)
-    const hdP = -0.15; // (his: toward us, a little toward her)
-    phoebus.setPos(bd.x + 0.36, bd.z - 0.4, hdP);
+    const hdP = -0.186; // (his: toward us, a little toward her)
+    phoebus.setPos(bd.x + 0.319, bd.z - 0.414, hdP);
     phoebus.supportY = top;
     phoebus.mode = 'lie';
     phoebus.express('content');
     pip.setPos(bd.x - 1.6, bd.z + 1.7, PI / 2 + 0.6); // (out of the picture: he is alone in it, to begin with)
     pip.mode = 'stand';
     // (side by side, both faces to us and a little toward each other; she is on his right, the camera's left)
-    const pipIn = { x: bd.x - 0.62, z: bd.z - 0.18 }; // (her head far enough from his that neither is ever in front of the other)
-    const hdQ = 0.35; // (hers: toward us, and a little toward him)
+    const pipIn = { x: bd.x - 0.496, z: bd.z - 0.427 }; // (her head far enough from his that neither is ever in front of the other)
+    const hdQ = 0.298; // (hers: toward us, and a little toward him)
     // the shots
     const camBase = { x: bd.x + 0.0, z: bd.z + 2.1 };
     const two = (o = {}) => shot([camBase.x, 1.55, camBase.z - 0.1], [bd.x + 0.0, 0.3, bd.z + 0.0], cats, { rate: 2.2, ...o });
@@ -1350,7 +1341,9 @@ export function createWinterB(g, api) {
       B.apartAnchor = null;
       phoebus.mode = 'lie'; // (and up again, now that she is down)
       pip.heading = pip.faceTarget = hdQ;
+      pip.mode = 'lie';
       pip.express('content');
+      pip.anim.tailLay = { yaws: [3.28, 3.52, 3.95, 4.62, 5.22, 5.57], pitches: [-.41,-.25,-.12,0,.02,.06] };
       await g.wait(0.8);
     });
     on(/right size/, async () => {
@@ -1409,37 +1402,28 @@ export function createWinterB(g, api) {
       await g.wait(0.8);
     });
     on(/sun did not come/, async () => {
-      // the long thoughts: on his face, and the camera creeps in
+      // Hold on him for the admission, then let us see them together.
       const hp = headOf(phoebus);
       const a = phoebus.heading + 0.5;
-      cam.setShot({ pos: [hp.x + Math.sin(a) * 1.15, hp.y + 0.32, hp.z + Math.cos(a) * 1.15], look: [hp.x, hp.y - 0.1, hp.z], pos2: [hp.x + Math.sin(a) * 0.92, hp.y + 0.26, hp.z + Math.cos(a) * 0.92], look2: [hp.x, hp.y - 0.08, hp.z], dur: 16, rate: 2, fit: () => [phoebus], snap: true });
+      cam.setShot({ pos: [hp.x + Math.sin(a) * 1.15, hp.y + 0.32, hp.z + Math.cos(a) * 1.15], look: [hp.x, hp.y - 0.1, hp.z], pos2: [hp.x + Math.sin(a) * 0.92, hp.y + 0.26, hp.z + Math.cos(a) * 0.92], look2: [hp.x, hp.y - 0.08, hp.z], dur: 5, rate: 2, fit: () => [phoebus], snap: true });
       cam.insertHold = g.time + 0.12;
       phoebus.lookTarget = null;
       phoebus.look(0.35, -0.05);
       phoebus.express('worried');
       await g.wait(2.2);
     });
-    on(/whole life looking/, async () => {
-      phoebus.look(0.2, 0.15);
-      phoebus.express('content');
-      await g.wait(2.6);
-      phoebus.anim.eyesShut = 0.35;
-      await g.wait(1.6);
-      phoebus.anim.eyesShut = 0;
-    });
-    on(/method wrong/, async () => {
-      phoebus.look(0, 0.3);
-      await g.wait(2.0);
-    });
-    on(/You make it/, async () => {
+    on(/stick a foot out/, async () => {
       // and on the two of them: he looks down at her
       const a = headOf(phoebus);
       const b2 = headOf(pip);
       const M = a.clone().lerp(b2, 0.5);
-      cam.setShot({ pos: [M.x + 0.1, M.y + 0.12, M.z + 1.85], look: [M.x, M.y + 0.0, M.z], pos2: [M.x + 0.08, M.y + 0.1, M.z + 1.5], look2: [M.x, M.y + 0.0, M.z], dur: 10, rate: 2, fit: () => cats(), snap: true });
+      cam.setShot({ pos: [M.x + .12, M.y + .30, M.z + 2.65], look: [M.x, M.y - .063, M.z], pos2: [M.x + .08, M.y + .24, M.z + 2.32], look2: [M.x, M.y - .048, M.z], dur: 10, rate: 2, fit: () => cats(), snap: true });
       cam.insertHold = g.time + 0.12;
-      lookPart(phoebus, pip, 0.5, -0.25);
+      phoebus.look(-.268,.116);
       phoebus.express('fond');
+      pip.look(.111,.122);
+      // One paw creeps out past the other as she takes the warm bit.
+      g.tween(u => { phoebus.anim.footOut = u; }, 1.36);
       await g.wait(1.6);
       phoebus.anim.slowBlink();
       await g.wait(1.0);
@@ -1551,6 +1535,7 @@ export function createWinterB(g, api) {
       // (he has shifted in his sleep too, round toward her: the arrangement the kick is measured in)
       phoebus.setPos(bd.x + 0.2, bd.z - 0.45, 0.4);
       phoebus.supportY = top;
+      phoebus.anim.footOut = 0;
       KQ = kq();
       pip.setPos(KQ.x, KQ.z, KQ.h);
       pip.supportY = top;
@@ -1570,12 +1555,14 @@ export function createWinterB(g, api) {
       }
       phoebus.mode = 'lie';
       phoebus.anim.eyesShut = 1;
-      // (the poses settle first, then she is moved in or out along the line between them until they just touch: no overlap)
+      // Settle the poses before measuring the distance between them.
       for (let i = 0; i < 40; i++) {
         phoebus.anim.update(1 / 30, 0);
         pip.anim.update(1 / 30, 0);
       }
-      settleContact(pip, phoebus, phoebus.pos.x - pip.pos.x, phoebus.pos.z - pip.pos.z);
+      // Leave room for his cheek to rock back towards her tail root.
+      // hindReach still brings the paws to the moving face on each kick.
+      settleContact(pip, phoebus, phoebus.pos.x - pip.pos.x, phoebus.pos.z - pip.pos.z, 0.03);
       kickShot();
       await g.wait(1.3);
       for (let k = 0; k < 3; k++) {

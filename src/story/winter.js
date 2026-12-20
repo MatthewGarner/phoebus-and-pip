@@ -8,8 +8,7 @@
 // showing, pawprints left behind, the sun low and pale. The same garden and
 // allotments.
 //
-// Wherever lines are keyed by beside / ahead / pace, use Pip's leading style
-// across the whole game.
+// Her temperament leads the walk. Her words to Conker come from the cat flap.
 
 export const chapter = {
   id: 'winter',
@@ -55,13 +54,19 @@ export const conker = {
   ],
   // What Pip says is what the player said to her at the cat flap, in spring.
   answer: {
+    first: [{ who: 'pip', text: 'There\'s room by me. I\'ll tuck my feet in.' }],
     beside: [{ who: 'pip', text: 'It is big. I\'ll be right next to you.' }],
-    ahead: [{ who: 'pip', text: 'Race you to the shed.' }],
+    ahead: [{ who: 'pip', text: 'Race you to the end of the bench. You say when.' }],
     pace: [{ who: 'pip', text: 'Then today we only do the bench.' }],
   },
   after: [
-    { who: 'thought', text: 'I said that. In spring, on the doorstep, to get to a sunbeam.' },
+    { who: 'thought', text: 'The doorstep. I was only trying to get to my sunbeam.' },
     { who: 'thought', text: 'I had no idea anyone was listening.' },
+  ],
+  // A chapter started on its own may have no record of that spring morning.
+  firstMeeting: [
+    { who: 'thought', text: 'I had my mouth open.' },
+    { who: 'thought', text: 'I think I\'ll leave this one to her.' },
   ],
   // Naming him. Use `kept` if Pip found the conker in autumn, else `plain`.
   naming: {
@@ -147,7 +152,7 @@ export const blanket = {
     ] },
   ],
   nest: [
-    { who: 'action', text: 'Conker turns round three times in the blanket, exactly as Phoebus does, and is asleep.' },
+    { who: 'action', text: 'Conker turns round three times in the blanket. He leaves one eye open.' },
     { who: 'phoebus', text: 'I should mention that I have sat on that blanket. Legally, the hedgehog is now mine.' },
     { who: 'pip', text: 'Ours.' },
     { who: 'phoebus', text: '...I\'ll allow it.' },
@@ -174,9 +179,7 @@ export const bed = [
   { who: 'thought', text: 'No. It\'s the right size.' },
   { who: 'action', text: 'A hand comes down. One head is scratched, and then the other.' },
   { who: 'thought', text: 'The sun did not come today. I didn\'t bring it. I don\'t think I ever did.' },
-  { who: 'thought', text: 'I have spent my whole life looking for the warmest spot. The sunbeam. The bed. The lap. I was very good at it. I thought there was only so much, and that it was my job to get there first.' },
-  { who: 'thought', text: 'I had the method wrong. You don\'t find it.' },
-  { who: 'thought', text: 'You make it. It takes two. Three, if you count the hedgehog.' },
+  { who: 'thought', text: 'I\'ve given away most of my bed. I\'m going to have to stick a foot out.' },
   { who: 'pip', text: 'Phoebus. I\'ve sat next to you for a whole year.' },
   { who: 'phoebus', text: 'You have.' },
   { who: 'pip', text: 'So by the law...' },
@@ -274,7 +277,13 @@ export const things = {
   },
   box: {
     name: 'The cardboard box',
-    look: [[{ who: 'thought', text: 'Still here. I check every day. I told her I would.' }]],
+    look: [[{ who: 'thought', text: 'Still here. I check every day.' }]],
+    recall: {
+      choice: 'box',
+      beside: { look: [{ who: 'thought', text: 'Still here. I check every day. She checks on me checking.' }] },
+      ahead: { look: [{ who: 'thought', text: 'Still here. I check every day. My tail still counts.' }] },
+      pace: { look: [{ who: 'thought', text: 'Still here. I check every day. I told her I would.' }] },
+    },
     sit: { warmth: 3, note: 'Third entry for the same box. I\'m allowed. It\'s my book.', lines: [{ who: 'action', text: 'He gets in the box. Pip gets in the box. It was not built for this and it holds.' }] },
   },
   blanketBed: {
@@ -337,10 +346,14 @@ export const moments = {
   },
 };
 
-export const chatter = [
+export const beforeConker = [
   [{ who: 'phoebus', text: 'What is it?' }, { who: 'pip', text: 'I don\'t know. I\'ve never had one either.' }, { who: 'phoebus', text: 'It\'s cold, and it\'s everywhere, and it wasn\'t here yesterday.' }, { who: 'pip', text: 'Like me. In spring.' }, { who: 'phoebus', text: '...You weren\'t cold.' }],
-  [{ who: 'pip', text: 'Do you still think I\'m a complication?' }, { who: 'phoebus', text: 'Yes.' }, { who: 'pip', text: 'Oh.' }, { who: 'phoebus', text: 'I\'ve decided I like complications.' }],
-  [{ who: 'phoebus', text: 'You\'ve stopped asking questions.' }, { who: 'pip', text: 'I\'ve got some answers now.' }, { who: 'phoebus', text: 'Hm. Don\'t get too many. It spoils the walk.' }],
+  [{ who: 'pip', text: 'Am I in your way?' }, { who: 'phoebus', text: 'Yes.' }, { who: 'pip', text: 'I\'ll move.' }, { who: 'phoebus', text: 'Then I\'d only have to come and sit by you again.' }],
+  [{ who: 'phoebus', text: 'You ask fewer questions these days.' }, { who: 'pip', text: 'I\'ve got some answers now.' }, { who: 'phoebus', text: 'Hm. Don\'t get too many. It spoils the walk.' }],
+];
+
+export const chatter = [
+  ...beforeConker,
   [{ who: 'pip', text: 'Will he remember us when he wakes up?' }, { who: 'phoebus', text: 'He\'ll remember he was warm. That\'s the main thing anybody remembers.' }],
   [{ who: 'pip', text: 'Which Art is this one? Looking after somebody?' }, { who: 'phoebus', text: 'It isn\'t one of the Arts.' }, { who: 'pip', text: 'It should be.' }, { who: 'phoebus', text: 'I\'ll put it to the committee.' }, { who: 'pip', text: 'Who\'s on the committee?' }, { who: 'phoebus', text: 'Me.' }],
 ];

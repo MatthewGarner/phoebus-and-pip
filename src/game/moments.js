@@ -749,6 +749,8 @@ export function createMoments(g, stage) {
     // next entry that has not been played
     let idx = -1;
     for (let i = 0; i < active.play.chatter.length; i++) if (!ch.done.has(i)) {
+      // Later questions are about the hedgehog. Idling at the doorstep mustn't give him away.
+      if (active.id === 'winter' && !g.winterConkerMet && i >= active.play.beforeConker.length) break;
       idx = i;
       break;
     }

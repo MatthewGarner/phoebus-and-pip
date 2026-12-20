@@ -1,0 +1,461 @@
+import * as THREE from 'three';
+import { mulberry } from '../util/geo.js';
+import { LAYOUT as L } from './layout.js';
+
+const TAU = Math.PI * 2;
+const ROSE = 0,
+  DAISY = 1,
+  COSMOS = 2,
+  BLUE = 3;
+const LEAF = 4,
+  FROND = 5,
+  GRASS = 6,
+  STALK = 7;
+const HIP = 8,
+  OAT = 9,
+  SEEDS = 10,
+  PETAL = 11;
+
+// Paint the specimens once. Each cell has a transparent gutter for the mipmaps.
+// The leaves are neutral so the same paint can take all four seasons' colours.
+function paintAtlas() {
+  const canvas = document.createElement('canvas');
+  canvas.width = 1024;
+  canvas.height = 768;
+  const g = canvas.getContext('2d');
+  const random = mulberry(715);
+  const cell = (id, paint) => {
+    g.save();
+    g.translate(256 * (id % 4), 256 * Math.floor(id / 4));
+    g.scale(2, 2);
+    g.lineCap = 'round';
+    g.lineJoin = 'round';
+    paint();
+    g.restore();
+  };
+  const dab = (x, y, w, h, angle, colour) => {
+    g.beginPath();
+    g.ellipse(x, y, w, h, angle, 0, TAU);
+    g.fillStyle = colour;
+    g.fill();
+  };
+  const line = (x, y, u, v, x1, y1, width, colour) => {
+    g.beginPath();
+    g.moveTo(x, y);
+    g.quadraticCurveTo(u, v, x1, y1);
+    g.strokeStyle = colour;
+    g.lineWidth = width;
+    g.stroke();
+  };
+  const flower = (id, petals, outer, middle, inside, layers) =>
+    cell(id, () => {
+      g.translate(64, 64);
+      const ink = g.createLinearGradient(0, -55, 0, -6);
+      ink.addColorStop(0, outer);
+      ink.addColorStop(0.48, middle);
+      ink.addColorStop(1, inside);
+      for (let layer = 0; layer < layers; layer++) {
+        g.save();
+        g.scale(1 - layer * 0.28, 1 - layer * 0.28);
+        g.rotate(layer * 0.54);
+        for (let i = 0; i < petals; i++) {
+          g.save();
+          g.rotate(TAU * (i / petals) + random() * 0.13);
+          const size = 0.88 + random() * 0.16;
+          g.scale(size * (10 / petals), size);
+          g.beginPath();
+          g.moveTo(0, -4);
+          g.bezierCurveTo(-9, -14, -26, -49, -8, -55);
+          g.quadraticCurveTo(-3, -57, 0, -53);
+          g.bezierCurveTo(13, -62, 25, -45, 0, -4);
+          g.fillStyle = ink;
+          g.fill();
+          g.lineWidth = 1.3;
+          g.strokeStyle = '#78353b3d';
+          g.stroke();
+          line(-10, -43, -11, -51, -6, -51, 2.8, '#fff9d7ba');
+          line(-1, -14, -4, -21, -6, -31, 1.9, '#fff3c38f');
+          g.restore();
+        }
+        g.restore();
+      }
+      dab(0, 1, 17, 16, 0, '#bb4b2f');
+      dab(-1, -2, 15, 14, 0, '#ffb435');
+      dab(-4, -5, 10, 9, 0, '#ffe77c');
+      for (let i = 0; i < 11; i++) {
+        const a = (TAU * i) / 11;
+        dab(12 * Math.cos(a), 12 * Math.sin(a), 2.6, 2.4, a, i % 3 ? '#fff3ae' : '#d78229');
+      }
+    });
+  flower(ROSE, 6, '#ffe0d1', '#fa8993', '#b43c65', 3);
+  flower(DAISY, 11, '#fffdf1', '#fff7db', '#ecad82', 1);
+  flower(COSMOS, 7, '#ffbea6', '#ff6156', '#a72a56', 1);
+  flower(BLUE, 5, '#dacaff', '#9285df', '#573766', 1);
+  cell(LEAF, () => {
+    g.beginPath();
+    g.moveTo(64, 125);
+    g.bezierCurveTo(9, 105, -14, 48, 70, 4);
+    g.bezierCurveTo(126, 34, 146, 94, 64, 125);
+    const paint = g.createLinearGradient(0, 5, 0, 125);
+    paint.addColorStop(0, '#ffffff');
+    paint.addColorStop(0.57, '#dbdec8');
+    paint.addColorStop(1, '#757790');
+    g.fillStyle = paint;
+    g.fill();
+    g.clip();
+    g.fillStyle = '#212f552a';
+    g.beginPath();
+    g.moveTo(64, 130);
+    g.quadraticCurveTo(41, 75, 70, 4);
+    g.lineTo(132, 0);
+    g.lineTo(132, 132);
+    g.fill();
+    line(64, 121, 42, 76, 67, 20, 4.4, '#faffc9c0');
+    for (let i = 0; i < 3; i++) {
+      const y = 100 - i * 20;
+      line(56, y, 36, y - 10, 24, y - 28, 3, '#ffffc485');
+      line(56, y, 78, y - 8, 91, y - 25, 3, '#ffffc485');
+    }
+  });
+  cell(FROND, () => {
+    line(64, 125, 44, 75, 78, 10, 5, '#babbb3');
+    for (let i = 0; i < 5; i++) {
+      const x = 56 + i * i,
+        y = 107 - i * 18;
+      for (const s of [-1, 1]) {
+        dab(x + s * (22 - 2 * i), y - 10, 24 - i * 2.5, 8, -s * 0.49, i < 2 ? '#adc1af' : '#e7edd9');
+      }
+    }
+  });
+  cell(GRASS, () => {
+    for (let i = 0; i < 11; i++) {
+      const x = 9 + random() * 110,
+        y = 7 + random() * 64;
+      const base = 45 + random() * 40;
+      g.beginPath();
+      g.moveTo(base, 125);
+      g.quadraticCurveTo(x + 6, y + 34, x, y);
+      g.quadraticCurveTo(x + 19, y + 45, base + 15, 125);
+      g.fillStyle = ['#f5f4cb', '#bcc8bb', '#a4ada8', '#e5edd7'][i % 4];
+      g.fill();
+    }
+  });
+  cell(STALK, () => {
+    g.fillStyle = '#fffeed';
+    g.fillRect(12, 1, 104, 126);
+  });
+  cell(HIP, () => {
+    for (const [x, y] of [
+      [38, 51],
+      [84, 34],
+      [76, 84],
+    ]) {
+      line(61, 116, 62, 94, x, y, 6, '#714345');
+      dab(x, y, 23, 25, 0.2, '#a93b39');
+      dab(x - 2, y - 4, 21, 20, 0.2, '#f36a47');
+      dab(x - 10, y - 10, 7, 4, -0.74, '#ffe8be');
+      dab(x + 1, y - 20, 7, 4, 0.3, '#533449');
+    }
+  });
+  cell(OAT, () => {
+    line(63, 126, 53, 54, 80, 9, 4, '#ab6842');
+    for (let i = 0; i < 11; i++) {
+      const x = 59 + i * i * 0.13,
+        y = 109 - i * 8,
+        s = i % 2 ? 1 : -1;
+      line(x, y, x + s * 18, y - 13, x + s * 25, y - 26, 2, '#ffd998');
+      dab(x + s * 11, y - 9, 16, 7, -s * 0.68, i % 2 ? '#ffc878' : '#ffe0a2');
+    }
+  });
+  cell(SEEDS, () => {
+    for (let i = 0; i < 12; i++) {
+      const x = 15 + random() * 98,
+        y = 14 + random() * 44;
+      line(64, 124, 56, 61, x, y, 3, '#a2784d');
+      dab(x, y, 9, 7, random() * 2, '#cf9558');
+      dab(x, y - 4, 10, 7, random(), '#fff7df');
+    }
+  });
+  cell(PETAL, () => dab(64, 64, 46, 52, 0.2, '#fff3eb'));
+
+  // Broken flecks of lighter and darker pigment, baked once into the paper.
+  g.globalCompositeOperation = 'source-atop';
+  for (let i = 0; i < 11000; i++) {
+    g.fillStyle = i % 2 ? '#fff9be32' : '#34426516';
+    g.fillRect(random() * canvas.width, random() * canvas.height, 1 + random() * 3, 1 + random() * 5);
+  }
+  const map = new THREE.CanvasTexture(canvas);
+  map.colorSpace = THREE.SRGBColorSpace;
+  map.anisotropy = 2;
+  return map;
+}
+
+const seasons = {
+  spring: { foliage: [0x327962, 0x559a61, 0x96bd55, 0xb5ce65], flowers: [DAISY, BLUE, DAISY, ROSE], scale: 1 },
+  summer: { foliage: [0x266957, 0x348b6c, 0x61a453, 0x9dc74f], flowers: [COSMOS, DAISY, BLUE, COSMOS], scale: 1.16 },
+  autumn: { foliage: [0x80533d, 0xb45137, 0xf39838, 0xd5a640], flowers: [OAT, OAT, HIP, SEEDS], scale: 0.86 },
+  winter: { foliage: [0x335663, 0x45736a, 0x80a59e, 0xc1d6dd], flowers: [SEEDS, HIP], scale: 0.64 },
+};
+
+// Shallow folds along the midribs give the painted leaves volume at grazing
+// angles. Build indexed strips directly, since each patch contains hundreds.
+function plantGarden(name, stones) {
+  const winter = name === 'winter';
+  const autumn = name === 'autumn';
+  const rand = mulberry(378);
+  const between = (a, b) => a + rand() * (b - a);
+  const choose = (items) => items[Math.floor(rand() * items.length)];
+  const { foliage, flowers, scale } = seasons[name];
+  const grassY = winter ? 0.064 : 0;
+  const pos = [],
+    uv = [],
+    colour = [],
+    normals = [],
+    sway = [],
+    index = [];
+  const v = new THREE.Vector3(),
+    rot = new THREE.Euler(),
+    c = new THREE.Color();
+  function spray(id, x, y, z, w, h, yaw, tilt, roll, tint, wind, centered = false) {
+    const i = pos.length / 3;
+    const fold = id === LEAF ? 0.21 : 0.08;
+    rot.set(tilt, yaw, roll, 'YXZ');
+    c.setHex(tint);
+    for (let j = 0; j < 3; j++) {
+      const f = j / 2;
+      for (let k = 0; k <= 1; k++) {
+        v.set((f - 0.5) * w, (k - (centered ? 0.5 : 0)) * h, j === 1 ? w * fold : 0).applyEuler(rot);
+        pos.push(x + v.x, y + v.y, z + v.z);
+        uv.push(((id % 4) + f) / 4, 1 - (Math.floor(id / 4) + 1 - k) / 3);
+        // Mostly skylight through the thin leaves on either side.
+        normals.push(0.25 * Math.sin(yaw) + (f - 0.5) * 0.4, 0.95, 0.25 * Math.cos(yaw));
+        const light = centered ? 1 : k ? 1.04 : 0.55;
+        colour.push(c.r * light, c.g * light, c.b * light);
+        sway.push(wind * (centered ? 1 : k));
+      }
+    }
+    index.push(i, i + 2, i + 1, i + 1, i + 2, i + 3, i + 2, i + 4, i + 3, i + 3, i + 4, i + 5);
+  }
+
+  // A cluster of low leaves, a contrasting flower or two, then fine stems
+  // breaking the silhouette. Keep all the taller groups against the fence.
+  function drift(x, z, size, bloom, count = 3, base = grassY) {
+    const h = size * scale;
+    for (let i = 0; i < 9; i++) {
+      const a = i * 2.4;
+      const u = x + between(-0.53, 0.53) * h,
+        v = z + between(-0.38, 0.38) * h;
+      const t = between(0.44, 0.85) * h;
+      spray(
+        i % 3 === 0 ? GRASS : i % 5 ? LEAF : FROND,
+        u,
+        base,
+        v,
+        t * 0.77,
+        t,
+        a,
+        between(-1.1, -0.29),
+        between(-0.48, 0.48),
+        choose(foliage),
+        0.06 * t
+      );
+    }
+    for (let i = 0; i < count; i++) {
+      const u = x + (i - (count - 1) / 2) * h * 0.48,
+        v = z + between(-0.29, 0.29) * h;
+      const yaw = between(-0.55, 0.55) + (z > 0 ? Math.PI : 0);
+      const wind = h * 0.084;
+      const tall = between(0.62, 1.03) * h;
+      const id = i === 0 || i % 3 ? bloom : choose(flowers);
+      const wide = h * between(0.43, 0.74);
+      const stalk = h * 0.046;
+      for (const a of [yaw, yaw + Math.PI / 2]) spray(STALK, u, base, v, stalk, tall, a, 0, 0, foliage[1], wind);
+      spray(
+        id,
+        u,
+        base + tall,
+        v,
+        wide,
+        id === OAT || id === SEEDS ? 0.92 * h : wide,
+        yaw,
+        between(-1.23, -0.33),
+        rand() * 0.7,
+        0xffffff,
+        wind,
+        true
+      );
+    }
+  }
+
+  // Loose asymmetrical groups around the step. The open space in between is
+  // where Pip walks. Bunch the rest by the outer edges of the stepping stones.
+  for (const [x, z, h] of [
+    [-0.34, -10.45, 0.25],
+    [-0.12, -10.25, 0.16],
+    [1.32, -10.43, 0.24],
+    [1.06, -10.16, 0.13],
+    [-1.47, -10.41, 0.27],
+    [1.76, -10.62, 0.31],
+    [-2.56, -10.77, 0.23],
+    [2.68, -10.62, 0.19],
+  ]) {
+    if (x < -1 && name !== 'spring') continue;
+    drift(x, z, h, choose(flowers));
+  }
+  for (let i = 0; i < stones.length; i++) {
+    if (i % 4 === 2 || winter) continue;
+    const { x, z } = stones[i];
+    const side = i % 4 < 2 ? -1 : 1;
+    drift(x + side * between(0.45, 0.63), z, between(0.085, 0.155), choose(flowers), 2);
+  }
+  for (const [x, z, h] of [
+    [-0.39, 9.17, 0.24],
+    [-2.54, 9.1, 0.22],
+    [-2.22, 11.6, 0.32],
+    [-0.48, 11.62, 0.26],
+    [-4.08, 8.9, 0.39],
+    [0.49, 11.69, 0.35],
+    [4.66, 11.66, 0.39],
+    [5.72, 7.45, 0.32],
+    [6.03, 7.32, 0.24],
+    [3.46, -7.98, 0.23],
+    [4.2, -5.52, 0.19],
+    [5.85, -7.43, 0.36],
+    [-2.8, -11.73, 0.44],
+    [2.98, -11.73, 0.39],
+  ]) {
+    drift(x, z, h, choose(flowers), 4);
+  }
+  for (const side of [-1, 1]) {
+    for (let k = 0; k < 51; k++) {
+      const z = between(-11.5, 11.6);
+      if (side < 0 && Math.abs(z - L.fenceGap.z) < 0.65) continue;
+      const inBed = side < 0 && z > L.bed.z0 && z < L.bed.z1;
+      drift(side * between(6.72, 6.9), z, between(0.17, 0.51), choose(flowers), 3, inBed ? 0.14 : grassY);
+    }
+  }
+
+  // The arch follows the wall, with short branchlets and a hanging spray over
+  // each window. Rose hips remain after the last petals drop.
+  for (const side of [-1, 1]) {
+    for (const pts of [
+      [
+        [1.98, 0.03],
+        [1.88, 1.03],
+        [1.84, 1.93],
+        [1.39, 2.59],
+        [0.75, 2.86],
+        [0.03, 2.96],
+      ],
+      [
+        [1.81, 1.62],
+        [2.26, 2.14],
+        [2.58, 2.85],
+        [3.28, 3.25],
+        [4.08, 3.21],
+        [4.56, 2.85],
+      ],
+      [
+        [1.53, 2.4],
+        [1.31, 2.2],
+        [1.19, 1.85],
+        [1.4, 1.72],
+      ],
+    ]) {
+      const vine = new THREE.CatmullRomCurve3(pts.map(([x, y]) => new THREE.Vector3(side * x, y, -11.86)));
+      const count = Math.ceil(vine.getLength() / 0.098);
+      for (let j = 0; j < count; j++) {
+        const p = vine.getPointAt(j / count),
+          q = vine.getPointAt((j + 1) / count);
+        const angle = Math.atan2(p.x - q.x, q.y - p.y);
+        spray(STALK, p.x, p.y, p.z, 0.045, p.distanceTo(q) + 0.016, 0, 0, angle, 0x67452f, 0);
+        if (winter && j % 3) continue;
+        const direction = j % 2 ? 1 : -1;
+        const length = between(0.22, 0.39);
+        const a = angle + direction * between(0.61, 1.49);
+        spray(j % 5 ? LEAF : FROND, p.x, p.y, p.z + 0.013, length * 0.58, length, 0, 0.17, a, choose(foliage), 0.009);
+        if (j % 6 !== 0) continue;
+        const size = between(0.21, 0.38) * scale;
+        spray(autumn || winter ? HIP : ROSE, p.x, p.y, p.z + 0.132, size, size, 0, 0, rand() * TAU, 0xffffff, 0.004, true);
+      }
+    }
+  }
+  if (!winter)
+    for (let j = 0; j < 68; j++) {
+      const x = between(-1.7, 1.85);
+      const z = between(-10.57, -8.68);
+      const size = between(0.04, 0.105);
+      spray(
+        autumn ? LEAF : PETAL,
+        x,
+        0.008,
+        z,
+        size * 0.69,
+        size,
+        rand() * TAU,
+        -Math.PI / 2,
+        0,
+        autumn ? choose(foliage) : choose([0xff8595, 0xffdece, 0xfda789]),
+        0,
+        true
+      );
+    }
+
+  const geometry = new THREE.BufferGeometry();
+  for (const [key, data, stride] of [
+    ['position', pos, 3],
+    ['color', colour, 3],
+    ['normal', normals, 3],
+    ['uv', uv, 2],
+    ['sway', sway, 1],
+  ])
+    geometry.setAttribute(key, new THREE.Float32BufferAttribute(data, stride));
+  geometry.setIndex(index);
+  return geometry;
+}
+
+export function createPlanting(scene, stones) {
+  const time = { value: 0 };
+  const material = new THREE.MeshLambertMaterial({
+    map: paintAtlas(),
+    vertexColors: true,
+    alphaTest: 0.37,
+    side: THREE.DoubleSide,
+  });
+  material.onBeforeCompile = (shader) => {
+    shader.uniforms.gardenTime = time;
+    shader.vertexShader = shader.vertexShader
+      .replace('#include <common>', '#include <common>\nuniform float gardenTime; attribute float sway;')
+      .replace(
+        '#include <begin_vertex>',
+        `#include <begin_vertex>
+        float phase = position.x * 1.2 + position.z * .67 + gardenTime * 1.61;
+        transformed.x += sway * (.74*sin(phase) + .26*sin(phase*2.4 + gardenTime*.48));
+      `
+      );
+    shader.fragmentShader = shader.fragmentShader.replace(
+      '#include <normal_fragment_begin>',
+      '#include <normal_fragment_begin>\nnormal *= faceDirection;'
+    );
+  };
+  let current = 'spring';
+  const root = new THREE.Mesh(plantGarden(current, stones), material);
+  root.name = 'decor';
+  // Test the cut-out leaves against the already painted opaque scene.
+  root.renderOrder = 1;
+  root.receiveShadow = true;
+  scene.add(root);
+  return {
+    root,
+    update(t) {
+      time.value = t;
+    },
+    dress(name) {
+      root.visible = true;
+      if (current === name) return;
+      current = name;
+      root.geometry.dispose();
+      root.geometry = plantGarden(name, stones);
+    },
+  };
+}

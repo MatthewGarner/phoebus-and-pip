@@ -1,5 +1,5 @@
 // Tenderness: the small, cute, physical things that run through the whole
-// game. Story data only; not yet wired into any chapter.
+// game. The shared scenes are staged in game/tenderScenes.js.
 //
 // These are deliberately tiny. None is a plot point. Each is something a
 // kitten does without knowing it matters, and something Phoebus pretends not
@@ -45,7 +45,7 @@ export const blink = {
     // In the sunbeam, as she falls asleep. Added to the ending, before
     // "He doesn't move for an hour." No control; hold on her face.
     ending: [
-      { who: 'action', text: 'Nearly asleep, Pip looks up at him. Her eyes close, slowly, and open, and close. She has no idea she has done it.' },
+      { who: 'action', text: 'Nearly asleep, Pip looks up at him. Her eyes close, slowly, and open again. She has no idea she\'s done it.' },
       { who: 'thought', text: 'There it is.' },
     ],
   },
@@ -92,7 +92,6 @@ export const blink = {
       { who: 'pip', text: 'No. It means... I\'m not explaining it. You\'ll get there.' },
       { who: 'action', text: 'Conker screws both eyes shut as hard as he can.' },
       { who: 'pip', text: 'Nearly. Less like a sneeze.' },
-      { who: 'thought', text: 'I never told her what it meant. She worked it out. Of course she did.' },
     ],
   },
 };
@@ -121,7 +120,7 @@ export const moments = {
     title: 'Biscuits',
     when: 'The first time Pip settles against Phoebus\'s side while he is lying down.',
     lines: [
-      { who: 'action', text: 'Pip pushes her front paws into his side, one and then the other, over and over, with her eyes shut.' },
+      { who: 'action', text: 'Pip pushes her front paws into his side, one and then the other. Her eyelids droop.' },
       { who: 'phoebus', text: 'What are you doing?' },
       { who: 'pip', text: 'I don\'t know. My paws are doing it.' },
       { who: 'thought', text: 'Biscuits. She is making biscuits. On me. I have never been so offended, or so still.' },

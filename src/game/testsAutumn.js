@@ -35,7 +35,7 @@ const SETS = { beside: { beside: 6, ahead: 1, pace: 1 }, ahead: { beside: 1, ahe
 export async function autumnRouteTest(g, routes = null) {
   noCss();
   routes ||= [
-    { style: 'beside', order: ['bench', 'flagstone', 'greenhouse', 'catmintPatch'], song: [0.4, 0.6], weave: 'steady' },
+    { style: 'beside', answers: { catflap: 'pace', sprinkler: 'ahead' }, order: ['bench', 'flagstone', 'greenhouse', 'catmintPatch'], song: [0.4, 0.6], weave: 'steady' },
     { style: 'ahead', order: ['laundryBasket', 'box', 'compostHeap', 'henRun', 'scarecrow', 'catmintPatch', 'greenhouse', 'bench', 'flagstone'], song: [1.8], wobble: true, weave: 'rush' },
     { style: 'pace', order: ['flagstone', 'scarecrow', 'henRun', 'compostHeap'], song: [3.6], weave: 'dawdle' },
   ];
@@ -82,6 +82,13 @@ export async function autumnRouteTest(g, routes = null) {
     g.startChapter('autumn', { title: true });
     state.tally = { ...SETS[R.style] };
     state.lastStyle = R.style;
+    state.answers = { catflap: R.style, sprinkler: R.style, fence: R.style, song: R.style, ...R.answers };
+    const thresholds = g.chapterDef.story.main.thresholds;
+    const expected = [
+      thresholds.doorstep[state.answers.catflap][0],
+      thresholds.lawn[state.answers.sprinkler][0],
+      thresholds.fence[state.answers.fence][0],
+    ];
     if (R.from) {
       // (a stage-B-only run: straight to that beat)
       await runFor(g, 0.3);
@@ -124,6 +131,7 @@ export async function autumnRouteTest(g, routes = null) {
         if (g.mode === 'end') break;
         const d = g.ui.dialogue;
         if (d.visible && (d.state === 'typing' || d.state === 'waiting')) {
+          if (d.cur === expected[0]) expected.shift();
           if (tapCool <= 0) {
             d.advance();
             tapCool = d.state === 'typing' ? 0.05 : 0.5;
@@ -303,6 +311,7 @@ export async function autumnRouteTest(g, routes = null) {
       const cb = document.querySelector('.endcard .cont-ch');
       if (!cb || cb.style.display === 'none' || !/Winter/.test(cb.textContent)) fails.push(`${tag}: no Continue into Winter on the end card`);
     }
+    if (!R.from && expected.length) fails.push(tag + ': missing memory ' + expected[0].text);
     if (!R.from && (!heardWhen || heardWhen.checked < 3 || heardWhen.area !== 'allot')) fails.push(`${tag}: heard came at ${JSON.stringify(heardWhen)} (want: in the allotments with three or more places checked)`);
     if (!R.from) for (const id of R.order) if (!(state.flags.searched || {})[id]) fails.push(`${tag}: ${id} was never checked`);
     if (!R.from && !state.moments.owl) fails.push(`${tag}: the owl never came`);
@@ -458,6 +467,7 @@ export function autumnShotCases({ watchHeads, verbOn, sceneDone }) {
     g.startChapter('autumn');
     await runFor(g, 0.3);
     state.tally = { ...SETS[style] };
+    state.answers = { catflap: style, sprinkler: style, fence: style, song: style };
     if (beat) g.resumeBeat(beat);
     await runFor(g, 0.3);
   };

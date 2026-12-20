@@ -1,6 +1,6 @@
 import * as story from '../story/summer.js';
 import * as play from '../story/summerPlay.js';
-import { state, recordChoice, leadingStyle } from './state.js';
+import { state, recordChoice } from './state.js';
 import { LAYOUT as L } from '../world/layout.js';
 import { snd } from './sound.js';
 import { tallyText, foundMoment } from './register.js';
@@ -332,7 +332,7 @@ export function createEvening(g, H) {
     );
     const idx = await W(dlg.choose(conv.options));
     const opt = conv.options[idx];
-    recordChoice(opt.style);
+    recordChoice('lap', opt.style);
     const style = opt.style;
     const outcomeHooks = lapOutcome(style, W);
     await H.playLines(W, opt.outcome, outcomeHooks, true);
@@ -819,7 +819,6 @@ export function createEvening(g, H) {
       }
     };
     const intro = conv.intro;
-    const lookBox = () => phoebus.lookAtPoint(BOX.x + 0.6, BOX.z - 0.2, -0.1);
     await slow(
       intro,
       {
@@ -840,27 +839,34 @@ export function createEvening(g, H) {
           phoebus.lookAtPoint(pip.pos.x, pip.pos.z, 0.0);
         },
         4: () => {
-          phoebus.lookAtPoint(pip.pos.x, pip.pos.z, -0.05);
-          phoebus.express('content');
+          // Let his eyes reach her before he turns. Keep the second
+          // eye just in view below the open flap.
+          phoebus.look(.976, -.142);
+          phoebus.express('fond');
+          pip.look(.163, -.204);
         },
-        6: () => {
+        5: () => {
+          phoebus.lookTarget = null;
+          phoebus.look(0.1, 0.5);
+        },
+        8: () => {
+          phoebus.lookAtPoint(pip.pos.x, pip.pos.z, 0);
           phoebus.express('proud');
         },
-        7: () => {
-          phoebus.express('content');
-        },
+        10: () => phoebus.express('content'),
       },
       1.6
     );
+    pip.look(0,0);
     dlg.minHold = 1300;
     const idx = await W(dlg.choose(conv.options));
     const opt = conv.options[idx];
-    recordChoice(opt.style);
+    recordChoice('box', opt.style);
     const style = opt.style;
     const outHooks = boxOutcome(style, W);
     await slow(opt.outcome, outHooks, 1.6);
     // after: she sits on his tail; one flick; he keeps still and allows it
-    await slow(conv.after, boxAfter(style, W), 1.7);
+    await slow(style === 'ahead' ? conv.afterScuffle : conv.after, boxAfter(style, W), 1.7);
     // the last image of the scene, without words: she looks up at him, and blinks, slowly, on purpose; he blinks back
     await slow(tenderStory.blink.summer.box, boxBlink(), 2.4);
     dlg.minHold = 0;
@@ -1221,7 +1227,7 @@ export function createEvening(g, H) {
     await W(g.wait(2.3));
     g.save.complete();
     snd.music.stinger('chapterEnd');
-    ui.showEndCard(story.epilogue[leadingStyle()], tallyText(), nextBuilt(g.chapterDef.id));
+    ui.showEndCard(tallyText(), nextBuilt(g.chapterDef.id));
     state.beat = '9 end card';
     g.setMode('end');
   }

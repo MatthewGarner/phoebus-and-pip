@@ -3,16 +3,13 @@ import * as THREE from 'three';
 import { stepAgent } from './nav.js';
 import { sphereVsSolids, pointVsSolids, catSpheres, sphereVsSphere, settleContact } from './volumes.js';
 import { mulberry } from '../util/geo.js';
-import { state } from './state.js';
+import { state, recordChoice, resetState, leadingStyle } from './state.js';
 import { snd } from './sound.js';
 import { createSave, validate } from './save.js';
-import { resetState } from './state.js';
 import { audio } from '../audio/index.js';
 import { LAYOUT } from '../world/layout.js';
 import { CAM_BOX } from './camera.js';
 import { moments as MOMENTS_DATA } from '../story/springPlay.js';
-import * as story from '../story/summer.js';
-import { leadingStyle } from './state.js';
 import { active } from '../chapters/active.js';
 import { tallyText, foundTitles, foundMoment, momentIds, momentDef } from './register.js';
 import { headMargins, safeArea } from './frame.js';
@@ -1805,7 +1802,7 @@ export async function summerRouteTest(game, styles = ['beside', 'ahead', 'pace']
     const txt = res.endText || '';
     row.card = txt.replace(/\n+/g, ' | ');
     if (!/End of Summer/.test(txt)) fails.push(style + ': end card heading missing');
-    if (!txt.includes(story.epilogue[leadingStyle()])) fails.push(style + ': epilogue for ' + leadingStyle() + ' missing from the card');
+    if (/Pip (is learning|has learned)/.test(txt)) fails.push(style + ': chapter card explains the lesson');
     if (!/Things sat on/.test(txt)) fails.push(style + ': the Register tally is missing');
     if (/Moments found/.test(txt)) fails.push(style + ': the end card still counts moments');
     if (res.moments > 0 && !/You were there for/.test(txt)) fails.push(style + ': the keepsake list is missing');
@@ -2007,6 +2004,23 @@ export async function saveTest(game) {
   };
   const out = { points: [] };
   try {
+    // A mixed playthrough must keep its individual answers after a reload,
+    // even when the leading style changes or the chapter is replayed.
+    resetState();
+    recordChoice('catflap', 'beside');
+    recordChoice('sprinkler', 'pace');
+    recordChoice('fence', 'ahead');
+    recordChoice('song', 'ahead');
+    recordChoice('box', 'ahead');
+    recordChoice('box', 'pace');
+    sv.write();
+    resetState();
+    eq(state.answers, {}, 'a new Spring forgets past conversations');
+    sv.load();
+    sv.apply();
+    eq(leadingStyle(), 'ahead', 'bold temperament');
+    eq(state.answers, { catflap: 'beside', sprinkler: 'pace', fence: 'ahead', song: 'ahead', box: 'pace' }, 'mixed answers survive Continue');
+    sv.clear();
     for (const beat of [1, 3, 5]) {
       // a play-through to this point
       g.watchers.length = 0;
@@ -2063,6 +2077,20 @@ export async function saveTest(game) {
       const spring = { completed: true, register: { doorstep: true, bench: true }, moments: { misterMouse: true, ballOver: true }, route: 'dash', world: { ball: [3.1, 2.2] } };
       mem[KEY] = JSON.stringify({ v: 1, tally: { beside: 3, ahead: 1, pace: 2 }, lastStyle: 'pace', history: ['beside', 'pace', 'beside', 'ahead', 'pace', 'beside'], chapters: { spring }, current: null, carry: { pipCarriesMouse: true }, arts: { bath: true }, audio: { muted: false, volume: null } });
       sv.suspended = false;
+      const oldSpring = mem[KEY];
+      const old = JSON.parse(oldSpring);
+      old.chapters.summer = { completed: true };
+      old.history.push('ahead', 'pace', 'ahead', 'beside', 'pace', 'ahead');
+      old.current = { chapter: 'summer', beat: 2 };
+      mem[KEY] = JSON.stringify(old);
+      eq(sv.load().answers.fence, undefined, 'an old Summer replay has no reliable fence answer');
+      old.current = null;
+      old.chapters.winter = { completed: true };
+      mem[KEY] = JSON.stringify(old);
+      const finished = sv.load().answers;
+      eq(finished.fence, 'beside', 'the first Summer answer in an old complete game');
+      eq(finished.blanket, 'ahead', 'the last Winter answer in an old complete game');
+      mem[KEY] = oldSpring;
       sv.load();
       if (!g.unlockedChapters().some((c) => c.id === 'summer')) fails.push('a Spring-complete save does not unlock Summer');
       resetState();
@@ -2073,6 +2101,8 @@ export async function saveTest(game) {
       eq(g.chapterDef.id, 'summer', 'Continue opens Summer');
       eq(state.tally, { beside: 3, ahead: 1, pace: 2 }, 'tally carried into Summer');
       eq(state.history.length, 6, 'history carried into Summer');
+      eq(state.answers.catflap, 'beside', 'old Spring saves recover the first answer');
+      eq(state.answers.sprinkler, 'beside', 'old Spring saves recover the sprinkler answer');
       eq(!!state.arts.bath, true, 'the Bath carried into Summer');
       eq(!!state.flags.pipCarriesMouse, true, 'Mister Mouse carried into Summer');
       eq(g.props.ball.active, true, 'the ball carried into Summer');

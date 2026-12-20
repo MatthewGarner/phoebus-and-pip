@@ -24,7 +24,7 @@ export const STAGES = {
   allot: { yaw: 0.2, pitch: 0.7, dist: 6.6, land: 0.95, lead: 0.25, leadMax: 0.9, leadLat: 0.5, deadZone: 0.3, view: [-5.6, 5.6], bounds: { x: [-6.1, 6.1], z: [13.0, 34.0] }, box: { x: [-6.65, 6.65], z: [10.6, 35.4] }, ovW: 18.5, ovL: 22, world: { x: [-9.5, 9.5], z: [10.0, 39.5] } },
   // Summer: the walk back up the garden to the back door (and the Weave): the camera looks toward the house, so the way forward is still up the screen
   houseWalk: { yaw: Math.PI + 0.3, pitch: 0.64, dist: 6.4, land: 0.95, lead: 0.25, leadMax: 0.9, leadLat: 0.5, deadZone: 0.3, ovW: 18.5, ovL: 19, bounds: { x: [-5.8, 5.8], z: [-10.9, 10.6] }, box: { x: [-6.4, 6.4], z: [-11.25, 11.3] } },
-  house: { yaw: Math.PI, pitch: 0.42, dist: 7.4, land: 1.0, lead: 0, deadZone: 1.4, bounds: { x: [0.4, 0.4], z: [-11.2, -10.4] }, ndcP: -0.16, ndcL: -0.2 },
+  house: { yaw: Math.PI, pitch: 0.31, dist: 4.55, land: 1.0, lead: 0, deadZone: 0.35, bounds: { x: [-5.7, 6.1], z: [-11.2, 10.4] }, ndcP: -0.16, ndcL: -0.2 },
 };
 /** where the play camera may be: garden side of the house (z -11.98) and inside the fence line (a stage may set its own `box`) */
 export const CAM_BOX = { x: [-6.4, 6.4], z: [-11.25, 11.3] };
@@ -556,8 +556,8 @@ export class CameraRig {
         const d = _p.length();
         if (d > st.deadZone) {
           _p.multiplyScalar((d - st.deadZone) / d);
-          this.focus.x = damp(this.focus.x, this.focus.x + _p.x, 2.4, dt);
-          this.focus.z = damp(this.focus.z, this.focus.z + _p.z, 2.4, dt);
+          this.focus.x = damp(this.focus.x, this.focus.x + _p.x, 4.6, dt);
+          this.focus.z = damp(this.focus.z, this.focus.z + _p.z, 4.6, dt);
         }
       }
       this._look(dt);
@@ -671,13 +671,13 @@ export class CameraRig {
       const B = g.pip.pos;
       const M = this._M.set((A.x + B.x) / 2, 0.45, (A.z + B.z) / 2);
       const sep = Math.hypot(A.x - B.x, A.z - B.z);
-      let dist = clamp(2.9 + sep * 1.0, 3.5, 6.0) + this.drift * 6.5;
+      let dist = clamp(1.68 + sep * 1.02, 2.55, 6.0) + this.drift * 6.5;
       // Summer's cats are bigger (and Pip's tail and Phoebus's whole length can span the frame): stand back until both are whole in the picture
       if (g.chapterDef.id !== 'spring') {
         this._fit = damp(this._fit || 0, this._fitDist(M), 4, dt);
         dist = Math.max(dist, this._fit);
       }
-      const height = dist * 0.4 + 0.5 + this.drift * 4.5;
+      const height = dist * 0.33 + 0.28 + this.drift * 4.5;
       // re-test the current side a few times a second and only move to another side if something now hides a face
       this.shotT = (this.shotT ?? 0) - dt;
       if (this.drift === 0 && (!this.shot || this.shotT <= 0)) {
@@ -694,7 +694,7 @@ export class CameraRig {
       const D = _f.length();
       _f.normalize();
       _u.copy(UP).addScaledVector(_f, -UP.dot(_f)).normalize();
-      const ndc = portrait ? 0.4 : 0.16;
+      const ndc = portrait ? 0.26 : 0.16;
       const shift = ndc * Math.tan((cam.fov * Math.PI) / 360) * D;
       this._la.copy(M).addScaledVector(_u, -shift);
       desiredPos = _c;

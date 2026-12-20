@@ -153,7 +153,14 @@ export class Dialogue {
       b.type = 'button';
       b.innerHTML = '<span class="key">' + (i + 1) + '</span><span class="label"></span>';
       b.querySelector('.label').textContent = o.text;
-      b.addEventListener('click', () => this.pick(i));
+      // Advancing on pointerdown can put a new choice under that same
+      // finger before its click arrives. Only accept presses begun here.
+      let pressed = false;
+      b.addEventListener('pointerdown', () => { pressed = true; });
+      b.addEventListener('pointercancel', () => { pressed = false; });
+      b.addEventListener('click', (e) => {
+        if (pressed || e.detail === 0) this.pick(i); // keyboard / assistive activation
+      });
       this.choicesEl.appendChild(b);
     });
     return new Promise((res) => (this.resolveChoice = res));

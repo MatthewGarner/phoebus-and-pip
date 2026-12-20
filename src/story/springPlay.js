@@ -562,7 +562,6 @@ export const chatter = [
   [{ who: 'pip', text: 'What happens if it rains?' }, { who: 'phoebus', text: 'We go in, and I complain until it stops. It has worked every single time.' }],
   [{ who: 'pip', text: 'Do the Large Ones belong to you?' }, { who: 'phoebus', text: 'I\'ve sat on both of them. So, yes.' }],
   [{ who: 'pip', text: 'Have you always lived here?' }, { who: 'phoebus', text: 'I have always lived wherever I am.' }],
-  [{ who: 'pip', text: 'What do I do if I get lost?' }, { who: 'phoebus', text: 'Sit down and make a noise. Someone will come.' }, { who: 'pip', text: 'Will you come?' }, { who: 'phoebus', text: '...I said someone.' }],
   [{ who: 'pip', text: 'Is it my garden too?' }, { who: 'phoebus', text: 'Have you sat on it?' }, { who: 'action', text: 'Pip sits down, hard, on the lawn.' }, { who: 'pip', text: 'I have now.' }, { who: 'phoebus', text: 'Hm.' }],
   [{ who: 'pip', text: 'I like it here.' }, { who: 'phoebus', text: 'It\'s adequate.' }, { who: 'thought', text: 'It is the best garden in the world. I don\'t tell it so. It would get ideas.' }],
 ];

@@ -839,8 +839,9 @@ export function createChapter(g) {
   /** the doorstep: she stops, and tells herself what she was told */
   async function doorstepThreshold(W) {
     state.beat = '2 doorstep';
-    const st = style();
-    const lines = story.thresholds.doorstep[st];
+    const answer = state.answers.catflap;
+    const st = answer || style();
+    const lines = story.thresholds.doorstep[answer || 'first'];
     pip.face(0);
     shotOn(pip, { dist: 2.2, side: 0.42, h: 0.75, lookDy: -0.05, heading: 0 });
     const hooks = {
@@ -909,8 +910,9 @@ export function createChapter(g) {
     takeControl();
     state.beat = '3 lawn';
     duskTo(0.64, 3);
-    const st = style();
-    const lines = story.thresholds.lawn[st];
+    const answer = state.answers.sprinkler;
+    const st = answer || style();
+    const lines = story.thresholds.lawn[answer || 'first'];
     const fwd = pip.heading;
     shotOn(pip, { dist: 2.3, side: 0.5, h: 0.8, lookDy: -0.05 });
     const hooks = {
@@ -925,7 +927,7 @@ export function createChapter(g) {
         pip.express('proud');
       },
       ahead: async () => {
-        // last one across is a cabbage: off she goes
+        // She waits for the dark to turn its back, then runs.
         pip.express('happy');
         await pip.play('wiggle', { dur: 0.8 });
         const x0 = pip.pos.x;
@@ -967,8 +969,9 @@ export function createChapter(g) {
     await W(pip.goTo(H.x - 0.05, H.z - 1.45, { speed: 1.6, tol: 0.08 }));
     pip.face(0);
     await W(g.wait(0.3));
-    const st = style();
-    const lines = story.thresholds.fence[st];
+    const answer = state.answers.fence;
+    const st = answer || style();
+    const lines = story.thresholds.fence[answer || 'first'];
     shotOn(pip, { dist: 2.1, side: 0.95, h: 0.7, lookDy: 0.0, heading: 0 });
     const hooks = {
       beside: async () => {

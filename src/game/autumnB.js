@@ -104,6 +104,7 @@ export function createAutumnB(g, h) {
   const gateTo = (k) => g.world.gate.set(k);
   /** set up the world for a resume (or a clean start) at beat n >= 7 */
   B.place = (n) => {
+    B.touch = null;
     g.dressing.dusk(NIGHT_AT[n] || 1.5);
     hallLit(0);
     gateTo(n >= 11 && n <= 13 ? 1 : 0);
@@ -262,7 +263,7 @@ export function createAutumnB(g, h) {
     B.songTries.push(r);
     if (!r.full) {
       // a small sound; a light (the kitchen's) stays on, and nothing else happens; "that one was mine"
-      await h.playLines(W, story.song.attempts[0], {
+      await h.playLines(W, [story.song.small, story.song.again[state.answers.song || 'first']], {
         0: async () => {
           pip.express('stunned');
           await g.wait(1.0);
@@ -281,7 +282,7 @@ export function createAutumnB(g, h) {
       B.songTries.push(r);
     }
     // three syllables, a wobble in the middle: small, and flat, and enormous
-    await h.playLines(W, story.song.attempts[1], {
+    await h.playLines(W, story.song.full, {
       0: async () => {
         pip.express('stunned');
         await g.wait(1.6);
@@ -661,6 +662,9 @@ export function createAutumnB(g, h) {
     const restore = () => g.dressing.dusk(savedDusk);
     const prevArea = g.area;
     g.setArea('allot');
+    // This cutaway moves the camera to Phoebus. Keep the hidden Pip on
+    // her garden grid or the allotment boundary pushes her into the gate.
+    g.setCatArea(pip, prevArea);
     const prevHide = { pip: pip.root.visible, hm: Hm.shown };
     pip.root.visible = false;
     Hm.root.visible = false;
@@ -748,22 +752,18 @@ export function createAutumnB(g, h) {
         },
         2: async () => {
           phoebus.anim.eyesShut = 0;
-          phoebus.look(0, -0.05);
-          await g.wait(2.2);
-        },
-        3: async () => {
           // the cold square he is lying in
           phoebus.lookAtPoint(S.x - 0.3, S.z - 0.1, -0.7);
           await g.wait(2.4);
           phoebus.lookTarget = null;
         },
-        4: async () => {
+        3: async () => {
           phoebus.look(0, -0.3);
           phoebus.anim.dive = 0.45;
           phoebus.anim.eyesShut = 0.55;
           await g.wait(2.6);
         },
-        5: async () => {
+        4: async () => {
           // a long quiet; wind; then, a long way off, a sound: his ears go up first, then his head
           wide();
           await g.wait(1.4);
@@ -782,12 +782,12 @@ export function createAutumnB(g, h) {
           phoebus.look(0.15, 0.2);
           await g.wait(1.2);
         },
-        6: async () => {
+        5: async () => {
           phoebus.look(0.1, 0.15);
           phoebus.express('curious');
           await g.wait(2.6);
         },
-        7: async () => {
+        6: async () => {
           // hold on his face: the best thing he has ever heard
           const hp = head();
           cam.setShot({ pos: [hp.x - 0.75, hp.y - 0.02, hp.z - 0.85], look: [hp.x, hp.y - 0.28, hp.z], pos2: [hp.x - 0.6, hp.y - 0.02, hp.z - 0.68], look2: [hp.x, hp.y - 0.24, hp.z], dur: 7, rate: 2, fit: () => [phoebus] });
@@ -957,6 +957,7 @@ export function createAutumnB(g, h) {
     });
     byL(/under control/, async () => {
       // he steps back a little and sits, as if this were all planned
+      await releaseNoses();
       phoebus.anim.eyesShut = 0;
       pip.anim.eyesShut = 0;
       phoebus.express('proud');
@@ -980,7 +981,8 @@ export function createAutumnB(g, h) {
       ahead: async () => {
         pip.express('happy');
         await pip.play('wiggle', { dur: 0.9 });
-        pip.express('proud');
+        pip.lookAtPoint(phoebus.pos.x, phoebus.pos.z, 0);
+        pip.express('fond');
       },
       pace: async () => {
         pip.lookAtPoint(D.x - 2.5, front - 3, -0.1);
@@ -1026,62 +1028,70 @@ export function createAutumnB(g, h) {
     // (each turned a little toward the camera's side, a V that opens to us: nose to nose, both faces three-quarters, not profiles)
     const CH = 0.5; // (the camera is on the open, west side: -x)
     pip.face(-CH);
-    const reach = phoebus.dims.headR + pip.dims.headR * pip.bodyScale + 0.78;
+    const reach = phoebus.dims.headR + pip.dims.headR + .982;
     await Promise.race([phoebus.goTo(pip.pos.x - 0.12, pip.pos.z + reach, { ghost: true, speed: 0.8, tol: 0.06 }), g.wait(3.5)]);
     phoebus.face(PI + CH);
     await g.wait(0.4);
-    // in until their faces touch (their head volumes), never into each other
-    touchHeads(phoebus, pip);
-    torch().aimAt(pip.pos.x + 0.2, pip.pos.z + 0.4);
+    torch().aimAt(pip.pos.x + .2, pip.pos.z + .4);
     torch().sweep = 0;
-    torch().showBeam = false; // (the light on them, without the cone across their faces)
-    // side-on to them, close, from the open side (west: the legs are behind her, out of the picture)
-    {
-      const a = new THREE.Vector3();
-      const b2 = new THREE.Vector3();
-      pip.root.updateMatrixWorld(true);
-      phoebus.root.updateMatrixWorld(true);
-      pip.rig.head.getWorldPosition(a);
-      phoebus.rig.head.getWorldPosition(b2);
-      const M = a.clone().lerp(b2, 0.5);
-      cam.setShot({ pos: [M.x - 1.3, M.y + 0.2, M.z - 0.05], look: [M.x, M.y - 0.04, M.z], pos2: [M.x - 0.95, M.y + 0.14, M.z - 0.04], look2: [M.x, M.y - 0.04, M.z], dur: 6, rate: 9, snap: true, fit: () => [pip, phoebus] });
-      cam.only = null;
-      cam.insertHold = g.time + 0.12;
+    torch().showBeam = false;
+    torch().intensity = 12;
+    pip.look(-.08, -.23);
+    phoebus.look(-.091, .102);
+    pip.express('fond');
+    phoebus.express('fond');
+    await g.wait(.36);
+    const a = nose(pip, new THREE.Vector3());
+    const b = nose(phoebus, new THREE.Vector3());
+    const mid = a.clone().lerp(b,.5);
+    const at = d => [mid.x-d,mid.y+.15,mid.z-.017];
+    cam.setShot({ pos: at(2.18), look: [mid.x,mid.y+.034,mid.z], pos2: at(1.82), look2: [mid.x,mid.y+.034,mid.z], dur: 6, rate: 9, snap: true, fit: () => [pip, phoebus] });
+    cam.only = null;
+    cam.insertHold = g.time + .12;
+    // He takes the last step. Once his feet settle, only the necks
+    // move. The two nose tips are the contact points, even mid-breath.
+    const dx = a.x-b.x, dz = a.z-b.z;
+    const step = Math.max(0,1-.069/Math.max(.001,Math.hypot(dx,dz)));
+    const heading = phoebus.heading;
+    if (step) {
+      await phoebus.goTo(phoebus.pos.x+step*dx, phoebus.pos.z+step*dz, { ghost:true, speed:.51, tol:.018, face:heading });
+      phoebus.face(heading);
+      await g.wait(.38);
     }
-    // (each looks at the other only part of the way round: the faces stay three-quarters to us, nose to nose)
-    for (const [c, o, k] of [[pip, phoebus, 0.25], [phoebus, pip, 0.25]]) {
-      const yaw = Math.atan2(o.pos.x - c.pos.x, o.pos.z - c.pos.z);
-      let d = yaw - c.heading;
-      d = Math.atan2(Math.sin(d), Math.cos(d));
-      c.lookTarget = null;
-      c.look(d * k, c === pip ? -0.08 : 0.04);
-    }
-    await g.wait(0.4);
-    pip.anim.eyesShut = 0.65;
-    phoebus.anim.eyesShut = 0.65;
+    const delta = new THREE.Vector3();
+    let weight = 0;
+    B.touch = () => {
+      nose(pip,a);
+      nose(phoebus,b);
+      delta.subVectors(b,a);
+      delta.z -= .006;
+      delta.clampLength(0,.236).multiplyScalar(weight);
+      for (const cat of [pip,phoebus]) {
+        const r = cat.rig;
+        const target = r.neck.getWorldPosition(cat===pip?a:b);
+        target.addScaledVector(delta,cat===pip?.475:-.525);
+        r.neck.position.copy(r.torso.worldToLocal(target));
+        r.neck.updateMatrixWorld(true);
+      }
+    };
+    g.tween(u => { weight=u; pip.anim.whiskerFold=phoebus.anim.whiskerFold=.94*u; },.66);
+    await g.wait(.18);
+    pip.anim.eyesShut = 1;
+    await g.wait(.286);
+    phoebus.anim.eyesShut = 1;
     await g.wait(3.2);
+    releaseNoses = async () => {
+      g.tween(u => { weight=1-u; pip.anim.whiskerFold=phoebus.anim.whiskerFold=.94*weight; },.41);
+      await g.wait(.44);
+      B.touch=null;
+      torch().intensity=24;
+    };
   }
-  /** slide `mover` along the line between them until its head sphere just meets `fixed`'s */
-  function touchHeads(mover, fixed) {
-    const s1 = [];
-    const s2 = [];
-    for (let i = 0; i < 10; i++) {
-      mover.root.position.set(mover.pos.x, mover.root.position.y, mover.pos.z);
-      mover.root.updateMatrixWorld(true);
-      fixed.root.updateMatrixWorld(true);
-      catSpheres(mover, s1);
-      catSpheres(fixed, s2);
-      const a = s1.find((q) => q.kind === 'head');
-      const b = s2.find((q) => q.kind === 'head');
-      if (!a || !b) return;
-      const gx = b.x - a.x;
-      const gz = b.z - a.z;
-      const hd = Math.hypot(gx, gz) || 1;
-      const gap = Math.hypot(gx, b.y - a.y, gz) - a.r - b.r - 0.004;
-      if (Math.abs(gap) < 0.003) return;
-      mover.pos.x += (gx / hd) * gap;
-      mover.pos.z += (gz / hd) * gap;
-    }
+
+  let releaseNoses;
+  function nose(cat,out) {
+    const r = cat.rig;
+    return r.nose.localToWorld(out.set(0,-.269*r.dims.headR,1.604*r.dims.headR));
   }
 
   // ==========================================================================================================================
@@ -1110,7 +1120,12 @@ export function createAutumnB(g, h) {
     // the cats ahead along the path (side by side, or her off at a run), the legs and the torch after them
     const path = (dx) => [{ x: 3.4 + dx, z: 25.7 }, { x: 2.05 + dx, z: 24.4 }, { x: 1.85 + dx, z: 21.2 }];
     const walk = async (c, dx, speed) => {
-      for (const q of path(dx)) await c.goTo(q.x, q.z, { ghost: true, speed, tol: 0.15 });
+      // Cancelling a walk resolves goTo. Don't start the next waypoint
+      // after a chapter restart or the cut to the bed.
+      for (const q of path(dx)) {
+        await W(c.goTo(q.x, q.z, { ghost: true, speed, tol: 0.15 }));
+        if (state.beat !== '13 walk home') return;
+      }
     };
     walk(pip, -0.38, st === 'ahead' ? 2.4 : 1.0);
     await W(g.wait(0.3));
@@ -1181,8 +1196,18 @@ export function createAutumnB(g, h) {
       phoebus.anim.update(1 / 30, 0);
       pip.anim.update(1 / 30, 0);
     }
+    // Place both actors on the cushion before sampling contact. Repeating
+    // the head/chest corrections on each lick can walk both cats off the bed.
+    phoebus.update(0);
+    pip.update(0);
+    const cx = (phoebus.pos.x + pip.pos.x) / 2;
+    const cz = (phoebus.pos.z + pip.pos.z) / 2;
     lookAtHer();
     solveWash();
+    const dx = cx - (phoebus.pos.x + pip.pos.x) / 2;
+    const dz = cz - (phoebus.pos.z + pip.pos.z) / 2;
+    for (const cat of [phoebus, pip]) cat.setPos(cat.pos.x + dx, cat.pos.z + dz);
+    lookAtHer();
     {
       // (the shot keeps its direction, centred between the two of them where they now are, side by side: on where they stand, a little
       // toward where they face, which does not depend on the pose the last scene left them in)
@@ -1223,7 +1248,6 @@ export function createAutumnB(g, h) {
       washing = true;
       for (let i = 0; i < n; i++) {
         lookAtHer();
-        solveWash();
         await phoebus.play('lickHead', { dur: 3.4 });
       }
       washing = false;
@@ -1359,7 +1383,7 @@ export function createAutumnB(g, h) {
     if (startBeat === 15) ui.fade(1, 0);
     g.save.complete(); // (the chapter is done: the saved game no longer resumes inside it)
     snd.music.stinger('chapterEnd');
-    ui.showEndCard(story.epilogue[style()], tallyText(), nextBuilt(g.chapterDef.id));
+    ui.showEndCard(tallyText(), nextBuilt(g.chapterDef.id));
     state.beat = '15 end card';
     g.setMode('end');
     void W;

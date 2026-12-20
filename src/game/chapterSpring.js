@@ -167,7 +167,7 @@ export function createChapter(g) {
   }
 
   /** Full conversation: intro, three-way choice, outcome. Returns the chosen style. */
-  async function converse(W, key, { camDir, pre, introHooks, outcomeHooks, beforeChoice, noFace } = {}) {
+  async function converse(W, key, { camDir, pre, introHooks, outcomeHooks, beforeChoice, onChoice, noFace } = {}) {
     const conv = story.conversations[key];
     enterConvo(camDir);
     if (pre) await W(pre());
@@ -179,7 +179,8 @@ export function createChapter(g) {
     }
     const idx = await W(dlg.choose(conv.options));
     const opt = conv.options[idx];
-    recordChoice(opt.style);
+    if (onChoice) onChoice();
+    recordChoice(key, opt.style);
     await playLines(W, opt.outcome, outcomeHooks && outcomeHooks[opt.style]);
     dlg.hide();
     await settle(W);
@@ -226,8 +227,11 @@ export function createChapter(g) {
     }
     phoebus.heading = 0;
     if (n <= 1) {
-      phoebus.setPos(S.x, S.z, 0);
-      pip.setPos(L.flap.x, L.flap.z - 0.15, 0);
+      phoebus.setPos(S.x, S.z, -0.5);
+      phoebus.look(.15, .12);
+      pip.setPos(L.flap.x, L.flap.z + .06, 0);
+      pip.look(.22, -.31);
+      world.flap.angle = 2.78;
       return;
     }
     if (n >= 6) {
@@ -286,7 +290,9 @@ export function createChapter(g) {
     }
     // ---- 0. title, then the opening ----
     if (startBeat === 0) {
-      // title + opening: the house stage (looking toward the house), no conversation cut
+      // Stay at cat height until the tail chase needs room. The follow camera
+      // then takes over for free play, with both cats still facing the garden.
+      cam.setShot({ pos: [.18, .94, -8.75], look: [.53, .74, -10.85], fit: true, snap: true });
       state.beat = 'title';
       if (title) {
         ui.fade(0, 1200);
@@ -315,10 +321,11 @@ export function createChapter(g) {
       state.beat = 'opening';
       snd.music.play('spring', { fade: 2 });
       snd.amb('springMorning');
-      await W(g.wait(0.7));
+      await W(g.wait(0.25));
       await playLines(W, story.opening, {
         3: async () => {
           // He notices his own tail. He attacks it. He loses.
+          cam.setShot({ pos: [.28, 1.38, -7.83], look: [.63, .32, -10.86], fit: true, rate: 3.5 });
           pip.express('curious');
           const spin = phoebus.play('tailChase');
           await g.wait(3.4);
@@ -342,9 +349,20 @@ export function createChapter(g) {
       setBeat('1 catflap', 'Tap Pip at the cat flap', { x: 0.1, z: -10.95 }, 'Pip');
       await W(g.waitFor(() => g.mode === 'play' && near(phoebus, 0.1, -11.0) < 1.0));
       const style = await converse(W, 'catflap', {
-        camDir: { x: 1, z: 0.55 },
-        pre: () => phoebus.goTo(0.85, -10.95, { face: Math.PI - 0.6, tol: 0.1 }),
+        camDir: { x: -1, z: 0.92 },
+        pre: () => {
+          cam.setShot({ pos: [-1.28, .91, -9.5], look: [.33, .24, -11.39], fit: true, rate: 4 });
+          pip.look(.24, -.31);
+          phoebus.look(.34, .49);
+          return phoebus.goTo(.85, -10.95, { face: Math.PI - .6, tol: .1 });
+        },
         introHooks: { 0: () => pip.express('curious'), 2: () => pip.express('worried') },
+        onChoice: () => {
+          // Once she emerges she can run in either direction.
+          pip.look(0, 0);
+          phoebus.look(0, 0);
+          cam.clearShot();
+        },
         outcomeHooks: {
           beside: {
             0: async () => {
@@ -389,7 +407,7 @@ export function createChapter(g) {
         },
       });
       // one smooth authored move from the conversation camera to the down-garden stage (no player control yet)
-      cam.setStage(BEAT_STAGE.default, 3.2);
+      cam.setStage(BEAT_STAGE.default, 1.9);
       exitConvo();
       resumeFollow(style);
     } else if (startBeat >= 2) resumeFollow();
@@ -402,7 +420,26 @@ export function createChapter(g) {
       const T = L.trough;
       await converse(W, 'waterbutt', {
         pre: async () => {
-          pip.express('curious');
+          // A promise every player hears before Pip has to find him in Autumn.
+          await Promise.all([
+            phoebus.goTo(2.48, -7.3, { speed: 2.1, tol: 0.12, face: -Math.PI / 2 }),
+            pip.goTo(1.12, -7.4, { speed: 3.2, tol: 0.12, face: Math.PI / 2 }),
+          ]);
+          cam.setShot({ pos: [1.8, 0.85, -9.7], look: [1.8, 0.46, -7.35], fit: true });
+          pip.express('worried');
+          phoebus.look(-.19, .32);
+          pip.look(.21, -.41);
+          await playLines(W, story.lost, {
+            2: () => pip.express('curious'),
+            3: () => {
+              phoebus.look(0.6, 0.15);
+              phoebus.anim.slowBlink();
+            },
+          });
+          dlg.hide();
+          cam.clearShot();
+          phoebus.look(0, 0);
+          pip.look(0, 0);
           await Promise.all([
             phoebus.goTo(T.x - T.hw - 1.2, T.z - 1.15, { face: Math.PI / 2 }),
             (async () => {
@@ -728,19 +765,14 @@ export function createChapter(g) {
           ahead: {
             0: async () => {
               phoebus.express('content');
-              phoebus.goTo(F.x, F.z + 0.5, { speed: 2.4, tol: 0.1 }).then(() => {
-                phoebus.face(Math.PI / 2);
-                phoebus.mode = 'flop';
-              });
-              await pip.goTo(F.x, F.z - 0.5, { speed: 3, tol: 0.1 });
-              pip.face(Math.PI / 2);
-              pip.mode = 'flop';
+              await Promise.all([
+                phoebus.goTo(F.x - 0.6, F.z + 0.2, { speed: 2.4, tol: 0.1, face: Math.PI - 0.6 }),
+                pip.goTo(F.x + 0.4, F.z - 0.15, { speed: 3, tol: 0.1, face: Math.PI + 0.4 }),
+              ]);
+              phoebus.mode = pip.mode = 'sit';
               pip.express('sleepy');
             },
-            1: () => {
-              pip.express('asleep');
-              g.zzz.start(() => ({ x: pip.pos.x, y: 0.55, z: pip.pos.z }));
-            },
+            1: () => pip.play('yawn', { dur: 1.9 }),
           },
           beside: {
             0: async () => {
@@ -781,7 +813,7 @@ export function createChapter(g) {
           settleContact(pip, phoebus, phoebus.pos.x - pip.pos.x, phoebus.pos.z - pip.pos.z);
         }
         T().lean(true);
-        T().found('firstPurr');
+        T().found('firstPurr', { quiet: true });
         await TS().firstPurr(sayer(W, tender.moments.firstPurr.lines), waiter(W));
         dlg.hide();
       }
@@ -812,13 +844,14 @@ export function createChapter(g) {
     } else await TS().faceFlank(flank, waiter(W));
     await playLines(W, story.ending.slice(0, 2), {
       0: async () => {
-        // Pip falls asleep against his side: she turns along him and lies down against his flank, heavy-eyed
+        // She settles against his side, still just awake.
         T().knead(false);
         pip.anim.eyesShut = 0;
         pip.express('sleepy');
         pip.mode = 'stand';
         const spot = contactSpot(phoebus, pip, flank, 0.06, phoebus.pos.x, phoebus.pos.z, phoebus.heading);
-        await T().comeTo(spot.x, spot.z, { speed: 1.0, tol: 0.04 });
+        // Bring her cheek level with his, rather than behind his shoulder.
+        await T().comeTo(spot.x + .22*Math.sin(phoebus.heading), spot.z + .22*Math.cos(phoebus.heading), { speed: 1.0, tol: 0.04 });
         pip.face(phoebus.heading);
         await g.wait(0.6);
         pip.mode = 'lie';
@@ -840,13 +873,10 @@ export function createChapter(g) {
     // the slow blink she does not know she has done; "There it is."
     await TS().endingBlink(sayer(W, tender.blink.spring.ending), waiter(W));
     dlg.hide();
-    cam.clearShot();
-    g.zzz.start(() => ({ x: pip.pos.x, y: 0.5, z: pip.pos.z }));
     // He doesn't move for an hour.
     await playLines(W, story.ending.slice(2), {
       0: () => {
         phoebus.express('content');
-        g.drift(1, 7);
         g.warm(1, 7);
       },
     });
@@ -854,16 +884,18 @@ export function createChapter(g) {
     await settle(W);
     await W(g.wait(2.2));
     // Goodnight anyway: the very last thing
-    g.zzz.stop();
-    T().found('goodnight');
+    T().found('goodnight', { quiet: true });
     await TS().goodnight(sayer(W, tender.moments.goodnight.lines), waiter(W));
+    g.zzz.start(() => ({ x: pip.pos.x, y: 0.5, z: pip.pos.z }));
+    cam.clearShot();
+    g.drift(1, 5);
     dlg.hide();
     await settle(W);
     await W(g.wait(3.2));
     await W(ui.fade(1, 1800)); // (a run that was stopped during the fade must not go on to the end card)
     g.save.complete();
     snd.music.stinger('chapterEnd');
-    ui.showEndCard(story.epilogue[leadingStyle()], tallyText(), nextBuilt(g.chapterDef.id));
+    ui.showEndCard(tallyText(), nextBuilt(g.chapterDef.id));
     state.beat = '7 end card';
     g.setMode('end');
   }

@@ -1,29 +1,64 @@
 import * as THREE from 'three';
+import { solveLimbs } from './limbs.js';
 import { buildCat } from './buildCat.js';
 import { CatAnimator } from './animate.js';
-import { angDiff, clamp, damp } from '../util/geo.js';
+import { angDiff, clamp, damp, getBlobTexture } from '../util/geo.js';
 import { stepAgent } from '../game/nav.js';
 import { LAYOUT } from '../world/layout.js';
 import { cap2, bodyPushOut } from '../game/volumes.js';
 
-let blobTexture = null;
-function getBlobTexture() {
-  if (blobTexture) return blobTexture;
-  const c = document.createElement('canvas');
-  c.width = c.height = 64;
-  const g = c.getContext('2d');
-  const grad = g.createRadialGradient(32, 32, 2, 32, 32, 31);
-  grad.addColorStop(0, 'rgba(20,30,20,0.5)');
-  grad.addColorStop(0.55, 'rgba(20,30,20,0.24)');
-  grad.addColorStop(1, 'rgba(20,30,20,0)');
-  g.fillStyle = grad;
-  g.fillRect(0, 0, 64, 64);
-  blobTexture = new THREE.CanvasTexture(c);
-  blobTexture.colorSpace = THREE.SRGBColorSpace;
-  return blobTexture;
+const _v = new THREE.Vector3();
+const _shadow = new THREE.Matrix4();
+const _toRoot = new THREE.Matrix4();
+
+// A wrist can turn through ninety degrees while the sole target stays
+// still. Project the toe envelope onto gravity in the final foot pose.
+function heelHeight(leg) {
+  const { foot, outline } = leg.userData;
+  const e = foot.children[0].matrixWorld.elements;
+  let y = Infinity;
+  for(let i=0; i<outline.length; i+=3)
+    y = Math.min(y, e[1]*outline[i] + e[5]*outline[i+1] + e[9]*outline[i+2]);
+  return e[13]+y;
 }
 
-const _v = new THREE.Vector3();
+// Project the base mesh and the active morphs onto gravity, reconstructing
+// only the winning world point. This is the same affine blend as Three's
+// getVertexPosition for the absolute, float32 targets on the cat meshes.
+// When lying down, both cats can be resting on a single guard hair.
+const sources = new Array(5);
+const weights = new Float64Array(5);
+function clearance(mesh, hAt, stride = 1, count = mesh.geometry.attributes.position.count) {
+  const e = mesh.matrixWorld.elements;
+  const x = e[1], y = e[5], z = e[9];
+  const geo = mesh.geometry;
+  const targets = geo.morphAttributes.position;
+  const skin = geo.attributes.position.array;
+  let active = 0, base = 1;
+  if (targets) {
+    for (let i = 0; i < targets.length; i++) {
+      const w = mesh.morphTargetInfluences[i];
+      if (!w) continue;
+      sources[active] = targets[i].array;
+      weights[active++] = w;
+      base -= w;
+    }
+  }
+  let bottom = Infinity, vertex = 0;
+  for (let i = 0; i < count * 3; i += stride * 3) {
+    let h = base * (x * skin[i] + y * skin[i + 1] + z * skin[i + 2]);
+    for (let j = 0; j < active; j++) {
+      const a = sources[j];
+      h += weights[j] * (x * a[i] + y * a[i + 1] + z * a[i + 2]);
+    }
+    if (h < bottom) {
+      bottom = h;
+      vertex = i;
+    }
+  }
+  mesh.getVertexPosition(vertex / 3, _v).applyMatrix4(mesh.matrixWorld);
+  return bottom + e[13] - hAt(_v.x, _v.z);
+}
 
 /**
  * A cat in the world: position, heading, path-following movement (nav grid + A*), a task queue
@@ -36,7 +71,7 @@ export class CatActor {
     this.rig = buildCat(appearance);
     this.anim = new CatAnimator(this.rig);
     this.anim.onPlay = (n, o) => game.onCatAction && game.onCatAction(this, n, o);
-    this._ph = 0;
+    this._strikes = [-1, -1];
     this.bodyScale = 1; // growth between chapters (Pip)
     this.area = 'garden';
     this.root = this.rig.root;
@@ -79,12 +114,14 @@ export class CatActor {
     this._tailCurl = 0;
     this.soles = [0, 0, 0, 0];
 
-    const blob = new THREE.Mesh(
-      new THREE.PlaneGeometry(appearance.dims.shadowR * 2.2, appearance.dims.shadowR * 2.2),
-      new THREE.MeshBasicMaterial({ map: getBlobTexture(), transparent: true, depthWrite: false, opacity: 0.8, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 })
+    // One draw for the body shadow and four smaller contact shadows.
+    const blob = new THREE.InstancedMesh(
+      new THREE.PlaneGeometry(1, 1).rotateX(-Math.PI / 2),
+      new THREE.MeshBasicMaterial({ map: getBlobTexture(), transparent: true, depthWrite: false, opacity: 0.8, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 }),
+      5
     );
-    blob.rotation.x = -Math.PI / 2;
-    blob.position.y = 0.07; // (above the path stones, which stand 0.06 off the lawn: the soft shadow is a decal and must not be cut by them)
+    blob.frustumCulled = false;
+    blob.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
     blob.renderOrder = 2;
     this.root.add(blob);
     this.blob = blob;
@@ -109,9 +146,27 @@ export class CatActor {
       const d = {};
       for (const key of Object.keys(this.rig.dims)) d[key] = typeof this.rig.dims[key] === 'number' ? this.rig.dims[key] * k : this.rig.dims[key];
       d.k = k;
+      d.headR *= this.rig.head.scale.x;
+      d.bodyW *= 1 - .093 * this.rig.age;
+      d.bodyL *= 1 + .056 * this.rig.age;
+      d.legLen *= 1 + .126 * this.rig.age;
       this._dimsK = d;
     }
     return this._dimsK;
+  }
+
+  setGrowth(k) {
+    this.bodyScale = k;
+    const rig = this.rig;
+    const age = rig.age = Math.max(0, Math.min(1, (k - 1) / .9));
+    // From round kitten to gangly adolescent. Geometry stays in the same
+    // head coordinate system for the mouth, markings and carried objects.
+    rig.head.scale.set(1 - .204 * age, 1 - .213 * age, 1 - .167 * age);
+    for (const ear of rig.ears) ear.scale.setScalar(1 - .096 * age);
+    this._dimsK = null;
+    this.radius = 0.18 * k;
+    this.anim.eyeSize = 1 - .126 * age;
+    this.root.scale.setScalar(k);
   }
 
   setPos(x, z, heading) {
@@ -261,7 +316,6 @@ export class CatActor {
   update(dt) {
     // a cat going through the hole in the fence is in whichever area it is physically in (set by chapterSummer's `through`)
     if (this.crossing && this.game.areas.allot) this.area = this.pos.z > this.crossing ? 'allot' : 'garden';
-    const world = this.game.world;
     const col = this.col;
 
     if (this.tp) {
@@ -293,6 +347,7 @@ export class CatActor {
 
     const px = this.pos.x;
     const pz = this.pos.z;
+    const beforeTurn = this.heading;
     if (want) {
       const r = stepAgent(this, dt, want);
       this.arrived = r.arrived;
@@ -311,6 +366,8 @@ export class CatActor {
         this.heading += clamp(ad, -m, m);
       }
     }
+    const turn = angDiff(beforeTurn, this.heading) / Math.max(dt,.001);
+    this.anim.corner = damp(this.anim.corner, clamp(turn/4,-1,1), 8, dt);
     const ghost = want && want.free;
     const inDoorway = this.navKey === 'pip' && this.pos.z < -11.4 && Math.abs(this.pos.x) < 0.45;
     if (!ghost && this.collide) col.resolve(this.pos, this.radius, !inDoorway);
@@ -443,19 +500,31 @@ export class CatActor {
     }
     this.anim.perch = this.supportY !== null ? 1 : 0;
     this.anim.update(dt, this.fwd);
-    // a footfall every half gait cycle, as a front paw lands (at the front of its swing, a quarter cycle on from the gait's
-    // zero), asked for early by the sound's lead so that it is heard as the paw touches down
-    {
-      const rate = dt > 0 ? Math.max(0, (this.anim.phase - (this._phPrev ?? this.anim.phase)) / dt) : 0;
-      this._phPrev = this.anim.phase;
-      const lead = this.game.soundLead ? this.game.soundLead() : 0;
-      const ph = Math.floor((this.anim.phase + Math.min(1.2, rate * lead) - Math.PI / 2) / Math.PI);
-      if (ph !== this._ph) {
-        this._ph = ph;
-        if (this.speed > 0.35 && this.visibleScale > 0.5 && this.game.onFootfall) this.game.onFootfall(this);
-      }
+    // The forepaws land half a stride apart at a walk, but close together
+    // in a bound. Use each actual gait offset and schedule for audio latency.
+    const rate = dt > 0 ? Math.max(0, (this.anim.phase - (this._phPrev ?? this.anim.phase)) / dt) : 0;
+    this._phPrev = this.anim.phase;
+    const lead = this.game.soundLead ? this.game.soundLead() : 0;
+    // Gait phase continues through the braking glide as the paw returns
+    // under the shoulder. That settling motion has no fresh footfall.
+    const settling = this.fwd < this.speed && this.remaining < this.radius * .7;
+    const braking = clamp((this.speed - this.fwd) / .75, 0, 1);
+    for (let i = 0; i < 2; i++) {
+      // In a bound the toes reach full extension just before the
+      // shoulder passes over the paw.
+      const extension = (.21 + .48 * braking) * this.anim.run;
+      const phi = this.anim.phase + this.anim.offs[i] + extension + Math.min(1.2, rate * lead);
+      const stride = Math.floor((phi - Math.PI*.5)/(Math.PI*2));
+      const last = this._strikes[i];
+      this._strikes[i] = stride;
+      if (stride > last && !settling && this.speed > .35 && this.visibleScale > .5) this.game.onFootfall?.(this);
     }
 
+    this.placeRig();
+  }
+
+  placeRig() {
+    const world = this.game.world;
     // ground contact: lift the whole cat so its lowest contact (a paw sole or the belly) rests exactly on the ground
     this.root.position.set(this.pos.x, 0, this.pos.z);
     this.root.rotation.y = this.heading + this.anim.pose.spin;
@@ -470,6 +539,7 @@ export class CatActor {
       this.root.position.y = this.lift + this.airY;
       this.groundY = this.supportY !== null ? this.supportY : world.heightAt(this.pos.x, this.pos.z);
     }
+    if (this.root.visible && this.visibleScale > .001) solveLimbs(this);
   }
 
   _contact(world) {
@@ -482,9 +552,11 @@ export class CatActor {
     for (let pass = 0; pass < 2; pass++) {
       lowest = 1e9;
       for (let i = 0; i < 4; i++) {
-        _v.set(0, -d.legLen - d.legR * 0.25, d.legR * 0.55);
-        legs[i].localToWorld(_v);
-        const c = _v.y - hAt(_v.x, _v.z);
+        const leg = legs[i], paw = leg.userData.paw;
+        paw.scale.y = 1 / Math.max(.05, leg.scale.y);
+        paw.updateMatrixWorld(true);
+        _v.setFromMatrixPosition(paw.matrixWorld);
+        const c = heelHeight(leg) - hAt(_v.x, _v.z);
         this.soles[i] = c;
         if (c < lowest) lowest = c;
       }
@@ -503,30 +575,42 @@ export class CatActor {
       if (!moved) break;
       this.root.updateMatrixWorld(true);
     }
-    // belly: lowest point of the body ellipsoid
-    const m = this.rig.body.matrixWorld.elements;
-    const rx = d.bodyW, ry = d.bodyH, rz = d.bodyL;
-    _v.set(0, d.bodyH * 0.7, 0.62 * d.bodyL);
-    this.rig.body.localToWorld(_v);
-    const ext = Math.sqrt((m[1] * rx) ** 2 + (m[5] * ry) ** 2 + (m[9] * rz) ** 2);
-    const belly = _v.y - ext * 0.97 - hAt(_v.x, _v.z);
-    this.belly = belly;
-    if (belly < lowest) lowest = belly;
-    // on his back (the Kick) the head and ears are underneath too
-    if (this.anim.pose.kick > 0.05) {
-      const hr = d.headR;
-      _v.set(0, 0, hr * 0.3);
-      this.rig.head.localToWorld(_v);
-      const hb = _v.y - hr * 0.95 * this.root.scale.y - hAt(_v.x, _v.z);
-      if (hb < lowest) lowest = hb;
-      for (const ear of this.rig.ears) {
-        _v.set(0, d.earH * 0.9, 0);
-        ear.localToWorld(_v);
-        const eb = _v.y - hAt(_v.x, _v.z);
-        if (eb < lowest) lowest = eb;
-      }
+    const a = this.anim;
+    const low = a.lie + a.flop + a.curl + a.pose.kick > .01 || (a.busy && this.airY === 0);
+    const body = this.rig.body;
+    // A coarse ring sample is enough to rule out contact. Close to the
+    // floor a rolling cat can land on the fringe between two samples.
+    const margin = .05 * this.root.scale.y;
+    this.belly = clearance(body, hAt, low ? 5 : 19, body.userData.skinVertices);
+    if (this.belly < lowest + margin) this.belly = clearance(body, hAt);
+    lowest = Math.min(lowest, this.belly);
+    if (low || this.rig.head.matrixWorld.elements[13] - lowest < this.dims.headR * 1.72) {
+      const { headMesh, nose, ears } = this.rig;
+      if (clearance(headMesh, hAt, 29) < lowest + margin) lowest = Math.min(lowest, clearance(headMesh, hAt));
+      lowest = Math.min(lowest, clearance(nose, hAt));
+      for (const ear of ears) lowest = Math.min(lowest, clearance(ear.children[0], hAt));
     }
     // lowest is measured with the root at y=0, so this lift puts it on the ground
     this.lift = -lowest;
+
+    // Project the contact shadow onto the actual support plane.
+    const k = this.root.scale.y;
+    this.blob.visible = this.airY < 0.12 && this.rigY === null && Math.abs(this.tiltX) < .05;
+    _toRoot.copy(this.root.matrixWorld).invert();
+    const r = d.shadowR;
+    // The contact shadow belongs on the surface. A fixed offset above
+    // the belly lift slices a dark band through the toes in close shots.
+    const floor = hAt(this.pos.x, this.pos.z) - this.lift;
+    this.blob.setMatrixAt(0, _shadow.makeScale(1.86*r, 1, 2.6*r).setPosition(0, (floor+.006)/k, 0));
+    for (let i = 0; i < legs.length; i++) {
+      const leg = legs[i];
+      _v.set(0, -d.legLen - .25*d.legR, .55*d.legR).applyMatrix4(leg.matrixWorld).applyMatrix4(_toRoot);
+      const gap = this.soles[i] - lowest;
+      const size = d.legR * 5.9 * clamp(1 - gap / (.14*k),0,1);
+      const y = (hAt(leg.userData.paw.matrixWorld.elements[12],leg.userData.paw.matrixWorld.elements[14]) - this.lift + .003)/k;
+      _shadow.makeScale(size,1,size*1.35).setPosition(_v.x,y,_v.z);
+      this.blob.setMatrixAt(i+1, _shadow);
+    }
+    this.blob.instanceMatrix.needsUpdate = true;
   }
 }

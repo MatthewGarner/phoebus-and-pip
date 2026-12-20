@@ -18,7 +18,7 @@ export class Input {
     this.ndc = new THREE.Vector2();
     this.plane = new THREE.Plane(new THREE.Vector3(0, 1, 0), 0);
     this.hit = new THREE.Vector3();
-    this._want = { x: 0, z: 0, speed: 0, tol: 0.08, arrive: 3.2 };
+    this._want = { x: 0, z: 0, speed: 0, tol: 0.09, arrive: 4.1, turnRate: 8 };
     this.lastTap = { t: -1e9, x: 0, y: 0 };
     this.onHotspot = null; // (hotspot) => void, set by the chapter
     this.override = null; // (groundPoint|null, px, py) => void: while the game mode is 'weave', every tap goes here
@@ -249,12 +249,17 @@ export class Input {
   _set(o, marker) {
     const g = this.game;
     const P = g.player.pos;
-    const far = Math.hypot(o.x - P.x, o.z - P.z) > 9;
+    const far = Math.hypot(o.x - P.x, o.z - P.z) > 5.5;
     o.trot = o.trot || far;
     o.state = 'walk';
     o.t = 0;
     this.order = o;
+    // A deliberate retap, even a few cm away, supersedes the old route.
+    // The navigation cache's 35 cm tolerance is for moving follow targets.
+    g.player.pathPts = null;
+    g.player._near = 0;
     g.player.faceTarget = null;
+    if (g.cam.panned > .01) g.cam.glideBack();
     if (marker) g.destMarker.set(o.x, o.z);
     g.cam.dest = { x: o.x, z: o.z };
   }
@@ -274,12 +279,16 @@ export class Input {
     const P = g.player;
     o.t += dt;
     if (o.state === 'walk') {
-      if (P.arrived && P.remaining < 0.2 && o.t > 0.1) {
+      // A ground tap is complete once the remaining glide (speed / deceleration)
+      // fits inside the target. Wait for a full stop before starting a scene.
+      const coasting = !o.face && P.remaining < this._want.tol && P.fwd / P.decel < this._want.tol;
+      if (o.started && (coasting || (P.arrived && P.remaining < 0.2))) {
         o.state = 'turn';
         o.tt = 0;
         if (o.face) P.faceToward(o.face.x, o.face.z);
         g.destMarker.arrive();
       } else {
+        o.started = true;
         const w = this._want;
         w.x = o.x;
         w.z = o.z;

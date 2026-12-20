@@ -27,6 +27,13 @@ export const opening = [
   { who: 'thought', text: 'She arrived yesterday in a cardboard box. I have sat in the box, so the box is now mine. Nobody has explained what happens to the contents.' },
 ];
 
+export const lost = [
+  { who: 'pip', text: 'What do I do if I get lost?' },
+  { who: 'phoebus', text: 'Sit down and make a noise. Someone will come.' },
+  { who: 'pip', text: 'Will you come?' },
+  { who: 'phoebus', text: '...I said someone.' },
+];
+
 export const conversations = {
   catflap: {
     intro: [
@@ -49,7 +56,7 @@ export const conversations = {
         text: 'Race you to the water butt.',
         outcome: [
           { who: 'pip', text: 'What\'s a water butt?' },
-          { who: 'phoebus', text: 'Lose, and you\'ll never find out.' },
+          { who: 'phoebus', text: 'I\'ll tell you when you beat me.' },
           { who: 'action', text: 'Pip shoots out of the cat flap, overshoots the doorstep, and falls over.' },
           { who: 'pip', text: 'I\'m winning!' },
         ],
@@ -212,7 +219,7 @@ export const conversations = {
         text: 'First one asleep wins.',
         outcome: [
           { who: 'pip', text: 'I\'m going to win. I\'m so good at—' },
-          { who: 'action', text: 'She is asleep before the end of the sentence.' },
+          { who: 'action', text: 'The rest of the sentence comes out as a yawn.' },
         ],
       },
       {
@@ -255,18 +262,10 @@ sprinklerAfter.hose = [
 
 // Plays after the sunbeam conversation, for every player.
 export const ending = [
-  { who: 'action', text: 'Pip falls asleep against his side.' },
+  { who: 'action', text: 'Pip tucks her nose against his side.' },
   { who: 'thought', text: 'I have a patrol at four. I have a fence to inspect.' },
   { who: 'action', text: 'He doesn\'t move for an hour.' },
 ];
-
-// One closing line on the end card, keyed by Pip's leading style so far.
-// A tie goes to the style of the most recent choice.
-export const epilogue = {
-  beside: 'Pip is learning that someone will be there.',
-  ahead: 'Pip is learning that the world is a game she can win.',
-  pace: 'Pip is learning that she gets to decide how far.',
-};
 
 export const endCard = {
   heading: 'End of Spring',
