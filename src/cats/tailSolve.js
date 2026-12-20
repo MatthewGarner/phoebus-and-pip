@@ -195,7 +195,7 @@ export function solveTail(cat, dt, others, ground) {
   tail[0].parent.updateWorldMatrix(true, false); // (the chain from the root down to the tail's base: not the whole rig)
   tail[0].updateMatrixWorld(true);
   _o.setFromMatrixPosition(tail[0].matrixWorld);
-  gatherNear(_o.x, _o.z, d.tailLen * k + 0.3, st.near);
+  if (!cat.anim.pet) gatherNear(_o.x, _o.z, d.tailLen * k + 0.3, st.near);
   // sample points: each joint (the clip check's spheres: r = 0.9 tailR, the tip 0.5 tailR) and the middle of each segment
   const S = st.samples;
   if (!S.length) {

@@ -647,6 +647,18 @@ export function startLoop(E, name, D, opts = {}) {
     out.gain.linearRampToValueAtTime(0, t + fade);
     h.stop(t + fade + 0.05);
   };
+  if (name === 'fur') {
+    // A hand moving through the coat. Keep one very soft filtered
+    // noise source per stroke and let its grain follow the hand speed.
+    const h = noiseBed(E, 'bandpass', 980, .42, 0);
+    h.out.connect(D);
+    const update = ({volume}) => {
+      h.out.gain.setTargetAtTime(.019 * volume, c.currentTime, .041);
+      h.flt.frequency.setTargetAtTime(490 + 1270 * volume, c.currentTime, .064);
+    };
+    update(opts);
+    return { update, tick() {}, stop(fade = .095) { fadeStop(h.out, h.src, fade); } };
+  }
   if (name === 'purr') {
     const hs = purrSample(E, D), h = hs || purrNodes(E, D), g = h.out.gain, peak = hs ? 0.2 * PURR_LEVEL : 0.2;
     if (opts.stutter) {

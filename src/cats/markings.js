@@ -28,6 +28,9 @@ const nap = makeNap();
 export function coatMaterial(radius = 0.25, part = 'limb') {
   const mat = lambert();
   mat.userData.coat = true;
+  if (part === 'body' || part === 'face') {
+    mat.userData.touch = { centre: { value: new THREE.Vector4() }, brush: { value: new THREE.Vector3() } };
+  }
   if (part === 'body') mat.userData.comb = { value: new THREE.Vector2() };
   mat.onBeforeCompile = (shader) => {
     shader.uniforms.nap = { value: nap };
@@ -36,6 +39,23 @@ export function coatMaterial(radius = 0.25, part = 'limb') {
     shader.vertexShader = shader.vertexShader
       .replace('#include <common>', '#include <common>\nuniform float radius; varying vec3 vNap;')
       .replace('#include <begin_vertex>', '#include <begin_vertex>\nvNap = position / radius;');
+    // Move the nap with the finger in projected space. This is evaluated
+    // on vertices, retaining the painted markings and existing texture reads.
+    const touch = mat.userData.touch;
+    if (touch) {
+      shader.uniforms.contact = touch.centre;
+      shader.uniforms.drag = touch.brush;
+      shader.vertexShader = 'uniform vec4 contact; uniform vec3 drag; varying float vStroke;\n'
+        + shader.vertexShader.replace('#include <project_vertex>', `#include <project_vertex>
+          vStroke = 0.;
+          if (drag.z > .001) {
+            vec2 delta = (gl_Position.xy/gl_Position.w - contact.xy)*contact.zw;
+            float falloff = max(0.,1.-dot(delta,delta));
+            vStroke = drag.z * falloff * falloff;
+            vNap.xy += vStroke * (.076*drag.xy + .13*delta);
+          }`);
+      shader.fragmentShader = 'varying float vStroke;\n' + shader.fragmentShader;
+    }
     // Work in resting coordinates so a combed strip follows the
     // shoulder as it arches. Re-use the nap and brush texture samples.
     if (part === 'body') {
@@ -93,6 +113,7 @@ export function coatMaterial(radius = 0.25, part = 'limb') {
         `
         float edge = 1.0 - max(0.,dot(normal,normalize(vViewPosition)));
         ${part === 'body' ? 'outgoingLight += vec3(.037,.03,.026)*vComb*max(0.,1.+strokeValue*2.);' : ''}
+        ${touch ? 'outgoingLight += vec3(.097,.064,.027)*vStroke*max(0.,1.+strokeValue*3.);' : ''}
         float velvet=edge*edge*(.16+.84*smoothstep(-.53,.8,normal.y));
         float dark=1.-smoothstep(.025,.4,diffuseColor.r);
         // Cool reflected colour in the shadows and honey on the tips.

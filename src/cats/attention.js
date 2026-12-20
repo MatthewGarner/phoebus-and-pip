@@ -196,21 +196,6 @@ export class Attention {
       lift = dream.lift;
       sniff = 0;
     }
-    const pet = a.pet;
-    if (pet) {
-      const w = pet.pressure, cheek = 1 - 0.7 * pet.back;
-      const stretch = pet.nudge;
-      // Turn the crown against the hand. The ear nearest the finger
-      // folds first. The slow blink follows, a beat behind the lean.
-      turn = (pet.side * (0.53 * cheek + 0.15 * stretch) - a._lookYaw) * w;
-      roll = -pet.side * (0.31 + pet.scratch * 0.22) * w;
-      pitch = -(0.33 * cheek + 0.23 * stretch + a._lookPitch) * w;
-      lift = (0.19 + 0.14 * stretch + 0.058 * Math.sin(g.time * 8)) * w;
-      ear = pet.side * w;
-      blink = smoothstep(0.2, 0.71, w) * (pip && !pet.purring ? 0.42 : 1);
-      sniff = focus = 0;
-      tail = w * Math.sin(g.time * (pip ? 5.3 : 3.4));
-    }
     const rate = pip ? 13 : 8;
     this.turn = damp(this.turn, turn, rate, dt);
     this.pitch = damp(this.pitch, pitch, rate, dt);

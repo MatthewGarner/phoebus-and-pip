@@ -221,6 +221,12 @@ export function solveLimbs(cat) {
       // Using +sin here folded the shoulder back down into a sitting elbow.
       rings[i].p.z -= si * cap;
       rings[i].p.x *= 1 - 0.225 * tuck;
+      if (front && anim.pet) {
+        // A folding wrist mustn't push the shoulder through the bib.
+        const settle = L * (.195+.08*anim.pet.pressure) * sit * sm(.58,.94,u);
+        rings[i].p.y -= si * settle;
+        rings[i].p.z -= co * settle;
+      }
     }
     const size = radius * (1 - 0.139 * rest - (front ? 0.058 : 0.095) * sit);
     if (front) shape.z = size;

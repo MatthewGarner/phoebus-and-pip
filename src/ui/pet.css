@@ -1,0 +1,158 @@
+#ui > .pet-open, .pet-panel button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border: 0;
+  cursor: pointer;
+  pointer-events: auto;
+  color: #fff7e4;
+  border-radius: 40px;
+  min-height: 48px;
+  padding: 0 16px;
+  gap: 7px;
+  background: rgba(32, 36, 44, .84);
+  font: 800 16px 'Nunito', system-ui, sans-serif;
+  touch-action: manipulation;
+}
+#ui > .pet-open {
+  position: absolute;
+  bottom: calc(16px + var(--safe-bottom));
+  right: calc(16px + var(--safe-right));
+  box-shadow: 0 2px 6px #36341822;
+  z-index: 4;
+}
+#ui > .pet-open[hidden], .pet-panel button[hidden] { display: none; }
+#ui:has(.pet-open:not([hidden])) .look-hint { bottom: calc(var(--safe-bottom) + 80px); }
+.pet-open svg, .pet-panel button svg { width: 23px; height: 23px; }
+.pet-open:active, .pet-panel button:active { transform: scale(.96); }
+.pet-open:focus-visible, .pet-panel button:focus-visible { outline: 3px solid #fdbd52; outline-offset: 2px; }
+.pet-panel {
+  position: fixed;
+  width: 100%;
+  height: 100%;
+  max-width: none;
+  max-height: none;
+  padding: 0;
+  border: 0;
+  margin: 0;
+  background: transparent;
+  overflow: hidden;
+  color: #432e29;
+  touch-action: none;
+}
+.pet-panel::backdrop { background: #24263263; }
+.pet-panel.stroking::backdrop { background: transparent; }
+.pet-picker {
+  position: absolute;
+  left: 50%;
+  /* A second tap on Pet must land outside both names. */
+  bottom: min(25vh, calc(82px + var(--safe-bottom)));
+  transform: translateX(-50%);
+  width: min(362px, 92vw);
+  border-radius: 25px;
+  padding: 23px 18px 18px;
+  background: linear-gradient(130deg,#fff9e5,#ffefd3);
+  box-shadow: 0 5px 30px #29191030, inset 0 0 0 2px #edc998;
+}
+.pet-panel h2 { margin: 0 0 16px; text-align: center; font: bold 22px Georgia, serif; }
+.pet-panel .pet-cancel { position: absolute; top: 7px; right: 6px; background: none; color: #703f32; padding: 0 13px; }
+.pet-options { display: flex; gap: 10px; }
+.pet-options button {
+  flex: 1;
+  flex-direction: column;
+  padding: 14px;
+  border-radius: 16px;
+  background: #eee1bd;
+  font-size: 18px;
+  color: #442d25;
+}
+.pet-options button + button { background: #f6d7b9; }
+.pet-options button svg { width: 70px; height: 63px; }
+.pet-view { display: none; }
+.pet-panel.stroking .pet-view { display: block; }
+.pet-panel.stroking .pet-picker { display: none; }
+.pet-pad, .pet-view { position: absolute; inset: 0; }
+.pet-pad {
+  background: linear-gradient(#30252375, transparent 18%, transparent 69%, #261e25bd);
+  cursor: grab;
+  touch-action: none;
+}
+.pet-pad:active { cursor: grabbing; }
+.pet-name {
+  position: absolute;
+  top: calc(var(--safe-top) + 24px);
+  width: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  color: #fff8e0;
+  text-shadow: 0 2px 6px #312a20ad;
+  font: bold clamp(25px, 3.65vh, 35px) Georgia, serif;
+  pointer-events: none;
+}
+.pet-name::before, .pet-name::after {
+  content: '';
+  width: min(10vw, 58px);
+  height: 25px;
+  background: url('./sprig.svg') center / contain no-repeat;
+  filter: drop-shadow(0 1px 2px #60351b70);
+}
+.pet-name::after { transform: scaleX(-1); }
+.pet-panel .pet-sound {
+  position: absolute;
+  top: calc(13px + var(--safe-top));
+  right: calc(12px + var(--safe-right));
+  padding: 0;
+  min-width: 46px;
+  min-height: 46px;
+  background: #25293499;
+  fill: #fff7e4;
+  stroke: #fff7e4;
+}
+.pet-sound .slash, .pet-sound.off .waves { display: none; }
+.pet-sound.off .slash { display: block; }
+.pet-foot {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: calc(20px + var(--safe-bottom));
+  text-align: center;
+  pointer-events: none;
+}
+.pet-tip {
+  font: italic 19px/1.25 Georgia, serif;
+  margin: 0 auto 20px;
+  color: #fff9e6;
+  text-shadow: 0 1px 4px #341d19, 0 1px 11px #341d19;
+}
+.pet-tools { display: flex; justify-content: center; gap: 8px; }
+.pet-tools button { font-size: 15px; padding: 0 clamp(9px, 3vw, 18px); }
+.pet-tools .pet-done { background: #fff2d5; color: #502f26; }
+.pet-fleck { position: absolute; width: 30px; pointer-events: none; animation: pet-float 1s both; filter: drop-shadow(0 1px 2px #8d54336b); }
+@keyframes pet-float {
+  0% { opacity: 0; transform: translate(-50%, 0) scale(.5); }
+  20% { opacity: 1; }
+  100% { opacity: 0; transform: translate(-50%, -48px) scale(1.25) rotate(-12deg); }
+}
+/* Leave space for both ear tips on shorter screens. */
+@media (min-aspect-ratio: 3/4) {
+  .pet-name { width: auto; left: calc(18px + var(--safe-left)); font-size: 24px; }
+  .pet-name::before, .pet-name::after { display: none; }
+}
+@media (max-width: 365px) {
+  .pet-panel h2 { font-size: 18px; }
+  .pet-tools button { padding: 0 10px; font-size: 14px; gap: 4px; }
+  .pet-tools button svg { width: 19px; }
+  .pet-name { font-size: 24px; gap: 6px; }
+  .pet-name::before, .pet-name::after { width: 11vw; }
+  .pet-tip { font-size: 16px; }
+}
+@media (max-height: 520px) {
+  .pet-foot { bottom: max(8px, var(--safe-bottom)); }
+  .pet-name { top: 10px; font-size: 23px; }
+  .pet-tip { font-size: 16px; margin-bottom: 7px; }
+  .pet-tools button { min-height: 44px; }
+  .pet-picker { bottom: min(23vh, calc(100vh - 215px)); }
+}
+

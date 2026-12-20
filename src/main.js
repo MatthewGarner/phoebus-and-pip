@@ -722,11 +722,11 @@ function soundUpdate(dt) {
   const b = game.pip;
   const down = (c) => c.anim.sit + c.anim.lie + c.anim.curl + c.anim.flop > 0.8;
   const settled = !game.purrScripted && down(a) && down(b) && Math.hypot(a.pos.x - b.pos.x, a.pos.z - b.pos.z) < 1.4 && game.chapterDef.id === 'spring' && (/^(5|6)/.test(state.beat) || game.purrOk) && game.mode !== 'end';
-  const purring = settled || game.pet.purring;
+  const purring = settled;
   if (!game.purrScripted && purring !== _purr) {
     _purr = purring;
     if (purring) snd.sfx('purrStart');
-    snd.loop('purr', purring, { volume: game.purrVolume || 0.35, fade: game.pet.purring ? 0.4 : settled ? 1.5 : 0.8 });
+    snd.loop('purr', purring, { volume: game.purrVolume || 0.35, fade: settled ? 1.5 : 0.8 });
   } else if (game.purrScripted) _purr = false;
 }
 let _sprK = null;
@@ -817,6 +817,13 @@ function solveTails(dt) {
   }
 }
 function update(dt) {
+  // A portrait borrows the character's rig. Keep the adventure exactly
+  // where it was, including its timers, camera, AI and queued story beats.
+  if (game.pet.active) {
+    game.pet.update(dt);
+    try { audio.update(dt); } catch { /* Sound is optional. */ }
+    return;
+  }
   game.time += dt;
   for (let i = game.timers.length - 1; i >= 0; i--) {
     const t = game.timers[i];
@@ -861,7 +868,6 @@ function update(dt) {
   }
   updateWet(game, dt);
   game.input.updateHold();
-  game.pet.update(dt);
   game.tender.update(dt);
   game.habits.update(dt);
   game.daydream.update(dt);
@@ -973,7 +979,7 @@ function update(dt) {
   }
   game.zzz.update(dt);
   if (!game.camHold) game.cam.update(dt);
-  // Use the same view as the rendered cats, including the pet zoom.
+  // Use the same view as the rendered cats.
   game.ui.bubbles.update(dt);
   game.hotspots.update(dt);
   updateLookUI(dt);
@@ -1045,21 +1051,8 @@ function updateLookUI(dt) {
     }
     lookUI.hintOn = ready && lookUI.hintT > 0.8;
   } else lookUI.hintOn = false;
-  // Let the first walk teach navigation before inviting a stroke.
-  const readyToPet = play && !lookUI.hintOn && state.hints.look && !state.hints.stroke &&
-    !game.input.order && !game.verbs.isOpen && !game.stage.busy && !game.moments.busy &&
-    !game.tender.sleep && game.cam.canLook() && game.player.speed < 0.1 && game.pipAI.enabled;
-  if (readyToPet || game.pet.active) lookUI.strokeT = (lookUI.strokeT || 0) + dt;
-  if (!state.hints.stroke && (game.pet.active || lookUI.strokeT > 5.5)) {
-    state.hints.stroke = true;
-    game.save.write();
-  }
-  const teachStroke = readyToPet && lookUI.strokeT > 1.8 && !game.pet.active;
-  if (teachStroke !== lookUI.stroke) {
-    lookUI.stroke = teachStroke;
-    ui.lookHint.textContent = teachStroke ? 'Stroke a cat or rub behind an ear' : 'Drag to look around · pinch to zoom';
-  }
-  ui.lookHint.classList.toggle('show', (lookUI.hintOn || teachStroke) && !game.pet.active);
+  ui.lookHint.classList.toggle('show', lookUI.hintOn);
+  game.pet.offer(play);
   // quiet edge markers for sittable things not in the Register yet, off the screen, within 12 m (nearest first, three at most)
   const finds = ui.finds;
   let n = 0;
@@ -1079,6 +1072,7 @@ function updateLookUI(dt) {
       _rect(ui.toasts.el, 6);
       _rect(ui.bookBtn, 8);
       _rect(ui.muteBtn, 8);
+      _rect(game.pet.button, 8);
       _rect(ui.backBtn, 12);
       _rect(ui.lookHint, 8);
     }
@@ -1123,7 +1117,10 @@ function updateLookUI(dt) {
 }
 
 game._step = update;
-game.renderNow = () => renderer.render(scene, camera);
+game.renderNow = () => {
+  if (game.pet.cat) return game.pet.render(renderer);
+  renderer.render(scene, camera);
+};
 const meter = new URLSearchParams(location.search).has('perf') ? createFrameMeter(renderer) : null;
 let last = 0;
 let shadowFrame = 0;
@@ -1149,9 +1146,9 @@ function frame(now) {
   // the shadow pass is most of the overview's cost (the whole garden casts): pinched right out, where every shadow is a few pixels,
   // it is redrawn every fourth frame; otherwise every frame
   shadowFrame = (shadowFrame + 1) % 4;
-  renderer.shadowMap.needsUpdate = !(game.cam && game.cam.zoomE > 0.6) || shadowFrame === 0;
+  renderer.shadowMap.needsUpdate = !!game.pet.cat || !(game.cam && game.cam.zoomE > 0.6) || shadowFrame === 0;
   inLoop = true;
-  renderer.render(scene, camera);
+  game.renderNow();
   inLoop = false;
   meter?.sample(now);
 }
@@ -1179,7 +1176,7 @@ if (debug) {
     /** advance the simulation by `sec` seconds without waiting for animation frames (headless testing) */
     step(sec = 1) {
       for (let t = 0; t < sec; t += 1 / 30) update(1 / 30);
-      renderer.render(scene, camera);
+      game.renderNow();
     },
     /** like step(), but lets promises (the scripted scenes) run between frames: await it */
     async stepAsync(sec = 1) {
@@ -1187,7 +1184,7 @@ if (debug) {
         update(1 / 30);
         await testsMod.tick();
       }
-      renderer.render(scene, camera);
+      game.renderNow();
     },
     stage: game.stage,
     human: game.human,
@@ -1443,7 +1440,7 @@ if (debug) {
       camera.position.set(px, py, pz);
       camera.lookAt(tx, ty, tz);
       camera.updateMatrixWorld();
-      renderer.render(scene, camera);
+      game.renderNow();
     },
     choose(i) {
       game.ui.dialogue.pick(i);

@@ -430,7 +430,7 @@ export const audio = {
   // Introspection for the test page.
   status: () => ({ supported: !failed, ready: !!E, unlocked, state: ctx ? ctx.state : 'none', muted, activeVoices: E ? E.active : 0, music: cur ? cur.name : null, ambience: amb ? amb.name : null }),
   sfxNames: () => SFX_NAMES.slice(),
-  loopNames: () => ['purr', 'sprinkler', 'wind'],
+  loopNames: () => ['purr', 'sprinkler', 'wind', 'fur'],
   voiceNames: () => ['phoebus', 'pip', 'conker', 'human'],
   birdKey,
 };

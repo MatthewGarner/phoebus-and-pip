@@ -70,10 +70,12 @@ function clearance(mesh, hAt, stride = 1, count = mesh.geometry.attributes.posit
  * {x, z, speed, tol?, arrive?} or null; scripted tasks take priority over the controller.
  */
 export class CatActor {
-  constructor(game, appearance, { radius = 0.3, walkSpeed = 2.6, navKey = 'phoebus', turnRate = 6 } = {}) {
+  constructor(game, appearance, { radius = 0.3, walkSpeed = 2.6, navKey = 'phoebus', turnRate = 6, portraitOf = null } = {}) {
     this.game = game;
-    this.rig = buildCat(appearance);
-    this.anim = new CatAnimator(this.rig);
+    // The adventure is suspended during a portrait. Reuse every mesh
+    // and material while keeping the pose and contact solvers independent.
+    this.rig = portraitOf ? portraitOf.rig : buildCat(appearance);
+    this.anim = new CatAnimator(this.rig, portraitOf?.anim);
     this.anim.onPlay = (n, o) => game.onCatAction && game.onCatAction(this, n, o);
     this._strikes = [-1, -1];
     this.bodyScale = 1; // growth between chapters (Pip)
@@ -117,6 +119,11 @@ export class CatActor {
     this._tailT = 0;
     this._tailCurl = 0;
     this.soles = [0, 0, 0, 0];
+
+    if (portraitOf) {
+      this.blob = portraitOf.blob;
+      return;
+    }
 
     // One draw for the body shadow and four smaller contact shadows.
     const blob = new THREE.InstancedMesh(
@@ -573,7 +580,7 @@ export class CatActor {
     const legs = this.rig.legs;
     // Stand starts before the wrists are down. Terrain correction would
     // otherwise stretch both raised forelegs to reach the grass.
-    const planted = this.anim.rim < .02 && this.fwd < 0.5 && !this.anim.busy && (this.anim.mode === 'stand' || this.anim.mode === 'sit');
+    const planted = !this.anim.pet && this.anim.rim < .02 && this.fwd < 0.5 && !this.anim.busy && (this.anim.mode === 'stand' || this.anim.mode === 'sit');
     let lowest = 1e9;
     for (let pass = 0; pass < 2; pass++) {
       lowest = 1e9;
