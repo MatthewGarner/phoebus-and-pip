@@ -12,7 +12,7 @@ export function waterPortrait(cat) {
   const head = cat.rig.head;
   const copies = [];
   function share(source) {
-    if (!source.isMesh) return;
+    if (!source.isMesh || source.name === 'fur') return; // (a ripple this small can't show single hairs)
     const copy = new THREE.Mesh(source.geometry, source.material);
     copy.matrixAutoUpdate = copy.frustumCulled = false;
     copy.morphTargetInfluences = source.morphTargetInfluences;

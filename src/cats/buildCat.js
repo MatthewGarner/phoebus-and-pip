@@ -4,7 +4,7 @@ import { makeLimb, joinLimbs } from './limbs.js';
 import * as THREE from 'three';
 import { GeoBatch, unit, smoothstep as sm, smoothGeo, clamp } from '../util/geo.js';
 import { buildFace } from './face.js';
-import { coatMaterial } from './markings.js';
+import { coatMaterial, comb, grow } from './fur.js';
 
 function leg(app, index, material) {
   const { legLen: L, legR: r, bodyW, bodyL } = app.dims;
@@ -13,7 +13,7 @@ function leg(app, index, material) {
   const front = index < 2;
   const band = legBand?.leg === index ? legBand : null;
   const pivot = new THREE.Group();
-  pivot.position.set((index % 2 ? 1 : -1) * bodyW * 0.57, 0, front ? bodyL * 1.24 : 0);
+  pivot.position.set((index % 2 ? 1 : -1) * bodyW * 0.57, 0, front ? bodyL * (app.dims.foreleg ?? 1.24) : 0);
   const b = new GeoBatch();
   const paw = new THREE.Color(c.paw);
   const tabby = new THREE.Color(c.stripe ?? c.fur);
@@ -37,6 +37,7 @@ function leg(app, index, material) {
           d = Math.max(d, 0.7 - f - 0.117 * outside - 0.167 * Math.max(0, z));
         }
       }
+      if (!c.stripe) return o.setRGB(clamp(0.5 + d / 0.2, 0, 1), 0.76 + 0.24 * sm(-1, 0.61, z), 0); // (see the body)
       const white = sm(-0.031, 0.031, d + 0.008 * Math.sin(18 * x + 43 * f));
       o.setHex(c.fur).lerp(paw, white);
       if (c.stripe) {
@@ -80,8 +81,11 @@ function leg(app, index, material) {
     b.add(unit.sphereLo, c.pad, [s * 0.245 * r, 0.025 * r, 1.266 * r], [0, -s * 0.18, 0], [0.19 * r, 0.052 * r, 0.277 * r]);
     b.add(unit.sphereLo, c.pad, [s * 0.691 * r, 0.043 * r, 0.909 * r], [0, -s * 0.52, 0], [0.172 * r, 0.056 * r, 0.249 * r]);
   }
+  const footVerts = b.parts[0].attributes.position.count;
   const pawMesh = b.mesh(material, { cast: true });
-  sphereShadow(pawMesh, 32, 16, 12, 7);
+  comb(pawMesh.geometry, (x, y, z, i) => { x/=r; y=y/r-.7; z=z/r-.5;
+    return [x, y, z*.24, i < footVerts ? .045*sm(-.45,.1,y) : 0]; }, (x, y, z, i, f) => f.set(0, .15, 1));
+  const footGrid = sphereShadow(pawMesh, 32, 16, 12, 7);
   // Keep the pink pads just proud of the sole. Making both perfectly
   // flat here causes flicker when the cat shows us a paw during a kick.
   const sole = pawMesh.geometry.attributes.position;
@@ -101,6 +105,9 @@ function leg(app, index, material) {
   const footPivot = new THREE.Group();
   pawMesh.position.z = -0.55 * r;
   footPivot.add(pawMesh);
+  const down = grow(pawMesh, footVerts, footGrid, 6);
+  down.position.copy(pawMesh.position);
+  footPivot.add(down);
   ankle.add(footPivot);
   pivot.add(ankle);
   pivot.userData.paw = ankle;
@@ -156,13 +163,16 @@ function buildTail(app, material, torso) {
   geo.setAttribute('color', new THREE.Float32BufferAttribute(colors, 3));
   geo.setAttribute('skinIndex', new THREE.Uint16BufferAttribute(indices, 4));
   geo.setAttribute('skinWeight', new THREE.Float32BufferAttribute(weights, 4));
+  comb(geo, (x, y, z) => { const a = Math.hypot(x,z)||1, t = y/length; return [x/a, z/a, y/(1.05*app.dims.headR), (app.colors.stripe ? 1.05 : 1)*.125*(.45+.55*sm(1.07,.93,t))*sm(-.02,.1,t)]; }, () => {});
   const mesh = new THREE.SkinnedMesh(geo, material);
   mesh.castShadow = true;
-  shadowSurface(mesh, shadowGrid(profile.length - 1, 14, 15, 8, (i,j) => j * profile.length + i, true));
+  const ring = (i, j) => j * profile.length + i;
+  shadowSurface(mesh, shadowGrid(profile.length - 1, 14, 15, 8, ring, true));
   mesh.boundingSphere = new THREE.Sphere(new THREE.Vector3(), length + radius);
   base.add(mesh);
   base.updateMatrixWorld(true);
   mesh.bind(new THREE.Skeleton(tail));
+  base.add(grow(mesh, p.count, { rows: profile.length - 1, cols: 14, at: ring, reverse: true, fine: 1 }, 9));
   base.position.set(0, bodyH, -0.3 * bodyL);
   torso.add(base);
   return tail;
@@ -170,7 +180,7 @@ function buildTail(app, material, torso) {
 
 export function buildCat(app) {
   const d = app.dims;
-  const material = coatMaterial(d.headR);
+  const material = coatMaterial(d.headR, 'limb', 4, !app.colors.stripe);
   const root = new THREE.Group(),
     tilt = new THREE.Group(),
     torso = new THREE.Group();
@@ -178,18 +188,23 @@ export function buildCat(app) {
   tilt.add(torso);
   torso.position.set(0, d.legLen, -0.62 * d.bodyL);
 
-  const mantle = coatMaterial(d.headR, 'body');
+  const ink = app.colors.stripe ? null : [app.colors.fur, app.colors.white].map((c) => new THREE.Color(c));
+  const mantle = coatMaterial(d.headR, 'body', 12, !app.colors.stripe, ink);
   mantle.color = material.color;
   const body = bodyMesh(app, mantle);
-  const limb = coatMaterial(d.headR, 'shaft');
+  const limb = coatMaterial(d.headR, 'shaft', 4, !app.colors.stripe, ink);
   limb.color = material.color;
   const neck = new THREE.Group();
   neck.position.set(0, d.bodyH, 1.5 * d.bodyL);
   const face = buildFace(app, material);
+  // A head drawn smaller sits further forward on the neck: his nose reaches as far as before and the nape stays inside the skull when he curls up.
+  face.head.scale.setScalar(d.headScale ?? 1);
+  face.head.position.set(0, .15, .8).multiplyScalar(d.headR * (1 - (d.headScale ?? 1)));
   neck.add(face.head);
   const legs = [0, 1, 2, 3].map((i) => leg(app, i, material));
   const limbs = joinLimbs(legs, limb, d);
   torso.add(body, neck, ...legs, limbs);
+  torso.add(grow(body, body.userData.skinVertices, body.userData.grid, 13), grow(limbs, limbs.geometry.attributes.position.count, limbs.userData.grid, 7));
   const tail = buildTail(app, material, torso);
   return { root, tilt, torso, body, age: 0, neck, ...face, legs, limbs, tail, material, dims: d };
 }

@@ -172,7 +172,7 @@ export class CatActor {
     const age = rig.age = Math.max(0, Math.min(1, (k - 1) / .9));
     // From round kitten to gangly adolescent. Geometry stays in the same
     // head coordinate system for the mouth, markings and carried objects.
-    rig.head.scale.set(1 - .204 * age, 1 - .213 * age, 1 - .167 * age);
+    rig.head.scale.set(1 - .204 * age, 1 - .213 * age, 1 - .167 * age).multiplyScalar(rig.dims.headScale ?? 1);
     for (const ear of rig.ears) ear.scale.setScalar(1 - .096 * age);
     this._dimsK = null;
     this.radius = 0.18 * k;

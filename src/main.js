@@ -1,3 +1,4 @@
+import { coat } from './cats/fur.js';
 import * as THREE from 'three';
 import './ui/styles.css';
 import { buildGarden } from './world/garden.js';
@@ -1134,6 +1135,7 @@ function frame(now) {
   // A 120 Hz phone needs only every second tick. Allow normal jitter at
   // 60 Hz without accidentally turning a slightly early frame into 30 Hz.
   if (last && now - last < 9.5) return;
+  if (last) coat.pace(now - last);
   const dt = last ? Math.min(0.05, (now - last) / 1000) : 1 / 60;
   last = now;
   if (!game.paused) update(dt);

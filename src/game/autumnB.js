@@ -1314,12 +1314,14 @@ export function createAutumnB(g, h) {
     for (let k = 0; k < 6; k++) {
       meetHead();
       const saved = a.action;
-      a.action = { name: 'lickHead', t: 0.982, dur: 3.4, variant: null, leg: 1, resolve() {} };
-      a.update(0.0001, 0);
-      a.action.t = 0.982;
       const x0 = pip.pos.x;
       const z0 = pip.pos.z;
-      separate3D(pip, phoebus, 1, 0, { bodies: true, margin: 0.004 });
+      // (leaning into the lick, and sat back up at the end of it)
+      for (const t of [1.7, 3.34]) {
+        a.action = { name: 'lickHead', t, dur: 3.4, variant: null, leg: 1, resolve() {} };
+        a.update(0.0001, 0);
+        separate3D(pip, phoebus, 1, 0, { bodies: true, margin: 0.004 });
+      }
       a.action = saved;
       if (Math.hypot(pip.pos.x - x0, pip.pos.z - z0) < 0.002) break;
     }

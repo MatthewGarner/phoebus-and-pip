@@ -1,6 +1,7 @@
 import { shadowGrid, shadowSurface } from './shadow.js';
+import { comb, lay } from './fur.js';
 import * as THREE from 'three';
-import { mulberry, smoothstep as sm } from '../util/geo.js';
+import { smoothstep as sm } from '../util/geo.js';
 
 // Paired section drawings of the same skin from the tail root to the nape.
 // Walking: dorsal Z/Y, ventral Z/Y, half width. Sitting: back Y/Z,
@@ -9,11 +10,11 @@ import { mulberry, smoothstep as sm } from '../util/geo.js';
 const sections = [
   [-0.435, 0.74, -0.435, 0.74, 0, -0.402, -0.16, -0.402, -0.16, 0],
   [-0.395, 1.1, -0.39, 0.34, 0.46, -0.354, -0.46, -0.38, 0.157, 0.71],
-  [-0.239, 1.5, -0.216, -0.12, 0.88, 0.063, -0.655, -0.26, 0.386, 1.02],
-  [0.024, 1.708, 0.021, -0.276, 1, 0.627, -0.675, 0.139, 0.538, 1.08],
-  [0.325, 1.637, 0.325, -0.191, 0.907, 1.03, -0.562, 0.542, 0.57, 0.926],
-  [0.665, 1.548, 0.67, -0.137, 0.811, 1.428, -0.367, 0.973, 0.661, 0.815],
-  [0.975, 1.58, 0.96, -0.167, 0.848, 1.878, -0.179, 1.264, 0.717, 0.863],
+  [-0.239, 1.43, -0.216, -0.06, 0.86, 0.063, -0.655, -0.26, 0.386, 1.02],
+  [0.024, 1.6, 0.021, -0.13, 0.94, 0.627, -0.675, 0.139, 0.538, 1.08],
+  [0.325, 1.62, 0.325, -0.05, 0.86, 1.03, -0.562, 0.542, 0.57, 0.926],
+  [0.665, 1.58, 0.67, -0.08, 0.82, 1.428, -0.367, 0.973, 0.661, 0.815],
+  [0.975, 1.61, 0.96, -0.16, 0.85, 1.878, -0.179, 1.264, 0.717, 0.863],
   // The seated throat curves back under the jaw. Its last rings must
   // end inside the skull even at full yaw, clear of the cheek markings.
   [1.215, 1.7, 1.242, -0.21, 0.94, 2.194, -0.089, 1.476, 0.797, 0.929],
@@ -24,9 +25,26 @@ const sections = [
   [1.731, 1.428, 1.731, 1.428, 0, 2.807, 0.461, 2.807, 0.461, 0],
 ];
 
+// Phoebus full grown: a tucked waist, a chest no wider than his head and a neck that rises out of the shoulders.
+const grown = [
+  [-0.435, 0.74, -0.435, 0.74, 0, -0.402, -0.16, -0.402, -0.16, 0],
+  [-0.395, 1.04, -0.39, 0.4, 0.5, -0.36, -0.5, -0.38, 0.157, 0.86],
+  [-0.239, 1.36, -0.216, 0.14, 0.78, 0.063, -0.76, -0.26, 0.386, 1.22],
+  [0.024, 1.47, 0.021, 0.2, 0.77, 0.627, -0.84, 0.139, 0.538, 1.2],
+  [0.325, 1.46, 0.325, 0.2, 0.71, 1.06, -0.72, 0.542, 0.56, 1.02],
+  [0.665, 1.43, 0.67, 0.13, 0.7, 1.48, -0.5, 0.973, 0.63, 0.86],
+  [0.975, 1.48, 0.96, 0.05, 0.73, 1.93, -0.26, 1.264, 0.68, 0.79],
+  [1.215, 1.61, 1.242, 0.05, 0.73, 2.25, -0.1, 1.52, 0.71, 0.77],
+  [1.38, 1.79, 1.44, 0.22, 0.65, 2.5, 0.03, 1.86, 0.7, 0.72],
+  [1.49, 1.95, 1.61, 0.6, 0.57, 2.68, 0.2, 2.24, 0.72, 0.64],
+  [1.58, 1.99, 1.72, 1.05, 0.52, 2.81, 0.37, 2.6, 0.68, 0.55],
+  [1.655, 1.87, 1.76, 1.42, 0.4, 2.9, 0.52, 2.83, 0.64, 0.38],
+  [1.731, 1.69, 1.731, 1.69, 0, 2.93, 0.58, 2.93, 0.58, 0],
+];
+
 const sides = 56,
   rows = 60;
-function section(t, k) {
+function section(t, k, sections) {
   const i = Math.min(sections.length - 2, Math.floor(t)),
     u = t - i;
   const a = sections[Math.max(0, i - 1)][k],
@@ -45,33 +63,16 @@ export function bodyMesh(app, material) {
     light = new THREE.Color(c.furLight);
   const bar = new THREE.Color(c.stripe ?? c.fur),
     col = new THREE.Color();
+  const form = tabby ? sections : grown;
   const colours = [],
-    indices = [],
-    tufts = [];
-  const random = mulberry(1719);
-  // Keep the tip triangles attached to their own surface patch in every key.
-  for (let i = 0; i < 2460; i++) {
-    const row = 3 + Math.floor(random() * (rows - 6)),
-      j = Math.floor(random() * sides);
-    const bib = row > 35 && Math.cos((j * 2 * Math.PI) / sides) < 0.46;
-    const len = w * (bib ? 0.092 : 0.053) * (0.53 + 0.92 * random());
-    tufts.push({
-      a: row * sides + j,
-      b: row * sides + ((j + 1) % sides),
-      f: random(),
-      len,
-      thick: len * (0.113 + 0.126 * random()),
-      sway: random() - 0.5,
-      hue: 0.89 + random() * 0.21,
-    });
-  }
+    indices = [];
   const sin = Math.sin(0.95),
     cos = Math.cos(0.95);
   function sculpt(pose) {
     const points = [];
     for (let i = 0; i <= rows; i++) {
       const t = (i * (sections.length - 1)) / rows;
-      const sec = sections[0].map((_, k) => section(t, k));
+      const sec = sections[0].map((_, k) => section(t, k, form));
       for (let j = 0; j < sides; j++) {
         const theta = (j * 2 * Math.PI) / sides;
         const top = (1 + Math.cos(theta)) * 0.5,
@@ -91,12 +92,15 @@ export function bodyMesh(app, material) {
             col.lerp(bar, sm(0.39, 0.112, d) * sm(0.29, 0.89, top) * sm(10.7, 8.8, t) * 0.76);
             col.lerp(bar, 0.58 * sm(0.15, 0.039, Math.abs(top - 0.367 + 0.175 * (t - 2.56))) * sm(4.02, 2.83, t));
           }
-          const edge = sm(5.84, 8.31, t + 0.21 * side) * (0.532 + 0.078 * side) * (tabby ? 0.58 : 1);
-          const notch = tabby ? 0 : sm(0.146, 0.041, Math.abs(side + 0.21 - 0.077 * t + 0.369)) * sm(7.26, 6.6, t);
-          const belly = sm(2.86, 3.4, t) * sm(5.24, 4.65, t) * 0.066;
-          const snow =
-            sm(0.032, -0.028, top - Math.max(edge, belly) + 0.021 + scallop + 0.009 * Math.cos(33 * theta)) * (1 - notch);
-          col.lerp(gold, snow).multiplyScalar(0.77 + 0.23 * sm(0.01, 0.39, top));
+          const edge = sm(5.84, tabby ? 8.31 : 9.7, t + 0.21 * side) * (0.532 + 0.078 * side) * (tabby ? 0.58 : 1) + (tabby ? 0 : (0.05 - 0.11 * side) * sm(8, 10, t)); // (the collar runs further round on his right)
+          // The black patch at the foot of his bib, just to his left of centre, that runs on down that leg.
+          const notch = tabby ? 0 : sm(0.12, -0.08, Math.abs(side - 0.1 - 0.13 * (7.4 - t)) - 0.05 - 0.13 * (7.4 - t)) * sm(7.6, 7.1, t) * sm(4.6, 5.4, t);
+          const belly = tabby ? sm(2.86, 3.4, t) * sm(5.24, 4.65, t) * 0.066 : sm(1.2, 2.4, t) * 0.085;
+          const out = top - Math.max(edge, belly) + 0.021 + scallop;
+          const shade = 0.77 + 0.23 * sm(0.01, 0.39, top);
+          // Black and white: how far inside the white, and the shade. The coat draws the edge itself, hair by hair.
+          if (!tabby) col.setRGB(Math.min(THREE.MathUtils.clamp(0.5 - out / 0.24, 0, 1), 1 - notch), shade, 0);
+          else col.lerp(gold, sm(0.032, -0.028, out + 0.009 * Math.cos(33 * theta)) * (1 - notch)).multiplyScalar(shade);
           colours.push(col.r, col.g, col.b);
           if (i < rows) {
             const a = i * sides + j,
@@ -112,6 +116,8 @@ export function bodyMesh(app, material) {
         } else if (pose === 2) {
           // The flank spreads where her ribs settle onto the floor.
           const floor = -0.143 * L - z * 0.141;
+          // His neck comes down off the shoulders when he settles.
+          if (!tabby) y -= h * (0.42 * sm(7, 10.2, t) + 0.1 * sm(4, 7, t) * top);
           y = Math.max(floor, y - 0.096 * h * (1 - top));
           x *= 1 + 0.095 * (1 - top);
           z -= 0.105 * l * sm(7, 11, t);
@@ -133,31 +139,6 @@ export function bodyMesh(app, material) {
     geo.computeVertexNormals();
     const n = geo.attributes.normal,
       normals = Array.from(n.array);
-    const p = new THREE.Vector3(),
-      axis = new THREE.Vector3(),
-      along = new THREE.Vector3(),
-      up = new THREE.Vector3();
-    const positions = geo.attributes.position;
-    for (const { a, b, f, len, thick, sway, hue } of tufts) {
-      p.fromBufferAttribute(positions, a).lerp(axis.fromBufferAttribute(positions, b), f);
-      up.fromBufferAttribute(n, a).lerp(axis.fromBufferAttribute(n, b), f).normalize();
-      along
-        .fromBufferAttribute(positions, a - sides)
-        .sub(axis.fromBufferAttribute(positions, a + sides))
-        .normalize();
-      axis.crossVectors(along, up).normalize();
-      along.addScaledVector(axis, sway * 0.51).addScaledVector(up, 0.22);
-      const index = points.length / 3;
-      if (!pose) indices.push(index, index + 1, index + 2);
-      p.addScaledVector(up, -0.082 * len);
-      for (const v of [-1, 1, 0]) {
-        const dir = v ? axis : along,
-          amount = v ? v * thick : len;
-        points.push(p.x + amount * dir.x, p.y + amount * dir.y, p.z + amount * dir.z);
-        normals.push(up.x, up.y, up.z);
-        if (!pose) for (let k = 0; k < 3; k++) colours.push(colours[a * 3 + k] * hue);
-      }
-    }
     return { p: new THREE.Float32BufferAttribute(points, 3), n: new THREE.Float32BufferAttribute(normals, 3) };
   }
   const skin = sculpt(0),
@@ -171,6 +152,28 @@ export function bodyMesh(app, material) {
   g.morphAttributes.normal = keys.map((k) => k.n);
   const mesh = new THREE.Mesh(g, material);
   mesh.userData.skinVertices = (rows + 1) * sides;
+  mesh.userData.grid = { fine: 1, rows, cols: sides, at: (i, j) => i * sides + j };
+  // Fur runs from the nape to the tail and down the bib. Rows are paired sections, so measure along the back.
+  const back = new THREE.Vector3();
+  const toward = (q) => (x, y, z, i, f) => {
+    const j = i % sides, row = Math.min(rows - 1, Math.max(1, Math.floor(i / sides)));
+    f.fromBufferAttribute(q, (row - 1) * sides + j).sub(back.fromBufferAttribute(q, (row + 1) * sides + j)).normalize();
+  };
+  const R = app.dims.headR, at = [0], q = skin.p;
+  for (let i = 1; i <= rows; i++) {
+    const a = i * sides, b = a - sides, m = sides >> 1;
+    const d = (k) => Math.hypot(q.getX(a+k)-q.getX(b+k), q.getY(a+k)-q.getY(b+k), q.getZ(a+k)-q.getZ(b+k));
+    at.push(at[i-1] + .5 * (d(0) + d(m)));
+  }
+  comb(g, (x, y, z, i) => {
+    const row = Math.floor(i / sides), th = (i % sides) * 2 * Math.PI / sides, t = row * (sections.length - 1) / rows;
+    const under = .5 - .5 * Math.cos(th);
+    // Loose over the haunch and belly, dense at the ruff, and never quite even: the outline breaks into locks.
+    const ragged = .86 + .2 * Math.sin(th * 5 + row * .83) * Math.sin(row * .47 - th * 2) + .14 * Math.sin(th * 11 - row * 1.31);
+    const len = ragged * (.14 + .1 * sm(5.5, 9, t) * under + .15 * sm(.25, .8, under) * sm(6, 3, t) + .05 * sm(6, 2, t) + .05 * sm(8.5, 10.5, t));
+    return [Math.sin(th), Math.cos(th), -at[row] / (1.05 * R), (app.dims.fluff ?? 1) * len];
+  }, toward(skin.p));
+  g.setAttribute('flowSit', lay(keys[0].p, keys[0].n, toward(keys[0].p)));
   mesh.castShadow = true;
   shadowSurface(mesh, shadowGrid(rows, sides, 18, 20, (i, j) => i * sides + j));
   return mesh;

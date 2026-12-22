@@ -1,5 +1,6 @@
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { shadowGrid, shadowSurface } from './shadow.js';
+import { comb as furComb } from './fur.js';
 import * as THREE from 'three';
 import { clamp, smoothstep as sm, lerp } from '../util/geo.js';
 
@@ -22,8 +23,8 @@ export function makeLimb(pivot, app, index, pigment) {
   for (let i = 0; i <= slices; i++) {
     const u = i / slices;
     const f = 1.35 * u;
-    const muscle = sm(0.371, 1.146, f);
-    const width = (0.865 + 0.055 * Math.sin(9 * f) + muscle * (front ? 0.437 : 1.046)) * sm(0, 0.056, u) * sm(1, 0.827, u);
+    const muscle = sm(0.371, 1.146, f) * (front ? sm(1.3, 0.8, f) : 1);
+    const width = (0.865 + 0.055 * Math.sin(9 * f) + muscle * (front ? 0.437 : 1.046)) * sm(0, 0.056, u) * sm(1, front ? 0.62 : 0.66, u);
     const depth = width * (1 + muscle * (front ? 0.12 : 0.275));
     rings.push({ p: new THREE.Vector3(), width, depth });
     for (let j = 0; j < sides; j++) {
@@ -48,6 +49,7 @@ export function makeLimb(pivot, app, index, pigment) {
   geo.setAttribute('position', new THREE.Float32BufferAttribute(rest, 3));
   geo.setAttribute('normal', new THREE.Float32BufferAttribute(axes, 3));
   geo.setAttribute('color', new THREE.Float32BufferAttribute(colours, 3));
+  furComb(geo, (x, y, z, i) => { const u = Math.floor(i/sides)/slices, [a,c] = radial[i%sides]; return [a, c, -1.35*u*L/(1.05*app.dims.headR), (app.dims.fluff??1)*(.05+.07*sm(.35,.8,u))*sm(.0,.08,u)]; });
   Object.assign(pivot.userData, {
     profile: geo,
     rings,
@@ -100,17 +102,21 @@ export function joinLimbs(legs, material, dims) {
   for(const mat of [material,mesh.customDepthMaterial]) {
     const depth = mat === mesh.customDepthMaterial;
     const previous = mat.onBeforeCompile;
-    mat.customProgramCacheKey = () => depth ? 'legDepth' : 'legPaint';
+    const coat = depth ? '' : mat.customProgramCacheKey(); // (his coat and Pip's compile to different shaders)
+    mat.customProgramCacheKey = () => depth ? 'legDepth' : 'legPaint-' + coat;
     mat.onBeforeCompile = (shader,renderer) => {
       previous.call(mat,shader,renderer);
       Object.assign(shader.uniforms,{ joints:{value:joints}, shape:{value:shape}, support:{value:support} });
       shader.vertexShader = 'uniform vec4 joints['+4*ringCount+'], shape, support;\n' +
         shader.vertexShader.replace('void main() {','void main() {\n'+expand)
           .replace('#include <beginnormal_vertex>',comb)
-          .replace('#include <begin_vertex>','vec3 transformed = placed;');
+          .replace('vec3 transformed = vec3( position );','vec3 transformed = placed;').replace('#include <begin_vertex>','vec3 transformed = placed;');
     };
   }
   mesh.userData = {joints,shape,support};
+  // All four legs as one lattice. The shells' winding needs each leg closed,
+  // so rows run through a leg and columns step leg by leg.
+  mesh.userData.grid = { legs: 4, rows: slices, cols: sides, at: (i, j, leg) => (leg * ringCount + i) * sides + j, reverse: true };
   geometry.boundingSphere = new THREE.Sphere(new THREE.Vector3(0,0,dims.bodyL*.62), dims.bodyL*3);
   shadowSurface(mesh,shadow);
   // Mirror the vertex shader on demand for CPU raycasts and the pose room.
@@ -221,6 +227,16 @@ export function solveLimbs(cat) {
       // Using +sin here folded the shoulder back down into a sitting elbow.
       rings[i].p.z -= si * cap;
       rings[i].p.x *= 1 - 0.225 * tuck;
+      if (front) { // the upper arm lies inside the chest; only its muscle shows through the coat
+        const sink = sm(.4,.8,u) * L * r.dims.elbowTuck * sit;
+        rings[i].p.z -= co * sink; rings[i].p.y -= si * sink;
+      }
+      if (front && r.dims.foreleg) {
+        // However far he reaches, the shoulder stays under the coat of a narrow chest.
+        const bury = sm(.46, .86, u) * (1 - sit);
+        rings[i].p.z += bury * Math.min(0, .98 * r.dims.bodyL - rings[i].p.z);
+        rings[i].p.x *= 1 - .22 * bury;
+      }
       if (front && anim.pet) {
         // A folding wrist mustn't push the shoulder through the bib.
         const settle = L * (.195+.08*anim.pet.pressure) * sit * sm(.58,.94,u);

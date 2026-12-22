@@ -57,7 +57,7 @@ const P0 = () => ({
   flail: 0, patLeg: 0, earBack: 0, earBackR: 0, tailWhip: 0, stretch: 0, eyesWide: 0, spin: 0,
   crouch: 0, jaw: 0, legUp: 0, legSweep: 0, legFace: 0, pupil: 0, legIdx: 1,
   reach: 0, sweep: 0, air: 0, dig: 0, digRate: 0, cross: 0,
-  kick: 0, kHL: 0, kHR: 0, kF: 0, neckZ: 0, inhale: 0, dive: 0, kHold: 0,
+  kick: 0, kHL: 0, kHR: 0, kF: 0, neckZ: 0, stoop: 0, inhale: 0, dive: 0, kHold: 0,
 });
 const PKEYS = Object.keys(P0());
 
@@ -984,6 +984,7 @@ export class CatAnimator {
         const nod = Math.sin(t * 8) * 0.2 * env;
         P.torsoPitch = 0.28 * env;
         P.headPitch = 0.55 * env + nod;
+        P.stoop = env; // (a long neck comes down and forward to whoever is being washed)
         P.jaw = Math.max(0, nod) * 1.2;
         P.eyesWide = -0.55 * env;
         break;
@@ -1340,8 +1341,8 @@ export class CatAnimator {
     const upright = .47 * sitW + .29 * rimW;
     r.neck.rotation.x = hp * 0.4 + upright;
     r.head.rotation.x = hp * 0.6 - upright;
-    r.neck.position.y = this.neckY0 + d.headR * (beat.lift + .437 * baking + br * .64 + .316*standW + .072*sitW - .077*r.age) - .52*bob - d.headR * (.088 + .096*r.age) * loaf + .054 * d.headR * rimW + CK.neckY * curl;
-    r.neck.position.z = this.neckZ0 * (1+.056*r.age) + d.headR*(.211*sitW-.117*loaf-.156*baking) + .76 * d.headR * rimW + CK.neckZ * curl + A.neckZ;
+    r.neck.position.y = this.neckY0 + d.headR * (beat.lift + .437 * baking + br * .64 + .316*standW + .072*sitW + (d.neckLift ?? 0) * (standW + .45*sitW + .3*loaf) - .077*r.age) - .52*bob - d.headR * (d.neckLift ?? 0) * 1.1 * A.stoop - d.headR * (.088 + .096*r.age) * loaf + .054 * d.headR * rimW + CK.neckY * curl;
+    r.neck.position.z = this.neckZ0 * (1+.056*r.age) + d.headR*(.211*sitW-.117*loaf-.156*baking + .4*(d.neckLift ?? 0)*sitW) + .76 * d.headR * rimW + CK.neckZ * curl + A.neckZ + d.headR * (d.neckLift ?? 0) * .7 * A.stoop;
     r.neck.position.x = -cs * CK.neckX * curl + d.headR * (.036*shift+.084*bank);
     r.neck.position.x += d.headR * .14 * (sitW + rimW) * Math.sin(hy);
     if (pet) {

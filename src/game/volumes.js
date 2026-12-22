@@ -291,11 +291,36 @@ export function separateCats(A, B, wa, wb) {
 
 const _sa = [];
 const _sb = [];
+/**
+ * How far A must move along the ground direction (ux, uz) to be clear of B by `margin`. Moving out of one sphere can bring
+ * another into reach, so it goes on until none is.
+ */
+function wayOut(sa, sb, ux, uz, margin) {
+  let t = 0;
+  for (let again = true; again;) {
+    again = false;
+    for (const a of sa) {
+      for (const b of sb) {
+        const dx = a.x - b.x, dy = a.y - b.y, dz = a.z - b.z, R = a.r + b.r + margin;
+        const along = dx * ux + dz * uz;
+        const c = along * along - (dx*dx + dy*dy + dz*dz - R*R);
+        if (c <= 0) continue; // (passes it by)
+        const far = Math.sqrt(c) - along, near = -Math.sqrt(c) - along;
+        if (t > near && t < far - 1e-6) { t = far; again = true; }
+      }
+    }
+  }
+  return t;
+}
+
 /** 3D cat-vs-cat separation: push the cats apart horizontally until no pair of their spheres overlaps. */
 export function separate3D(A, B, wa, wb, { bodies = false, margin = 0.002 } = {}) {
   let total = 0;
   catSpheres(A, _sa, bodies);
   catSpheres(B, _sb, bodies);
+  const ax0 = A.pos.x, az0 = A.pos.z, bx0 = B.pos.x, bz0 = B.pos.z;
+  const sum = wa + wb || 1;
+  let settled = false;
   for (let it = 0; it < 14; it++) {
     let best = 0;
     let bx = 0;
@@ -318,17 +343,16 @@ export function separate3D(A, B, wa, wb, { bodies = false, margin = 0.002 } = {}
         }
       }
     }
-    if (best < margin) break;
+    if (best < margin) { settled = true; break; }
     let l = Math.hypot(bx, bz);
     if (l < 1e-4) { bx = A.pos.x - B.pos.x; bz = A.pos.z - B.pos.z; l = Math.hypot(bx, bz) || 1; }
     // horizontal shift that removes the overlap even when the spheres are offset vertically
     const R = best + Math.hypot(bx, by, bz);
     const need = Math.sqrt(Math.max(R * R - by * by, 0)) - l + margin;
-    const sw = wa + wb || 1;
     // Separation is translation only. Carry the sphere centres along
     // for the next iteration without rebuilding either rig.
-    const ax = (bx / l) * need * (wa / sw), az = (bz / l) * need * (wa / sw);
-    const cx = (bx / l) * need * (wb / sw), cz = (bz / l) * need * (wb / sw);
+    const ax = (bx / l) * need * (wa / sum), az = (bz / l) * need * (wa / sum);
+    const cx = (bx / l) * need * (wb / sum), cz = (bz / l) * need * (wb / sum);
     A.pos.x += ax; A.pos.z += az;
     B.pos.x -= cx; B.pos.z -= cz;
     for (const a of _sa) { a.x += ax; a.z += az; }
@@ -336,6 +360,22 @@ export function separate3D(A, B, wa, wb, { bodies = false, margin = 0.002 } = {}
     A.root.position.x = A.pos.x; A.root.position.z = A.pos.z;
     B.root.position.x = B.pos.x; B.root.position.z = B.pos.z;
     total = best;
+  }
+  if (!settled) {
+    // One cat is in the crook of the other's neck, pushed out of the head into the body and back again. From where they
+    // began, the shortest straight way out of all of it.
+    for (const a of _sa) { a.x += ax0 - A.pos.x; a.z += az0 - A.pos.z; }
+    for (const b of _sb) { b.x += bx0 - B.pos.x; b.z += bz0 - B.pos.z; }
+    let least = Infinity, ux = 0, uz = 0;
+    for (let k = 0; k < 24; k++) {
+      const x = Math.cos(k * Math.PI / 12), z = Math.sin(k * Math.PI / 12);
+      const t = wayOut(_sa, _sb, x, z, margin);
+      if (t < least) { least = t; ux = x; uz = z; }
+    }
+    A.pos.x = ax0 + ux * least * (wa / sum); A.pos.z = az0 + uz * least * (wa / sum);
+    B.pos.x = bx0 - ux * least * (wb / sum); B.pos.z = bz0 - uz * least * (wb / sum);
+    A.root.position.x = A.pos.x; A.root.position.z = A.pos.z;
+    B.root.position.x = B.pos.x; B.root.position.z = B.pos.z;
   }
   return total;
 }

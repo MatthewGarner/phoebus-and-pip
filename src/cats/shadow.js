@@ -28,7 +28,7 @@ export function shadowSurface(mesh, shadow) {
 // The first member of each face, ear and paw batch is a welded sphere.
 // Reconstruct the original latitude rings from its triangle order. The
 // poles and seam are shared after smoothing.
-export function sphereShadow(mesh, w, h, cols, rows) {
+export function sphereGrid(mesh, w, h) {
   const index = mesh.geometry.index.array;
   const grid = new Uint32Array((h + 1) * w);
   let n = 0;
@@ -41,5 +41,11 @@ export function sphereShadow(mesh, w, h, cols, rows) {
       n += (i === 0 || i === h - 1) ? 3 : 6;
     }
   }
-  shadowSurface(mesh, shadowGrid(h, w, rows, cols, (i,j) => grid[i*w+j]));
+  return { rows: h, cols: w, at: (i, j) => grid[i * w + j] };
+}
+
+export function sphereShadow(mesh, w, h, cols, rows) {
+  const grid = sphereGrid(mesh, w, h);
+  shadowSurface(mesh, shadowGrid(h, w, rows, cols, grid.at));
+  return grid;
 }
