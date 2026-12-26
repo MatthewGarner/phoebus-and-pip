@@ -58,22 +58,28 @@ export function coatMaterial(radius = 0.25, part = 'limb', turns = 4, pale = fal
   const mat = lambert();
   mat.userData.coat = true;
   mat.userData.radius = radius;
+  mat.userData.headShade = { value: new THREE.Vector4(0,0,0,0) };
   if (part === 'body' || part === 'face')
     mat.userData.touch = { centre: { value: new THREE.Vector4() }, brush: { value: new THREE.Vector3() } };
   if (part === 'body') mat.userData.comb = { value: new THREE.Vector2() };
   const touch = mat.userData.touch;
   mat.onBeforeCompile = (sh) => {
     Object.assign(sh.uniforms, { furMap: { value: tile }, radius: { value: radius }, turns: { value: turns }, layers: { value: 0 } });
+    sh.uniforms.headShade = mat.userData.headShade;
     if (ink) { sh.uniforms.black = { value: ink[0] }; sh.uniforms.white = { value: ink[1] }; }
     if (touch) { sh.uniforms.contact = touch.centre; sh.uniforms.drag = touch.brush; }
     if (part === 'body') sh.uniforms.combAt = mat.userData.comb;
     sh.vertexShader = `invariant gl_Position; attribute vec4 furAt; uniform float radius, layers; varying vec4 vFur; varying float vLayer, vStroke;
       attribute vec3 flowAt; varying vec3 vFlow; ${part === 'body' ? 'attribute vec3 flowSit;' : ''}
+      varying vec2 vAmbient;
+      uniform vec4 headShade;
+      ${part === 'shaft' ? 'attribute vec4 mantleAt; varying vec4 vMantle;' : ''}
       ${touch ? 'uniform vec4 contact; uniform vec3 drag;' : ''} ${part === 'body' ? 'uniform vec2 combAt;' : ''}
     ` + sh.vertexShader
       .replace('#include <begin_vertex>', `#include <begin_vertex>
         vFur = furAt; vLayer = 0.; vStroke = 0.;
-        vec3 lie = ${{ body: 'mix(flowAt, flowSit, morphTargetInfluences[0])', shaft: '-along' }[part] ?? 'flowAt'};
+        ${part === 'shaft' ? 'vMantle = mantleAt;' : ''}
+        vec3 lie = ${part === 'body' ? 'mix(flowAt, flowSit, morphTargetInfluences[0])' : 'flowAt'};
         #ifdef USE_SKINNING
           lie = (bindMatrixInverse * (skinMatrix * (bindMatrix * vec4(lie, 0.)))).xyz;
         #endif
@@ -84,6 +90,20 @@ export function coatMaterial(radius = 0.25, part = 'limb', turns = 4, pale = fal
           transformed += normalize(objectNormal) * (vLayer * furAt.w * radius);
         #endif`)
       .replace('#include <project_vertex>', `#include <project_vertex>
+        vAmbient = vec2(1.,0.);
+        if (headShade.w>0.) {
+          vec3 world = (modelMatrix*vec4(transformed,1.)).xyz;
+          vec3 delta = (world-headShade.xyz)*headShade.w;
+          // Occlusion follows the actual head as it bends to a toy.
+          ${part==='body' || part==='shaft' ? `
+          float jaw = 1.-smoothstep(.83,1.72,length(delta*vec3(.94,1.,.82)));
+          vAmbient.x -= .61*jaw;
+          float elbow = (1.-smoothstep(.58,1.02,abs(world.x)*headShade.w))*smoothstep(.76,1.79,-delta.y);
+          vAmbient.x *= 1.-.26*elbow;` : ''}
+          vAmbient.x *= .55+.45*smoothstep(.03,.94,world.y*headShade.w);
+          // Amber grazing light above cool, open shade.
+          vAmbient.y = smoothstep(-1.27,1.13,delta.y+.37*delta.x);
+        }
         ${touch ? `if (drag.z > .001) {
           vec2 delta = (gl_Position.xy/gl_Position.w - contact.xy)*contact.zw;
           float falloff = max(0.,1.-dot(delta,delta));
@@ -95,7 +115,8 @@ export function coatMaterial(radius = 0.25, part = 'limb', turns = 4, pale = fal
           float lane = (position.z-combAt.x)/radius;
           vStroke += .5*combAt.y*max(0.,1.-lane*lane)*smoothstep(.28,1.45,position.y/radius);
         }` : ''}`);
-    sh.fragmentShader = `${ink ? 'uniform vec3 black, white;' : ''} varying vec3 vFlow; uniform sampler2D furMap; uniform float turns; varying vec4 vFur; varying float vLayer, vStroke;
+    sh.fragmentShader = `${ink ? 'uniform vec3 black, white;' : ''} varying vec3 vFlow; uniform sampler2D furMap; uniform float turns; varying vec4 vFur; varying float vLayer, vStroke; varying vec2 vAmbient;
+      ${part === 'shaft' ? 'varying vec4 vMantle;' : ''}
     ` + sh.fragmentShader
       .replace('#include <map_fragment>', `
         #include <map_fragment>
@@ -107,10 +128,17 @@ export function coatMaterial(radius = 0.25, part = 'limb', turns = 4, pale = fal
         float level = .5*log2(max(1.,min(dot(dx,dx),dot(dy,dy))*147456.+max(dot(dx,dx),dot(dy,dy))*65536.));
         vec4 lock = textureLod(furMap, at*vec2(.25,.29)+.37, max(0.,level-1.9));
         vec4 hair = textureLod(furMap, at, level);
-        float nap = hair.r*.5 + lock.r*.66;
+        ${part === 'shaft' ? `// The chest and thigh have different ring counts and
+        // windings. Mix samples, never angles across the texture seam.
+        vec2 torsoUV = vec2(atan(vMantle.x,vMantle.y)*1.90985932,vMantle.z);
+        if (vMantle.w > .001) {
+          lock = mix(lock,textureLod(furMap,torsoUV*vec2(.25,.29)+.37,max(0.,level-1.9)),vMantle.w);
+          hair = mix(hair,textureLod(furMap,torsoUV,level),vMantle.w);
+        }` : ''}
+        float nap = hair.r*.63 + lock.r*.5;
         float furry = smoothstep(.002,.016,vFur.w);
         float reach = nap;
-        #ifdef SHELL
+        #if defined(SHELL) || defined(STRAND)
           reach = vLayer;
         #endif
         #ifdef MASK
@@ -124,7 +152,7 @@ export function coatMaterial(radius = 0.25, part = 'limb', turns = 4, pale = fal
         float stray = step(.984,hair.g)*step(level,2.2);` : ''}
         // Names the marking code uses to break an edge along the hairs.
         vec3 bristles = vec3(clump, tone, hair.b-.5);
-        float fringe = furry*(.052*tone + .05*clump);`)
+        float fringe = furry*(.044*tone + .043*clump);`)
       .replace('#include <color_fragment>', ink ? `
         // The vertices carry a soft slope from black to white; cut it here so the edge follows the hairs.
         diffuseColor.rgb = diffuse*vColor.g*mix(black,white,smoothstep(.36,.64,vColor.r+3.2*fringe));` : '#include <color_fragment>')
@@ -136,7 +164,10 @@ export function coatMaterial(radius = 0.25, part = 'limb', turns = 4, pale = fal
         float pale = smoothstep(.02,.45,dot(pigment,vec3(.3,.5,.2)));
         // Depth in the coat: roots sit in their neighbours' shade.
         float depth = mix(mix(.22,.42,pale), 1.1, smoothstep(.1,.85,reach));
-        depth *= 1. + tone*mix(.7,.26,pale) + clump*mix(.5,.24,pale);
+        depth *= 1. + tone*mix(.73,.41,pale) + clump*mix(.53,.29,pale);
+        #ifdef STRAND
+          depth *= .82+.37*reach;
+        #endif
         outgoingLight *= mix(1., depth, furry);
         // Two highlights along each hair, one off its surface and a deeper, coloured one.
         vec3 strand = normalize(flow + normal*(.34 + .5*tone + .26*clump));
@@ -148,19 +179,28 @@ export function coatMaterial(radius = 0.25, part = 'limb', turns = 4, pale = fal
           float s = sqrt(max(0.,1.-th*th));
           float a = pow(s,90.), b = pow(s,18.);
           vec3 sheen = vec3(.030,.028,.027)*a*(.35+1.5*hair.g) + (pigment*.17 + vec3(.0024,.0023,.0024))*b;
-          ${part === 'shaft' ? 'sheen *= .4;' : pale ? (part === 'limb' ? 'sheen *= .3;' : 'sheen *= .5;') : ''}
+          ${pale ? (part === 'limb' ? 'sheen *= .35;' : 'sheen *= .55;') : ''}
           // Pale fur scatters light through the rim of the coat.
           float through = pow(max(0.,1.-dot(normal,eye)),2.)*max(0.,.35+dot(-eye,l)*.65);
           vec3 sun = directionalLights[i].color;
           // Off black fur the glint is close to white, whatever the hour: tinted, he turns brown at sunset.
           vec3 glint = mix(vec3(dot(sun,vec3(.3,.55,.15)))*vec3(.96,1.,1.07), sun, .25+.75*pale);
-          outgoingLight += furry*(glint*sheen*facing*depth + sun*pigment*through*.2*reach);
+          // Backlit guard hairs pick up a fine edge even on black velvet.
+          vec3 scatter = mix(vec3(.01,.014,.022),pigment*.24,pale);
+          #ifdef STRAND
+          scatter += vec3(.039,.041,.045)*(.48+.88*hair.g);
+          #endif
+          outgoingLight += furry*(glint*sheen*facing*depth + sun*scatter*through*reach);
         }
         #endif
-        outgoingLight += vec3(.06,.045,.02)*vStroke*(.6+tone);
+        outgoingLight *= vAmbient.x;
+        float fuzz = pow(clamp(1.-dot(normal,eye),0.,1.),2.7);
+        outgoingLight += vAmbient.y*furry*reach*fuzz*vec3(.079,.061,.049);
+        outgoingLight += vec3(.04,.033,.022)*vStroke*(.6+tone);
+        outgoingLight *= 1.-.19*vStroke;
         // Cream fur keeps its modelling in full sun.
-        vec3 over = max(outgoingLight-.52,vec3(0.));
-        outgoingLight -= over*over/(over+.42);
+        vec3 over = max(outgoingLight-.49,vec3(0.));
+        outgoingLight -= over*over/(over+.49);
         #include <opaque_fragment>`);
   };
   mat.customProgramCacheKey = () => 'coat-' + part + (pale ? '-stray' : '') + (ink ? '-ink' : '');
@@ -206,12 +246,14 @@ const place = new THREE.Vector3(), view = new THREE.Vector2();
 export function grow(mesh, vertices, grid, most) {
   const src = mesh.geometry, g = new THREE.InstancedBufferGeometry();
   const cut = (a) => new THREE.BufferAttribute(a.array.slice(0, vertices * a.itemSize), a.itemSize, a.normalized);
-  for (const [k, a] of Object.entries(src.attributes)) g.setAttribute(k, cut(a));
+  // The animated sleeves, their guard hairs and the shadow caster use
+  // the very same vertices. Copying them leaves fur in the bind pose.
+  for (const [k, a] of Object.entries(src.attributes)) g.setAttribute(k, a.count===vertices ? a : cut(a));
   for (const [k, list] of Object.entries(src.morphAttributes)) g.morphAttributes[k] = list.map(cut);
   const lattice = (n) => {
     const out = [];
     for (let k = 0; k < (grid.legs ?? 1); k++)
-      shadowGrid(grid.rows, grid.cols, Math.max(6, Math.round(grid.rows / n)), Math.max(8, Math.round(grid.cols / n)), (i, j) => grid.at(i, j, k), grid.reverse, out);
+      shadowGrid(grid.rows, grid.cols, Math.max(6, Math.round(grid.rows / n)), Math.max(8, Math.round(grid.cols / n)), (i, j) => grid.at(i, j, k), grid.reverse, out, grid.opening);
     return out;
   };
   const near = lattice(grid.fine ?? 2), far = lattice(4);
@@ -250,6 +292,7 @@ export function grow(mesh, vertices, grid, most) {
   };
   const shell = draw('MASK', { alphaToCoverage: true, colorWrite: false });
   const shade = draw('SHADE', { depthFunc: THREE.EqualDepth, depthWrite: false });
+  shade.receiveShadow = mesh.receiveShadow = true;
   shell.renderOrder = -2;
   shade.renderOrder = -1;
   shell.add(shade);

@@ -586,10 +586,12 @@ export class CatActor {
       lowest = 1e9;
       for (let i = 0; i < 4; i++) {
         const leg = legs[i], paw = leg.userData.paw;
+        leg.userData.foot.position.setScalar(0);
         paw.scale.y = 1 / Math.max(.05, leg.scale.y);
         paw.updateMatrixWorld(true);
         _v.setFromMatrixPosition(paw.matrixWorld);
-        const c = heelHeight(leg) - hAt(_v.x, _v.z);
+        const { digits, foot } = leg.userData;
+        const c = digits[0] || digits[1] ? clearance(foot.children[0],hAt) : heelHeight(leg)-hAt(_v.x,_v.z);
         this.soles[i] = c;
         if (c < lowest) lowest = c;
       }
@@ -629,6 +631,23 @@ export class CatActor {
     // Add the ballistic arc only after grounding the folded pose.
     const flight = this.airY === 0 && this.rigY === null ? a.pose.flight * this.root.scale.y : 0;
     this.lift = -lowest + flight;
+
+    // In a portrait the folded hocks set the body's height. Plant the
+    // supporting forefoot vertically without pulling a reaching paw
+    // back down or shifting the anchor horizontally as the chest moves.
+    if (a.pet && a.sit > 0) {
+      for (let i=0;i<2;i++) {
+        const {paw,foot} = legs[i].userData;
+        const lifted = Math.max(a.pet.leg===i ? a.pet.paw : 0, a.reach?.leg===i ? a.reach.w : 0, a.kneadPress || 0);
+        const drop = (this.soles[i]-lowest)*a.sit*(1-a.lie)*clamp(1-3*lifted,0,1);
+        if (!(drop>0)) continue;
+        foot.position.setFromMatrixPosition(paw.matrixWorld);
+        foot.position.y -= drop;
+        paw.worldToLocal(foot.position);
+        foot.updateMatrixWorld(true);
+        this.soles[i] -= drop;
+      }
+    }
 
     // Project the contact shadow onto the actual support plane.
     const k = this.root.scale.y;

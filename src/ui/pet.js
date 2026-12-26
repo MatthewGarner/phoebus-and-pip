@@ -25,9 +25,9 @@ function portrait(pip) {
 
 const tips = [
   'Rub behind an ear in little circles.',
-  'Try a scratch under the chin.',
+  'Rest a finger on the nose, then lift.',
   'Rest your finger on a cheek.',
-  'Try a little tap on the nose.',
+  'Try a scratch under the chin.',
 ];
 const wideTips = [
   'Stroke from the shoulders to the tail.',

@@ -1,6 +1,7 @@
 // Development entry point. Uses the game rig without starting a chapter or accessing a save.
 import * as THREE from 'three';
 import { CatActor } from './CatActor.js';
+import { attachmentError } from './checkSkin.js';
 import { DURATIONS, EXPR } from './animate.js';
 import { phoebusAppearance, pipAppearance } from './appearance.js';
 import { solveTail } from './tailSolve.js';
@@ -219,6 +220,8 @@ async function samplePoses(progress) {
           tick(.12);
         } else tick(duration / count);
         const sample = scan();
+        const gap = attachmentError(actor.rig);
+        if (!(gap < .00001)) issues.push({ cat: row.cat, pose, frame:f, part:'leg attachment', gap });
         if (trough) {
           const [left, right] = actor.rig.legs;
           const gap = leg => surface(leg.userData.foot.children[0]) - LAYOUT.trough.rim - .045;

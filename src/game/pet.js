@@ -8,7 +8,8 @@ import { snd } from './sound.js';
 export function createPet(g) {
   const reduced = matchMedia('(prefers-reduced-motion: reduce)');
   const pointers = new Map();
-  const p = { active: false, cat: null, touch: null, wide: 0, playing: false };
+  const p = { active: false, cat: null, touch: null, wide: 0, playing: false,
+    get camera(){return portrait?.camera;} };
   let portrait, model, pinch, wasPurring, lastVolume = 0, brushing = 0;
   const comfort = new Map();
   const ui = petUI(g, {open, choose, close, zoom, play, switchCat() { choose(other()); }});

@@ -1,6 +1,7 @@
 // Debug-only self-tests (loaded dynamically under ?debug): navTest, visTest, clipReport.
 import * as THREE from 'three';
 import { stepAgent } from './nav.js';
+import { attachmentError, elbowWidth } from '../cats/checkSkin.js';
 import { sphereVsSolids, pointVsSolids, catSpheres, sphereVsSphere, settleContact } from './volumes.js';
 import { mulberry } from '../util/geo.js';
 import { state, recordChoice, resetState, leadingStyle } from './state.js';
@@ -3620,14 +3621,80 @@ export async function featherTest(g) {
     const before = JSON.stringify(state), time = g.time;
     click('.pet-open');
     click('[data-cat=phoebus]');
+    for (const cat of g.cats) {
+      if (cat!==pet.cat) click('.pet-other');
+      const rig=cat.rig, radius=rig.dims.headR;
+      await advance(.42);
+      const aim=new THREE.Vector3(0,-.281*radius,1.64*radius).applyMatrix4(rig.nose.matrixWorld).project(pet.camera);
+      const x=(1+aim.x)*innerWidth/2, y=(1-aim.y)*innerHeight/2;
+      const t=pet.touch;
+      t.begin(x,y);
+      let inhales=0, high=false;
+      await runFor(g,g._step,.63,()=>{
+        if (!high && t.sniff>.23) inhales++;
+        high=t.sniff>.23;
+      });
+      check(inhales===2 && !rig.tongue.mesh.visible,cat.navKey+' missed a sniff');
+      t.end();
+      await advance(cat===g.pip ? .27 : .38);
+      check(rig.tongue.mesh.visible && !rig.gape.value,cat.navKey+' did not lick after a nose hold');
+      await advance(.65);
+      check(!rig.tongue.mesh.visible,cat.navKey+' tongue did not retract');
+      check(rig.body.userData.groom.visible && rig.headMesh.userData.groom.visible,cat.navKey+' missing close coat');
+    }
+    if (pet.cat!==g.phoebus) click('.pet-other');
     click('.pet-play');
     for (const cat of g.cats) {
       if (cat === g.pip) click('.pet-other');
       check(pet.playing && pet.cat===cat,'switching cats put away the toy');
       const toy = pet.feather;
+      const feet = cat.rig.legs.slice(0,2).map(l => l.userData.foot);
+      const start = feet.map(f => f.getWorldPosition(new THREE.Vector3()));
+      const here = new THREE.Vector3();
+      const height = cat.rig.head.getWorldPosition(here).y;
+      const floorGap = f => {
+        const mesh = f.children[0], p = mesh.geometry.attributes.position;
+        let low = Infinity;
+        for (let i=0;i<p.count;i++) low = Math.min(low,here.fromBufferAttribute(p,i).applyMatrix4(mesh.matrixWorld).y);
+        return low;
+      };
+      check(feet.every(f=>Math.abs(floorGap(f)) < .004*height), cat.navKey+' hovered over the quilt');
       toy.move(innerWidth*.56,innerHeight*.57);
-      const caught = await runFor(g,g._step,2,()=>toy.phase==='catch');
+      let gap = 0, width = Infinity, spread = 0, grip = 0;
+      const sample = () => {
+        gap = Math.max(gap,attachmentError(cat.rig));
+        width = Math.min(width,elbowWidth(cat.rig));
+        for (const leg of cat.rig.legs) {
+          spread=Math.max(spread,leg.userData.digits[0]);
+          grip=Math.max(grip,leg.userData.digits[1]);
+        }
+      };
+      const caught = await runFor(g,g._step,2,()=>{
+        sample();
+        return toy.phase==='catch';
+      });
       check(caught,cat.navKey+' missed a stationary feather');
+      if (caught) {
+        // The toy used to stay suspended at arm's length until release.
+        // Use the bones shared with the portrait, independent of camera size.
+        const raised = feet.findIndex(f => f.getWorldPosition(here).y > .13*height);
+        check(raised>=0,cat.navKey+' caught without lifting a paw');
+        if (raised>=0) {
+          const support = 1-raised;
+          let slip = 0;
+          await runFor(g,g._step,.63,()=>{
+            sample();
+            slip = Math.max(slip,feet[support].getWorldPosition(here).distanceTo(start[support]));
+          });
+          check(slip < height*.012,cat.navKey+' slid on the supporting paw');
+          check(Math.abs(floorGap(feet[support])) < .004*height,cat.navKey+' lifted the supporting paw');
+          check(toy.phase==='catch' && feet[raised].getWorldPosition(here).y < height*.059,
+            cat.navKey+' did not bring the feather down to the quilt');
+        }
+      }
+      check(gap<.00001,cat.navKey+' broke the sleeve seam by '+gap);
+      check(width>1.2,cat.navKey+' pinched a foreleg during the swat');
+      check(spread>.56 && grip>.48,cat.navKey+' missed a toe pose');
       toy.move(innerWidth*.22,innerHeight*.17);
       await advance(.29);
       check(toy.phase!=='catch',cat.navKey+' did not let go');
@@ -3640,6 +3707,8 @@ export async function featherTest(g) {
     click('.pet-play');
     click('.pet-done');
     check(!pet.active && g.cats.every(c=>c.root.parent===g.scene),'a rig stayed in the portrait');
+    check(g.cats.every(c=>!c.rig.headMesh.userData.groom.visible && !c.rig.body.userData.groom.visible &&
+      !c.rig.body.material.userData.headShade.value.w),'portrait effects leaked into the garden');
     check(time===g.time && JSON.stringify(state)===before,'play changed the adventure');
   } finally {
     pet.reset();

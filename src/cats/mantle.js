@@ -44,6 +44,23 @@ const grown = [
 
 const sides = 56,
   rows = 60;
+// Four openings in the section drawings. Their perimeter vertices are
+// the shoulder and hip seams in every pose, including the growth morphs.
+const openings = [[32,36],[32,20],[14,39],[14,17]];
+const half = 5;
+function opening(i,j) {
+  return openings.some(([u,v]) => Math.abs(i-u)<half && Math.abs(j-v)<half);
+}
+function rim([u,v]) {
+  const loop = [];
+  for (let i=0;i<half*8;i++) {
+    const axis = (n) => THREE.MathUtils.clamp(Math.abs(n%(8*half)-4*half)-2*half,-half,half);
+    // Wrap the last quadrant back to zero. Clamping an unwrapped
+    // distance collapses the last four edges of each opening.
+    loop.push((u+axis(i))*sides+v+axis(i+2*half));
+  }
+  return loop;
+}
 function section(t, k, sections) {
   const i = Math.min(sections.length - 2, Math.floor(t)),
     u = t - i;
@@ -71,10 +88,20 @@ export function bodyMesh(app, material) {
   function sculpt(pose) {
     const points = [];
     for (let i = 0; i <= rows; i++) {
-      const t = (i * (sections.length - 1)) / rows;
-      const sec = sections[0].map((_, k) => section(t, k, form));
       for (let j = 0; j < sides; j++) {
-        const theta = (j * 2 * Math.PI) / sides;
+        // Round each square patch into a socket, carrying the pigment
+        // coordinates and every morph through the same transformation.
+        let row=i, column=j;
+        for (const [u,v] of openings) {
+          const a=(i-u)/half, b=(j-v)/half;
+          const w=sm(1.6,1,Math.max(Math.abs(a),Math.abs(b)));
+          if (!w) continue;
+          row += (.25-.36*Math.min(1,b*b))*w*(i-u);
+          column += (.26-.36*Math.min(1,a*a))*w*(j-v);
+        }
+        const t = row*(form.length-1)/rows;
+        const sec = form[0].map((_, k) => section(t,k,form));
+        const theta = (column * 2 * Math.PI) / sides;
         const top = (1 + Math.cos(theta)) * 0.5,
           side = Math.sin(theta);
         const cuff = sm(6.4, 8.8, t) * sm(11.1, 9.1, t) * (1 - top);
@@ -110,7 +137,7 @@ export function bodyMesh(app, material) {
         } else if (pose === 1) {
           const Y = h * (THREE.MathUtils.lerp(sec[7], sec[5], top) - scallop - 0.133 * sm(4.5, 1.37, t));
           const Z = l * (THREE.MathUtils.lerp(sec[8], sec[6], top) + 0.111 * sm(3.4, 5.62, t) * sm(9.54, 6.08, t) * (1 - top));
-          x = w * side * (sec[9] + 0.081 * sm(0.62, 2.05, t) * sm(4.8, 2.9, t));
+          x = w * side * (sec[9] - .14 * sm(.4, 1.75, t) * sm(4.8, 2.9, t));
           y = Y * cos - Z * sin;
           z = Y * sin + Z * cos;
         } else if (pose === 2) {
@@ -144,7 +171,13 @@ export function bodyMesh(app, material) {
   const skin = sculpt(0),
     keys = [1, 2, 3, 4].map(sculpt);
   const g = new THREE.BufferGeometry();
-  g.setIndex(indices);
+  const surface = [];
+  for(let i=0;i<rows;i++) for(let j=0;j<sides;j++){
+    if (opening(i+.5,j+.5)) continue;
+    const n = 6*(i*sides+j);
+    for (let k=0;k<6;k++) surface.push(indices[n+k]);
+  }
+  g.setIndex(surface);
   g.setAttribute('position', skin.p);
   g.setAttribute('normal', skin.n);
   g.setAttribute('color', new THREE.Float32BufferAttribute(colours, 3));
@@ -152,7 +185,8 @@ export function bodyMesh(app, material) {
   g.morphAttributes.normal = keys.map((k) => k.n);
   const mesh = new THREE.Mesh(g, material);
   mesh.userData.skinVertices = (rows + 1) * sides;
-  mesh.userData.grid = { fine: 1, rows, cols: sides, at: (i, j) => i * sides + j };
+  mesh.userData.seams = openings.map(rim);
+  mesh.userData.grid = { fine: 1, rows, cols: sides, at: (i, j) => i * sides + j, opening };
   // Fur runs from the nape to the tail and down the bib. Rows are paired sections, so measure along the back.
   const back = new THREE.Vector3();
   const toward = (q) => (x, y, z, i, f) => {

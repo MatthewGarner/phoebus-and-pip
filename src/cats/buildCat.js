@@ -48,15 +48,18 @@ function leg(app, index, material) {
   });
 
   // Place the paw about its sole so the actor can cancel leg stretch without
-  // breaking contact. Three shallow lobes shape the toes in the same surface.
-  const foot = new THREE.SphereGeometry(1, 32, 16);
+  // breaking contact. Four toe lobes, with the middle pair slightly ahead.
+  const foot = new THREE.SphereGeometry(1, 48, 20);
+  const clefts = x => sm(.15,0,Math.min(Math.abs(x), Math.abs(Math.abs(x)-.5)));
   const fp = foot.attributes.position;
   for (let i = 0; i < fp.count; i++) {
     const x = fp.getX(i),
       y = fp.getY(i),
       z = fp.getZ(i);
-    const cleft = sm(0.181, 0, Math.abs(Math.abs(x) - 0.343)) * sm(0.22, 0.79, z);
-    fp.setXYZ(i, x * (1 + 0.09 * z), Math.max(-0.8, y - 0.25 * cleft), z - 0.133 * cleft);
+    const cleft = clefts(x)*sm(.26,.82,z);
+    const heel = sm(.38,-.56,z)*Math.max(0,y);
+    fp.setXYZ(i, x*(.96+.091*z), Math.max(-.8,y+.29*heel-.32*cleft-.165*sm(-.23,-.8,y)),
+      z-.157*cleft+.052*sm(.65,.33,Math.abs(x))*sm(.4,.86,z));
   }
   b.addFn(
     smoothGeo(foot),
@@ -67,7 +70,7 @@ function leg(app, index, material) {
           0.59 +
             0.41 * sm(-0.84, 0.19, y) -
             0.22 * sm(0.53, 1, y) -
-            0.24 * sm(0.15, 0, Math.abs(Math.abs(x) - 0.354)) * sm(0.42, 0.82, z)
+            0.38 * clefts(x) * sm(.32,.74,z)
         ),
     [0, 0.654 * r, 0.516 * r],
     [0, 0, 0],
@@ -79,17 +82,30 @@ function leg(app, index, material) {
   for (const s of [-1, 1]) {
     b.add(unit.sphereLo, c.pad, [s * 0.31 * r, 0.04 * r, 0.13 * r], [0, 0, 0], [0.31 * r, 0.056 * r, 0.28 * r]);
     b.add(unit.sphereLo, c.pad, [s * 0.245 * r, 0.025 * r, 1.266 * r], [0, -s * 0.18, 0], [0.19 * r, 0.052 * r, 0.277 * r]);
-    b.add(unit.sphereLo, c.pad, [s * 0.691 * r, 0.043 * r, 0.909 * r], [0, -s * 0.52, 0], [0.172 * r, 0.056 * r, 0.249 * r]);
+    b.add(unit.sphereLo, c.pad, [s * 0.625 * r, 0.043 * r, 0.874 * r], [0, -s * 0.52, 0], [0.163 * r, 0.056 * r, 0.229 * r]);
   }
   const footVerts = b.parts[0].attributes.position.count;
   const pawMesh = b.mesh(material, { cast: true });
   comb(pawMesh.geometry, (x, y, z, i) => { x/=r; y=y/r-.7; z=z/r-.5;
     return [x, y, z*.24, i < footVerts ? .045*sm(-.45,.1,y) : 0]; }, (x, y, z, i, f) => f.set(0, .15, 1));
-  const footGrid = sphereShadow(pawMesh, 32, 16, 12, 7);
+  const footGrid = sphereShadow(pawMesh, 48, 20, 12, 7);
   // Keep the pink pads just proud of the sole. Making both perfectly
   // flat here causes flicker when the cat shows us a paw during a kick.
   const sole = pawMesh.geometry.attributes.position;
   for (let j = 0; j < sole.count; j++) sole.setY(j, Math.max(-.015*r, sole.getY(j)));
+  // Open the digits before contact, then curl them over the lure.
+  // Keep the heel still and carry the pads with the toes.
+  const open = sole.clone(), grip = sole.clone();
+  for (let j=0;j<sole.count;j++) {
+    const x = sole.getX(j), y = sole.getY(j), z = sole.getZ(j);
+    const tip = sm(.48,1.79,z/r);
+    const spread = Math.tanh(x*5/r)+Math.tanh((x/r-.58)*8)+Math.tanh((x/r+.58)*8);
+    open.setXYZ(j,x+.12*r*tip*spread,y+.116*r*tip*tip,z+.152*r*tip);
+    grip.setXYZ(j,x*(1-.105*tip),y*(1+.175*tip),z-.302*r*tip*tip);
+  }
+  pawMesh.geometry.morphAttributes.position = [open,grip];
+  pawMesh.updateMorphTargets();
+  pivot.userData.digits = pawMesh.morphTargetInfluences;
   // Unique toe vertices for contact. The pads add at most .015r.
   const outline = new Float32Array(fp.count*3);
   for (let j=0; j<fp.count; j++) {
@@ -140,7 +156,7 @@ function buildTail(app, material, torso) {
     const a = (Math.PI * i) / 8;
     profile.push(new THREE.Vector2(0.61 * radius * Math.cos(a), length + 0.61 * radius * Math.sin(a)));
   }
-  const geo = new THREE.LatheGeometry(profile, 14);
+  const geo = new THREE.LatheGeometry(profile, 20);
   const p = geo.attributes.position;
   const indices = [],
     weights = [],
@@ -163,16 +179,22 @@ function buildTail(app, material, torso) {
   geo.setAttribute('color', new THREE.Float32BufferAttribute(colors, 3));
   geo.setAttribute('skinIndex', new THREE.Uint16BufferAttribute(indices, 4));
   geo.setAttribute('skinWeight', new THREE.Float32BufferAttribute(weights, 4));
-  comb(geo, (x, y, z) => { const a = Math.hypot(x,z)||1, t = y/length; return [x/a, z/a, y/(1.05*app.dims.headR), (app.colors.stripe ? 1.05 : 1)*.125*(.45+.55*sm(1.07,.93,t))*sm(-.02,.1,t)]; }, () => {});
+  comb(geo, (x,y,z) => {
+    const a = Math.hypot(x,z)||1, t = y/length;
+    // The last hairs lie over the dome, avoiding a whorl where the
+    // radial coordinates meet at the tip.
+    const end = sm(length+.61*radius,length-.6*radius,y);
+    return [x/a,z/a,y/(1.05*app.dims.headR),.125*sm(-.02,.1,t)*end*(app.colors.stripe ? 1.05 : 1)];
+  },(x,y,z,i,f)=>f.set(.36*sm(.86,1,y/length),1,0));
   const mesh = new THREE.SkinnedMesh(geo, material);
   mesh.castShadow = true;
   const ring = (i, j) => j * profile.length + i;
-  shadowSurface(mesh, shadowGrid(profile.length - 1, 14, 15, 8, ring, true));
+  shadowSurface(mesh, shadowGrid(profile.length - 1, 20, 15, 8, ring, true));
   mesh.boundingSphere = new THREE.Sphere(new THREE.Vector3(), length + radius);
   base.add(mesh);
   base.updateMatrixWorld(true);
   mesh.bind(new THREE.Skeleton(tail));
-  base.add(grow(mesh, p.count, { rows: profile.length - 1, cols: 14, at: ring, reverse: true, fine: 1 }, 9));
+  base.add(grow(mesh, p.count, { rows: profile.length - 1, cols: 20, at: ring, reverse: true, fine: 1 }, 9));
   base.position.set(0, bodyH, -0.3 * bodyL);
   torso.add(base);
   return tail;
@@ -202,9 +224,12 @@ export function buildCat(app) {
   face.head.position.set(0, .15, .8).multiplyScalar(d.headR * (1 - (d.headScale ?? 1)));
   neck.add(face.head);
   const legs = [0, 1, 2, 3].map((i) => leg(app, i, material));
-  const limbs = joinLimbs(legs, limb, d);
+  const limbs = joinLimbs(legs, limb, d, body);
   torso.add(body, neck, ...legs, limbs);
-  torso.add(grow(body, body.userData.skinVertices, body.userData.grid, 13), grow(limbs, limbs.geometry.attributes.position.count, limbs.userData.grid, 7));
+  // Breathing, a stroke and the weight transfer before a swat transform
+  // the mantle locally. Its coat must inherit that exact transform.
+  body.add(grow(body, body.userData.skinVertices, body.userData.grid, 13));
+  limbs.add(grow(limbs, limbs.geometry.attributes.position.count, limbs.userData.grid, 13));
   const tail = buildTail(app, material, torso);
   return { root, tilt, torso, body, age: 0, neck, ...face, legs, limbs, tail, material, dims: d };
 }

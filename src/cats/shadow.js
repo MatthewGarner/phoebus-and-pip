@@ -1,13 +1,14 @@
 // The soft shadow map cannot resolve individual hairs or toe pads. Reuse
 // the actual animated vertices at wider intervals for depth only. The
 // colour pass, ray casts and contact tests keep the complete surface.
-export function shadowGrid(rows, sides, rowCount, sideCount, vertex, reverse = false, out = []) {
+export function shadowGrid(rows, sides, rowCount, sideCount, vertex, reverse = false, out = [], opening) {
   function triangle(a, b, c) {
     if (a !== b && b !== c && a !== c) out.push(a, reverse ? c : b, reverse ? b : c);
   }
   const point = (i, j) => vertex(Math.round(i * rows / rowCount), Math.round(j * sides / sideCount) % sides);
   for (let i = 0; i < rowCount; i++) {
     for (let j = 0; j < sideCount; j++) {
+      if (opening?.((i+.5)*rows/rowCount,(j+.5)*sides/sideCount)) continue;
       const a = point(i, j), b = point(i + 1, j), c = point(i, j + 1), d = point(i + 1, j + 1);
       triangle(a, b, c);
       triangle(c, b, d);
