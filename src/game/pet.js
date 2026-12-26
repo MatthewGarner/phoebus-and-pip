@@ -1,5 +1,6 @@
 import { createTouch } from '../cats/touch.js';
 import { createPortrait } from '../cats/portrait.js';
+import { createFeather } from '../cats/feather.js';
 import { petUI } from '../ui/pet.js';
 import { clamp } from '../util/geo.js';
 import { snd } from './sound.js';
@@ -7,10 +8,10 @@ import { snd } from './sound.js';
 export function createPet(g) {
   const reduced = matchMedia('(prefers-reduced-motion: reduce)');
   const pointers = new Map();
-  const p = { active: false, cat: null, touch: null, wide: 0 };
+  const p = { active: false, cat: null, touch: null, wide: 0, playing: false };
   let portrait, model, pinch, wasPurring, lastVolume = 0, brushing = 0;
   const comfort = new Map();
-  const ui = petUI(g, {open, choose, close, zoom, switchCat() { choose(other()); }});
+  const ui = petUI(g, {open, choose, close, zoom, play, switchCat() { choose(other()); }});
   p.button = ui.button;
 
   function available(cat) {
@@ -48,8 +49,27 @@ export function createPet(g) {
     model = portrait.seat(cat,p.touch,p.wide);
     p.touch.update(model,portrait.camera,0);
     ui.show(cat,available(other()),p.wide >= .5);
+    if (p.playing) startToy();
+  }
+  function startToy() {
+    p.feather ||= createFeather(portrait.scene,portrait.camera,ui.beat);
+    portrait.setView(0,0,true,true);
+    p.feather.start(model,portrait.height,reduced.matches);
+    p.feather.update(0);
+    p.feather.pose(0);
+    ui.playing(true);
+  }
+  function play() {
+    if (!model || pointers.size) return;
+    p.playing = !p.playing;
+    if (p.playing) startToy();
+    else {
+      p.feather.stop();
+      ui.playing(false);
+    }
   }
   function release() {
+    if (p.playing) p.feather.stop();
     p.touch.end(true);
     portrait.leave();
     comfort.set(p.cat,p.touch.comfort);
@@ -65,6 +85,7 @@ export function createPet(g) {
     if (p.cat) release();
     ui.close();
     p.active = false;
+    p.playing = false;
     p.wide = 0;
     comfort.clear();
     g.cam.touch();
@@ -72,9 +93,11 @@ export function createPet(g) {
   p.reset = close;
   p.update = dt => {
     if (!model) return;
-    portrait.setView(p.wide,dt,reduced.matches);
+    portrait.setView(p.playing ? 0 : p.wide,dt,reduced.matches,p.playing);
     p.touch.update(model,portrait.camera,dt);
+    if (p.playing) p.feather.update(dt);
     portrait.pose(dt);
+    if (p.playing) p.feather.pose(dt);
     const v = p.touch.purring ? .27 + .39*p.touch.comfort + .12*p.touch.roll : 0;
     if (Math.abs(v-lastVolume) > .035) {
       if (v && !lastVolume && !wasPurring) snd.sfx('purrStart',{volume:.6});
@@ -92,7 +115,7 @@ export function createPet(g) {
   p.render = renderer => renderer.render(portrait.scene,portrait.camera);
 
   function zoom(amount) {
-    if (!p.cat || pointers.size) return;
+    if (!p.cat || p.playing || pointers.size) return;
     p.wide = clamp(amount,0,1);
   }
   function span() {
@@ -104,6 +127,7 @@ export function createPet(g) {
     brushing = 0;
   }
   function cancel() {
+    if (p.playing) p.feather.release(true);
     p.touch?.end(true);
     stopBrush();
     pointers.clear();
@@ -111,10 +135,11 @@ export function createPet(g) {
   }
   const pad = ui.pad;
   pad.onpointerdown = e => {
-    if (e.button !== 0 || !model) return;
+    if (e.button !== 0 || !model || (p.playing && pointers.size)) return;
     e.preventDefault();
     pad.setPointerCapture(e.pointerId);
     pointers.set(e.pointerId,{x:e.clientX,y:e.clientY});
+    if (p.playing) return p.feather.move(e.clientX,e.clientY);
     if (pointers.size === 1) p.touch.begin(e.clientX,e.clientY);
     else {
       p.touch.end(true);
@@ -124,6 +149,7 @@ export function createPet(g) {
   pad.onpointermove = e => {
     const pt = pointers.get(e.pointerId);
     if (!pt) return;
+    if (p.playing) return p.feather.move(e.clientX,e.clientY);
     pt.x = e.clientX;
     pt.y = e.clientY;
     if (!pinch) p.touch.move(pt.x,pt.y);
@@ -132,6 +158,7 @@ export function createPet(g) {
   };
   function up(e) {
     if (!pointers.delete(e.pointerId)) return;
+    if (p.playing) return p.feather.release(e.type !== 'pointerup');
     if (!pinch) {
       const cancelled = e.type !== 'pointerup';
       if (!cancelled) p.touch.move(e.clientX,e.clientY);

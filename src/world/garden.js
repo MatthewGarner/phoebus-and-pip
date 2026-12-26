@@ -1,6 +1,7 @@
 import * as THREE from 'three';
+import { createBlossom } from './blossom.js';
 import { waterPortrait } from './reflection.js';
-import { createPlanting } from './planting.js';
+import { createPlanting, shadeLawn } from './planting.js';
 import { GeoBatch, lambert, unit, cyl, mulberry } from '../util/geo.js';
 import { LAYOUT as L, buildObstacles } from './layout.js';
 
@@ -234,8 +235,10 @@ export function buildGarden(scene) {
   scene.add(flapPivot);
   // doorstep
   use('rest');
-  solid.rbox(3.2, L.doorstep.h, 1.4, 0xd8d2c4, [0, L.doorstep.h / 2, L.doorstep.z], undefined, undefined, 0.04);
-  solid.box(2.9, 0.02, 1.1, 0xe6e1d4, [0, L.doorstep.h + 0.002, L.doorstep.z]);
+  // Keep the tread flush with heightAt so it cannot bury the paw shadows.
+  const baseH = L.doorstep.h - .012;
+  solid.rbox(3.2, baseH, 1.4, 0xd8d2c4, [0, baseH / 2, L.doorstep.z], undefined, undefined, 0.04);
+  solid.box(2.9, 0.02, 1.1, 0xe6e1d4, [0, L.doorstep.h - .01, L.doorstep.z]);
   // ---------- fence (one group per run so a run can fade when the camera is behind it) ----------
   const fenceCol = 0xf1ead6;
   const railCol = 0xdcd2b6;
@@ -398,9 +401,9 @@ export function buildGarden(scene) {
     .map(([r,y])=>new THREE.Vector2(r,y));
   const flag = (sides) => new THREE.LatheGeometry(stoneProfile, sides);
   const pebble = (x, z, r, col) => {
-    stones.push({ x, z });
     const sx = r * (0.8 + rng() * 0.45);
     const sz = r * (0.8 + rng() * 0.45);
+    stones.push({ x, z, r: Math.max(sx, sz) });
     const sides = 8 + Math.floor(rng() * 2);
     solid.addFn(flag(sides), (u,y,v,c)=>c.setHex(col).multiplyScalar(.86+.27*y),
       [x,-.009,z],[0,rng()*3,0],[sx,.1,sz]);
@@ -414,6 +417,7 @@ export function buildGarden(scene) {
   {
     // the third stone from the house is the good one: a little bigger and warmer
     const S3 = stones[2];
+    S3.r = .4;
     L.stone3.x = S3.x;
     L.stone3.z = S3.z;
     solid.add(flag(10), 0xe0d6c0, [S3.x, 0.03, S3.z], [0, 0.4, 0], [0.4, 0.06, 0.4]);
@@ -513,6 +517,35 @@ export function buildGarden(scene) {
     solid.box(slabLen, 0.08, S.hd * 2 + 0.56, 0x7b6a64, [S.x + (s2 * reach) / 2, ridgeY - (reach / 2) * Math.tan(alpha) + 0.1, S.z], [0, 0, -s2 * alpha]);
   }
   solid.box(0.24, 0.1, S.hd * 2 + 0.58, 0x514441, [S.x, ridgeY + 0.1, S.z]);
+  // Overlapping rows of cedar shingles and cream bargeboards. The gable
+  // facing the lawn is the first part of the shed the player sees.
+  const front = S.z - S.hd;
+  const trim = 0xffebc4;
+  for (const s of [-1, 1]) {
+    for (let i = 0; i < 7; i++) {
+      const d = (i + .5) * slabLen / 7;
+      solid.box(slabLen / 7 + .045, .055, S.hd * 2 + .58, [0x985f4c,0xa76750,0x945747][i%3],
+        [S.x + s*d*Math.cos(alpha), ridgeY + .152 - d*Math.sin(alpha), S.z], [0,0,-s*(alpha+.12)]);
+    }
+    solid.box(slabLen, .17, .08, trim, [S.x+s*reach/2, ridgeY+.035-reach/2*Math.tan(alpha), front-.32], [0,0,-s*alpha]);
+  }
+  solid.add(cyl(.103,.103,2*S.hd+.69,10),0x7a4338,[S.x,ridgeY+.18,S.z],[Math.PI/2,0,0]);
+  for (const [r,z,col] of [[.245,.025,trim],[.184,.048,0x24545a]]) {
+    solid.add(cyl(r,r,.042,24),col,[S.x,2.48,front-z],[Math.PI/2,0,0]);
+  }
+  for (let j=-1;j<=1;j++) solid.box(j ? .28 : .35,.032,.04,0xa3b8a2,[S.x,2.48+j*.086,front-.076]);
+  solid.rbox(1.52,1.04,.09,trim,[S.x,1.38,front-.05]);
+  for (const s of [-1,1]) {
+    const x = S.x + s*.35;
+    for (const j of [-1,1]) {
+      solid.box(.63,.39,.022,j<0?0x517476:0x83a8a7,[x,1.38+j*.23,front-.098]);
+      solid.box(.63,.055,.023,0x365560,[x,1.55+j*.23,front-.11]);
+    }
+    solid.box(.055,.96,.04,trim,[x,1.38,front-.12]);
+  }
+  solid.rbox(1.74,.09,.23,trim,[S.x,.86,front-.095]);
+  solid.rbox(1.61,.27,.31,0xb96245,[S.x,.69,front-.19]);
+  solid.rbox(1.68,.068,.36,0xe49362,[S.x,.81,front-.19]);
   // door (with a latch) and a small window on the garden-facing (+x) side
   const dx0 = S.x + S.hw;
   solid.box(0.06, 1.82, 1.14, 0xd9efe8, [dx0 + 0.015, 0.95, S.z - 0.1]); // frame
@@ -607,7 +640,6 @@ export function buildGarden(scene) {
   }
 
   // ---------- decor (no shadows): tufts, petals, clouds ----------
-  const greens = [0x78b655, 0x6aa64c, 0x8cc766, 0x5f9a48, 0x9fcf6a, 0xb4c95a];
   const bad = (x, z) => {
     for (const c of obstacles.circles) if (Math.hypot(x - c.x, z - c.z) < c.r + 0.2) return true;
     for (const b of obstacles.boxes) if (Math.abs(x - b.x) < b.hw + 0.2 && Math.abs(z - b.z) < b.hd + 0.2) return true;
@@ -617,47 +649,6 @@ export function buildGarden(scene) {
     if (L.summer) for (const p of [L.summer.dayBox, L.summer.box]) if (Math.abs(x - p.x) < L.summer.box.w / 2 + 0.3 && Math.abs(z - p.z) < L.summer.box.d / 2 + 0.45) return true;
     return false;
   };
-  const bladeGeo = (() => {
-    const g = new THREE.ConeGeometry(0.035, 0.2, 6, 1, true); // open at the base: it is never seen
-    const n = g.getAttribute('normal');
-    for (let i = 0; i < n.count; i++) n.setXYZ(i, 0, 1, 0); // shade like the lawn so tufts melt into it
-    return g;
-  })();
-  const tuftCols = [0x93d166, 0x8acb5e, 0x9ed76c, 0x84c45a, 0xa9db74];
-  const calm = (x, z) => {
-    const spots = [L.bath, L.flagstone, { x: L.troughMark.x + 0.6, z: L.troughMark.z }, { x: 0, z: -10.6 }, L.sunMark, L.lawnMark];
-    for (const sp of spots) if (Math.hypot(x - sp.x, z - sp.z) < 2.3) return true;
-    return false;
-  };
-  const tuft = (x, z, scale) => {
-    if (calm(x, z) && rng() < 0.85) return;
-    const col = pick(tuftCols);
-    const n = 4 + Math.floor(rng() * 3);
-    for (let k = 0; k < n; k++) {
-      const a = (k / n) * 6.28 + rng();
-      decor.add(bladeGeo, col, [x + Math.cos(a) * 0.04 * scale, 0.055 * scale, z + Math.sin(a) * 0.04 * scale], [Math.sin(a) * 0.5, a, Math.cos(a) * 0.5], [1.25 * scale, (0.55 + rng() * 0.5) * scale, 0.7 * scale]);
-    }
-  };
-  for (let i = 0; i < 60; i++) {
-    const cx = (rng() - 0.5) * 13.2;
-    const cz = -10.4 + rng() * 22;
-    if (bad(cx, cz)) continue;
-    for (let k = 0; k < 3; k++) tuft(cx + (rng() - 0.5) * 0.5, cz + (rng() - 0.5) * 0.5, 0.8 + rng() * 0.5);
-  }
-  for (let i = 0; i < 90; i++) {
-    const x = (rng() - 0.5) * 13.4;
-    const z = -10.4 + rng() * 22;
-    if (!bad(x, z)) tuft(x, z, 0.7 + rng() * 0.6);
-  }
-  // a few daisies
-  for (let i = 0; i < 46; i++) {
-    const x = (rng() - 0.5) * 13;
-    const z = -10 + rng() * 21;
-    if (bad(x, z)) continue;
-    decor.add(cyl(0.006, 0.006, 0.14, 3), 0x5fa04a, [x, 0.07, z]);
-    decor.add(cyl(0.065, 0.05, 0.015, 6), 0xffffff, [x, 0.15, z], [(rng() - 0.5) * 0.4, rng() * 3, (rng() - 0.5) * 0.4]);
-    decor.add(unit.sphereLo, 0xffd23a, [x, 0.16, z], [0, 0, 0], [0.025, 0.02, 0.025]);
-  }
   for (let i = 0; i < 12; i++) {
     const x = pick([-1, 1]) * (6.2 + rng() * 0.5);
     const z = -10 + rng() * 21;
@@ -677,7 +668,15 @@ export function buildGarden(scene) {
   const hedgeGeo = new THREE.IcosahedronGeometry(1, 2);
   const hedgeLo = new THREE.IcosahedronGeometry(1, 1);
   const cloudGeo = new THREE.IcosahedronGeometry(1, 2);
-  const hedge = (x, z, r) => decor.add(Math.abs(x) > 12 || z > 18 ? hedgeLo : hedgeGeo, pick([0x6aa84f, 0x5f9d48, 0x78b657, 0x6fae52]), [x, r * 0.7, z], [rng() * 3, rng() * 3, 0], [r * 1.25, r * 0.85, r * 1.1]);
+  const hedges = [];
+  const hedge = (x, z, r) => {
+    const far = Math.abs(x) > 12 || z > 18;
+    const batch = z > 12.6 ? decorFar : decorBands[z < -6.5 ? 0 : z < 0 ? 1 : z < 6.5 ? 2 : 3];
+    const light = new THREE.Color(pick([0xaac75a, 0x80b652, 0x9dbf50, 0x76b46b]));
+    const tint = (u,y,v,c) => c.setHex(0x275657).lerp(light, Math.max(0, .32 + .6*y + .09*u));
+    batch.addFn(far ? hedgeLo : hedgeGeo, tint, [x,r*.65,z], [0,rng()*3,0], [r*1.25,r*.85,r*1.1]);
+    if (!far) hedges.push({x,z,r});
+  };
   for (let z = -13; z <= 20; z += 1.7) {
     hedge(-8.6 - rng() * 0.8, z, 1 + rng() * 0.5);
     hedge(8.6 + rng() * 0.8, z, 1 + rng() * 0.5);
@@ -687,6 +686,22 @@ export function buildGarden(scene) {
   for (let z = -16; z <= 20; z += 3.4) {
     hedge(-14 - rng() * 2, z, 1.8 + rng() * 0.8);
     hedge(14 + rng() * 2, z, 1.8 + rng() * 0.8);
+  }
+  // The next street just above the hedge. It shares the spring-only
+  // batch, so it vanishes when the allotments open up beyond the fence.
+  for (let i = -2; i <= 2; i++) {
+    const x = 6*i + 1.4, z = 21.6 + rng()*2, h = 4.5 + rng()*1.4;
+    const tile = pick([0x635163,0x9b6150,0x58536a]);
+    decorFar.box(5.9,h,4, pick([0xe7b881,0xcf8060,0xffe6b8]),[x,h*.5,z]);
+    for (const s of [-1,1]) {
+      decorFar.box(6.12,.17,2.75,tile,[x,h+.74,z+1.08*s],[s*.641,0,0]);
+      decorFar.box(1.05,1.34,.1,trim,[x+1.33*s,h-1.08,z-2]);
+      decorFar.box(.89,1.18,.09,0x546173,[x+1.33*s,h-1.08,z-2.04]);
+      decorFar.box(.96,.075,.08,trim,[x+1.33*s,h-1.15,z-2.09]);
+      decorFar.add(unit.cyl8,0xc66f47,[x+2.1+s*.2,h+2.44,z],[0,0,0],[.14,.39,.14]);
+    }
+    decorFar.box(.86,1.42,.72,0xa6634a,[x+2.1,h+1.53,z]);
+    decorFar.box(1,.16,.85,0xd59970,[x+2.1,h+2.22,z]);
   }
   for (let i = 0; i < 9; i++) {
     const a = (i / 9) * 6.28 + 0.3;
@@ -703,7 +718,7 @@ export function buildGarden(scene) {
   const variantMeshes = {}; // 'spring' | 'summer' pieces that swap with the season (the far fence's knothole / hole)
   const BOXES = {
     house: [[-10.3, -0.1, -15.2, 10.3, 5.0, -11.9]],
-    shed: [[-6.2, 0, 9.0, -2.9, 3.4, 12.0]],
+    shed: [[-6.2, 0, 9.0, -2.9, 3.4, 12.0], [S.x-.85, .55, front-.39, S.x+.85, 1.23, front]],
     tree: [[2.9, 2.3, 4.5, 8.3, 5.9, 9.9], [5.2, 0, 6.8, 6.0, 2.6, 7.6]],
     butt: [[4.7, 0, -7.55, 6.3, 2.7, -6.05]],
     trough: [[3.3, 0, -7.9, 4.7, 0.5, -5.7]],
@@ -955,18 +970,6 @@ export function buildGarden(scene) {
   moteGeo.boundingSphere = new THREE.Sphere(new THREE.Vector3(F.x, 0, F.z).addScaledVector(sunDir, 4), 4.5);
   scene.add(motes);
 
-  // ---------- falling petals from the pear tree ----------
-  const petalGeo = new THREE.PlaneGeometry(0.12, 0.08);
-  const petalMesh = new THREE.InstancedMesh(
-    petalGeo,
-    new THREE.MeshBasicMaterial({ color: 0xffd9e4, side: THREE.DoubleSide }),
-    26
-  );
-  const petals = [];
-  for (let i = 0; i < 26; i++) petals.push({ x: 0, y: 0, z: 0, ph: rng() * 6, sp: 0.25 + rng() * 0.3, age: rng() * 8 });
-  scene.add(petalMesh);
-  const dummy = new THREE.Object3D();
-
   // raised surfaces ramp up over 0.3 so cats step on and off rather than snapping or gliding through the riser
   const ramp = (x, z, cx, cz, hw, hd, h) => {
     const dx = Math.max(Math.abs(x - cx) - hw, 0);
@@ -1001,9 +1004,9 @@ export function buildGarden(scene) {
   ];
 
   let time = 0;
-  function update(dt) {
+  function update(dt, cats) {
     time += dt;
-    world.planting.update(time);
+    world.planting.update(time, cats);
     const fl = world.flap;
     if (fl.free) {
       // a scripted swing: a loose, springy flap (batted by a paw)
@@ -1052,27 +1055,13 @@ export function buildGarden(scene) {
       moteGeo.attributes.position.needsUpdate = true;
     }
     glow.material.opacity = (0.62 + Math.sin(time * 1.3) * 0.05 + world.beamBoost * 1.2) * bk;
-    // petals
-    for (let i = 0; i < petals.length; i++) {
-      const p = petals[i];
-      p.age += dt * p.sp;
-      if (p.age > 1 || p.age < 0) {
-        p.age = 0;
-        p.x = P.x + (rng() - 0.5) * 3.5;
-        p.z = P.z + (rng() - 0.5) * 3.5;
-        p.y0 = 3.2 + rng() * 1.4;
-      }
-      const y = (p.y0 ?? 3.5) * (1 - p.age) + 0.03;
-      dummy.position.set(p.x + Math.sin(time * 0.8 + p.ph) * 0.5 + p.age * 1.2, y, p.z + Math.cos(time * 0.6 + p.ph) * 0.4);
-      dummy.rotation.set(time * 1.5 + p.ph, p.ph, time + p.ph);
-      dummy.updateMatrix();
-      petalMesh.setMatrixAt(i, dummy.matrix);
-    }
-    petalMesh.instanceMatrix.needsUpdate = true;
+    world.petals.update(dt, time);
   }
 
+  const petals = createBlossom(scene);
+  shadeLawn(lawn.material.map, stones);
   const world = {
-    planting: createPlanting(scene, stones),
+    planting: createPlanting(scene, stones, hedges, occluders.find(o => o.id === 'shed')),
     obstacles,
     heightAt,
     interests,
@@ -1101,13 +1090,13 @@ export function buildGarden(scene) {
     },
     decorMeshes,
     decorBandMeshes,
-    petals: { mesh: petalMesh },
+    petals,
     occluders,
     solidMeshes,
     variantMeshes,
     farDecor,
     groups,
-    springStatics: [water, daffMesh, glow, shaft, motes, petalMesh, ...ripples.map((r) => r.mesh)],
+    springStatics: [water, daffMesh, glow, shaft, motes, petals.mesh, ...ripples.map((r) => r.mesh)],
     flap: { pivot: flapPivot, angle: 0, target: 0, free: false, v: 0 },
   };
   return world;

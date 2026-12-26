@@ -6,7 +6,7 @@ import { mulberry } from '../util/geo.js';
 function pigment() {
   const canvas = document.createElement('canvas');
   const n = (canvas.width = canvas.height = 512);
-  const g = canvas.getContext('2d');
+  const g = canvas.getContext('2d', { willReadFrequently: true });
   const rnd = mulberry(985);
   const data = new Uint8Array(n * n * 4);
   const scatter = (count, size, alpha, leaf) => {
@@ -72,7 +72,7 @@ const colour = `
   float gap = texture(uPaint,canopy*.109 + uWind).b;
   float fleck = marks.r-.5;
   float stripe = marks.g-.5;
-  float light = smoothstep(.28,.71,gap+.09*fleck+.075*(wash.r-.5));
+  float light = smoothstep(.34,.67,gap+.09*fleck+.075*(wash.r-.5));
   float shade = (1.-light) * uSunPatch;
   float pigment = 1. + .305*fleck + .17*stripe + .27*(wash.r-.5) + .109*(marks.a-.5);
   float lit = dot(reflectedLight.directDiffuse,vec3(.28,.58,.14));
@@ -80,7 +80,7 @@ const colour = `
   float shadow = 1. - smoothstep(.1,.58,lit/(value+.03));
   vec3 bounced = mix(uBounce,vec3(1.1,1.025,.94),1.-shadow);
   outgoingLight *= mix(vec3(1.),bounced,.56);
-  outgoingLight *= mix(vec3(1.08,1.045,1.),uBounce,shade);
+  outgoingLight *= mix(vec3(1.10,1.055,1.),uBounce,shade);
   outgoingLight += (.022*shadow+.014*shade) * vec3(.57,.49,1.);
   outgoingLight *= pigment;
   // Keep a thin, broken edge of colour on the shaded side of forms.

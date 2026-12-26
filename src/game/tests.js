@@ -3602,6 +3602,52 @@ export async function shotTest(game, only = null) {
 // toyTest: Summer's Kick and Song toys. Each ends by itself with no input (the story never waits on them); taps add up to the stages
 // in order and the last puts a foot on his head; a hold of each length gives that result, a wiggle adds the wobble line once.
 // =====================================================================================================================
+// Exercise the portrait with the adventure frozen. Use the actual rig
+// and projected play plane so a missed contact can't pass as a catch.
+export async function featherTest(g) {
+  const paused = g.paused;
+  const failures = [];
+  const check = (test,msg) => { if (!test) failures.push(msg); };
+  const pet = g.pet;
+  const click = selector => document.querySelector(selector).click();
+  const advance = seconds => runFor(g, g._step, seconds);
+  g.paused = true;
+  try {
+    g.startChapter('spring');
+    await advance(.3);
+    window.__game.skipToBeat(3);
+    await advance(2);
+    const before = JSON.stringify(state), time = g.time;
+    click('.pet-open');
+    click('[data-cat=phoebus]');
+    click('.pet-play');
+    for (const cat of g.cats) {
+      if (cat === g.pip) click('.pet-other');
+      check(pet.playing && pet.cat===cat,'switching cats put away the toy');
+      const toy = pet.feather;
+      toy.move(innerWidth*.56,innerHeight*.57);
+      const caught = await runFor(g,g._step,2,()=>toy.phase==='catch');
+      check(caught,cat.navKey+' missed a stationary feather');
+      toy.move(innerWidth*.22,innerHeight*.17);
+      await advance(.29);
+      check(toy.phase!=='catch',cat.navKey+' did not let go');
+      await advance(1.2);
+      check(toy.phase==='watch',cat.navKey+' caught an unreachable feather');
+      toy.release(true);
+    }
+    click('.pet-play');
+    check(!pet.playing && !document.querySelector('.pet-wide').hidden,'zoom did not return');
+    click('.pet-play');
+    click('.pet-done');
+    check(!pet.active && g.cats.every(c=>c.root.parent===g.scene),'a rig stayed in the portrait');
+    check(time===g.time && JSON.stringify(state)===before,'play changed the adventure');
+  } finally {
+    pet.reset();
+    g.paused = paused;
+  }
+  return {failures:failures.length,fails:failures};
+}
+
 export async function toyTest(game) {
   const g = game;
   const fails = [];

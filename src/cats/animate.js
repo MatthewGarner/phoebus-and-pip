@@ -357,8 +357,11 @@ export class CatAnimator {
     const r = this.rig;
     this._knead = damp(this._knead || 0, this.knead || 0, 3, dt);
     this._stance = damp(this._stance || 0, this.stanceWide || 0, 4, dt);
-    this._reachW = damp(this._reachW || 0, this.reach ? this.reach.w ?? 1 : 0, 2.6, dt);
+    // A swat supplies its own wind-up and recovery. Smoothing it like a
+    // resting paw would delay contact until after the toy had bounced.
     if (this.reach) this._reachLast = this.reach;
+    const reachWeight = this.reach ? this.reach.w ?? 1 : 0;
+    this._reachW = this._reachLast?.swat ? reachWeight : damp(this._reachW || 0, reachWeight, 2.6, dt);
     const kn = this._knead;
     if (this.kneadTargets) this._lastFlank = this.kneadTargets;
     if (kn < .003) this._lastFlank = null;
@@ -424,6 +427,10 @@ export class CatAnimator {
         leg.rotation.x = lerp(leg.rotation.x, xr, w);
         leg.rotation.z = lerp(leg.rotation.z, zr, w);
         leg.scale.y = lerp(leg.scale.y, sc, w);
+        if (R.swat) {
+          const foot = leg.userData.foot;
+          foot.rotation.x = lerp(foot.rotation.x,-1.34-r.torso.rotation.x-xr,w);
+        }
       }
     }
   }

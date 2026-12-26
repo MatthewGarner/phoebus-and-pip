@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { summerLawnTexture } from './summerGarden.js';
+import { shadeLawn } from './planting.js';
 import { AUTUMN_TINT, autumnise } from './autumnGarden.js';
 import { wintrise } from './winterGarden.js';
 
@@ -43,7 +44,7 @@ export function createDressing(game) {
     const summer = name === 'summer' || autumn || winter; // (Autumn and Winter are Summer's map: everything below that says `summer` is true for them too, unless it says otherwise)
     const cold = autumn || winter; // (the summer things are put away)
     // the lawn
-    world.lawn.material.map = summer ? (summerLawn ||= summerLawnTexture()) : springLawnMap;
+    world.lawn.material.map = summer ? (summerLawn ||= shadeLawn(summerLawnTexture(), world.stones)) : springLawnMap;
     world.lawn.material.needsUpdate = true;
     // Spring's own things (`seasonOk` records that the season shows it, so the culling below never brings it back)
     const setVis = (o, v) => {

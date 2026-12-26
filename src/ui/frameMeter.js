@@ -27,7 +27,8 @@ export function createFrameMeter(renderer) {
       intervals.sort((a, b) => a - b);
       const p95 = intervals[Math.ceil(intervals.length * 0.95) - 1].toFixed(1);
       const { calls, triangles } = renderer.info.render;
-      label.textContent = `${fps} FPS · p95 ${p95} ms · >20 ms ${slow}/${total}\n${calls} calls · ${Math.round(triangles / 1000)}k triangles`;
+      const { width, height } = renderer.domElement;
+      label.textContent = `${fps} FPS · p95 ${p95} ms · >20 ms ${slow}/${total}\n${calls} calls · ${Math.round(triangles / 1000)}k triangles · ${width}×${height}`;
       intervals.length = 0;
       elapsed = 0;
     },

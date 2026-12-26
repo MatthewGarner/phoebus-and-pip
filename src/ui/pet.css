@@ -99,6 +99,16 @@
   filter: drop-shadow(0 1px 2px #60351b70);
 }
 .pet-name::after { transform: scaleX(-1); }
+.pet-panel .pet-play {
+  position: absolute;
+  top: calc(13px + var(--safe-top));
+  left: calc(12px + var(--safe-left));
+  min-height: 46px;
+  padding: 0 13px;
+  background: #ffe3a6;
+  color: #432e29;
+  box-shadow: 0 3px 0 #c99457;
+}
 .pet-panel .pet-sound {
   position: absolute;
   top: calc(13px + var(--safe-top));
@@ -137,20 +147,23 @@
 }
 /* Leave space for both ear tips on shorter screens. */
 @media (min-aspect-ratio: 3/4) {
-  .pet-name { width: auto; left: calc(18px + var(--safe-left)); font-size: 24px; }
+  .pet-name { width: auto; left: calc(125px + var(--safe-left)); font-size: 24px; }
+  .pet-name::before, .pet-name::after { display: none; }
+}
+@media (max-width: 480px) {
   .pet-name::before, .pet-name::after { display: none; }
 }
 @media (max-width: 365px) {
+  .pet-panel .pet-play { font-size: 14px; padding: 0 10px; gap: 4px; }
   .pet-panel h2 { font-size: 18px; }
   .pet-tools button { padding: 0 10px; font-size: 14px; gap: 4px; }
   .pet-tools button svg { width: 19px; }
   .pet-name { font-size: 24px; gap: 6px; }
-  .pet-name::before, .pet-name::after { width: 11vw; }
   .pet-tip { font-size: 16px; }
 }
 @media (max-height: 520px) {
   .pet-foot { bottom: max(8px, var(--safe-bottom)); }
-  .pet-name { top: 10px; font-size: 23px; }
+  .pet-name { font-size: 23px; }
   .pet-tip { font-size: 16px; margin-bottom: 7px; }
   .pet-tools button { min-height: 44px; }
   .pet-picker { bottom: min(23vh, calc(100vh - 215px)); }

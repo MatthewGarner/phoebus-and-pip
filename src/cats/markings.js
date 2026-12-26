@@ -261,8 +261,13 @@ export function eyeMaterial(app, gaze, aperture) {
         float glint = ink(abs(r-.763)-.019,.018) * ink(p.y+.56,.16);
         glass += .39*glint*c_irisLow;
         glass=mix(c_rim,glass,ink(r-.884,.056));
-        float sparkle=.95*ink(length((p-vec2(-.24,.33))*vec2(1.,1.25))-.1,.035)
-                  + .16*ink(length((p-vec2(.24,-.36))*vec2(.7,1.5))-.12,.12);
+        // The bright window rides the cornea as the pupil turns behind
+        // it. A second, much smaller glint keeps the gaze legible at a distance.
+        vec2 lens = p + gaze.xy*.12;
+        float sparkle=ink(length((lens-vec2(-.24,.28))*vec2(1.,1.18))-.135,.028)
+                  + .67*ink(length(lens-vec2(-.051,.182))-.046,.018)
+                  + .21*ink(length((lens-vec2(.24,-.36))*vec2(.7,1.5))-.12,.12);
+        glass += smoothstep(.08,.56,-p.y)*vec3(.11,.094,.042)*ink(abs(pupil-1.2)-.17,.26);
         glass=mix(glass,c_highlight,sparkle);
         glass*=1.-.43*ink(top-p.y-.093,.166);
         glass*=mix(vec3(.988,.99,.877),vec3(1.),kitten);

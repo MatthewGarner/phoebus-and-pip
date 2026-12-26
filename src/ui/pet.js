@@ -7,6 +7,7 @@ const close = icon('<path d="m6 6 12 12M6 18 18 6"/>');
 const zoom = sign => icon('<circle cx="10" cy="10" r="7"/><path d="M15 15l6 6M7 10h6'+(sign?'M10 7v6':'')+'"/>');
 const done = icon('<path d="m4 12 5 5L20 6"/>');
 const swap = icon('<path d="M4 8h15l-4-4m5 12H5l4 4"/>');
+const feather = icon('<path d="M4 21 16 9M7 18Q3 13 12 5Q16 2 21 3Q21 9 18 12L14 13L16 14Q11 20 7 18Z"/>');
 
 // Small bookplate illustrations for the two names in the chooser.
 function portrait(pip) {
@@ -40,17 +41,18 @@ export function petUI(g, actions) {
   button.className = 'pet-open';
   button.hidden = true;
   button.setAttribute('aria-haspopup','dialog');
-  button.innerHTML = heartCat + 'Pet';
+  button.innerHTML = heartCat + 'Pet &amp; play';
   document.getElementById('ui').appendChild(button);
   const panel = document.createElement('dialog');
   panel.className = 'pet-panel';
-  panel.setAttribute('aria-label','Pet a cat');
+  panel.setAttribute('aria-label','Pet or play with a cat');
   panel.innerHTML =
     '<div class="pet-picker"><h2>Who needs a fuss?</h2>'+
       '<button class="pet-cancel" aria-label="Cancel">'+close+'</button>'+
       '<div class="pet-options"><button data-cat="phoebus">'+portrait(false)+'Phoebus</button>'+
       '<button data-cat="pip">'+portrait(true)+'Pip</button></div></div>'+
     '<div class="pet-view"><div class="pet-pad"></div><div class="pet-name"></div>'+
+      '<button class="pet-play"></button>'+
       '<button class="pet-sound" aria-label="Sound">'+g.ui.muteBtn.innerHTML+'</button>'+
       '<div class="pet-foot"><div class="pet-tip"></div><div class="pet-tools">'+
       '<button class="pet-wide"></button><button class="pet-other"></button>'+
@@ -58,7 +60,7 @@ export function petUI(g, actions) {
   document.getElementById('app').appendChild(panel);
   const el = name => panel.querySelector('.pet-'+name);
   const pad = el('pad'), tip = el('tip'), sound = el('sound'), other = el('other');
-  let index = 0, since = 0, wide = false;
+  let index = 0, since = 0, wide = false, playing = false;
   function soundState() {
     sound.classList.toggle('off',snd.muted);
     sound.setAttribute('aria-pressed',String(!snd.muted));
@@ -71,6 +73,7 @@ export function petUI(g, actions) {
   sound.onclick = () => { g.ui.muteBtn.click(); soundState(); };
   for (const b of panel.querySelectorAll('[data-cat]')) b.onclick = () => actions.choose(g[b.dataset.cat]);
   other.onclick = actions.switchCat;
+  el('play').onclick = actions.play;
   el('wide').onclick = () => actions.zoom(wide ? 0 : 1);
 
   function suggest(n) {
@@ -83,8 +86,27 @@ export function petUI(g, actions) {
     el('wide').innerHTML = zoom(wide) + (wide?'Closer':'Whole cat');
     suggest(0);
   }
+  const guide = 'Drag the feather down to the paws.';
+  function setPlay(on) {
+    playing = on;
+    el('play').innerHTML = on ? heartCat+'Pet' : feather+'Play';
+    el('wide').hidden = on;
+    if (on) {
+      pad.replaceChildren();
+      tip.textContent = guide;
+      since = 0;
+    } else suggest(0);
+  }
   return {
     button, pad, panel,
+    playing: setPlay,
+    beat(event) {
+      since = 0;
+      if (event === 'catch') tip.textContent = 'Caught! Give it a little tug.';
+      else if (event === 'hit') tip.textContent = 'Hold it still for a catch.';
+      else if (event === 'miss') tip.textContent = 'So close!';
+      else tip.textContent = guide;
+    },
     open(available) {
       for (const b of panel.querySelectorAll('[data-cat]')) b.hidden = !available(g[b.dataset.cat]);
       panel.classList.remove('stroking');
@@ -101,10 +123,16 @@ export function petUI(g, actions) {
       panel.classList.add('stroking');
       document.getElementById('ui').hidden = true;
       setZoom(far);
+      setPlay(false);
       soundState();
       el('done').focus({preventScroll:true});
     },
     update(dt, far, down) {
+      if (playing) {
+        since += dt;
+        if (since > 2 && tip.textContent !== guide) tip.textContent = guide;
+        return;
+      }
       if (wide !== far) setZoom(far);
       since += dt;
       if (!down && since > 6.5) suggest(index+1);

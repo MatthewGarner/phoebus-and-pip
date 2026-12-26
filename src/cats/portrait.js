@@ -191,21 +191,22 @@ export function createPortrait() {
     actor.root.updateMatrixWorld(true);
     solveTail(actor,dt,alone,floor);
   }
-  function setView(amount, dt, snap) {
+  function setView(amount, dt, snap, playing = false) {
     wide = snap ? amount : damp(wide, amount, 7, dt);
     if (Math.abs(wide-amount)<.001) wide = amount;
     const aspect = innerWidth / innerHeight;
     const d = actor.dims, r = d.headR;
-    const span = lerp(Math.max(5.08*r, 3.12*r/aspect),
+    const span = playing ? centre.y * Math.max(1.94, .94/aspect) : lerp(Math.max(5.08*r, 3.12*r/aspect),
       Math.max(7.45*r, (d.bodyL*2.1+1.92*r)/aspect),wide);
     const reach = span / (2 * Math.tan(camera.fov * Math.PI / 360));
-    const yaw = -.18 - wide*.95, pitch = .07 + .27*wide;
+    const yaw = playing ? -.07 : -.18 - wide*.95, pitch = playing ? .13 : .07 + .27*wide;
     focus.copy(centre);
     focus.z += wide * (-.12*d.bodyL-focus.z);
     focus.x -= .46 * wide * d.bodyL;
     focus.y -= r*(.63 + .49*wide);
     focus.y -= d.legLen * 1.03 * actor.anim.lie;
     focus.z += d.bodyL * .32 * actor.anim.lie;
+    if (playing) focus.set(0,centre.y*.65,centre.y*.11);
     camera.position.set(Math.sin(yaw)*Math.cos(pitch),Math.sin(pitch),Math.cos(yaw)*Math.cos(pitch));
     camera.position.multiplyScalar(reach).add(focus);
     distance.value = reach;
@@ -265,6 +266,6 @@ export function createPortrait() {
     setView(amount,0,true);
     return actor;
   }
-  return { scene, camera, pose, setView, leave, seat };
+  return { scene, camera, pose, setView, leave, seat, get height(){return centre.y;} };
 }
 

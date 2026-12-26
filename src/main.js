@@ -62,7 +62,6 @@ const testsMod = debug ? await import('./game/tests.js') : null;
 
 const canvas = document.getElementById('game');
 const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' });
-renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
 renderer.shadowMap.enabled = true;
 renderer.shadowMap.type = THREE.PCFShadowMap;
 renderer.shadowMap.autoUpdate = false; // (updated by the loop: every frame, except in the pinched-out overview: see frame())
@@ -79,11 +78,24 @@ let inLoop = false;
 const scene = new THREE.Scene();
 const camera = new THREE.PerspectiveCamera(50, 1, 0.3, 90);
 
+// The coat drops a few layers first. Only sustained pressure gets as
+// far as the drawing buffer. Keep the HUD, input and projection in CSS
+// pixels, and avoid a double buffer allocation on orientation changes.
+let width, height, ratio;
+function sizeBuffer() {
+  const full = Math.min(window.devicePixelRatio || 1, 2, Math.sqrt(3600000/(width*height)));
+  const scale = coat.quality < .36 ? .69 : coat.quality < .55 ? .84 : 1;
+  const next = Math.max(Math.min(1,full),full*scale);
+  if (ratio === next && canvas.width === Math.floor(width*next) && canvas.height === Math.floor(height*next)) return;
+  ratio = next;
+  renderer.setDrawingBufferSize(width,height,next);
+}
 function resize() {
   const w = Math.max(1, window.innerWidth);
   const h = Math.max(1, window.innerHeight);
-  renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
-  renderer.setSize(w, h, false);
+  width = w;
+  height = h;
+  sizeBuffer();
   camera.aspect = w / h;
   // narrow portrait screens get a wider vertical FOV so the garden is not a keyhole
   camera.fov = camera.aspect < 1 ? Math.min(80, Math.max(50, (2 * Math.atan(Math.tan((48 * Math.PI) / 360) / camera.aspect) * 180) / Math.PI)) : 50;
@@ -286,9 +298,17 @@ snd.game = game;
     if (game.chapterDef.id === 'autumn') return 'leaves'; // (the lawn is deep in fallen leaves)
     return 'grass';
   };
+  const calm = matchMedia('(prefers-reduced-motion: reduce)');
   game.onFootfall = (c) => {
     const pip = c === game.pip;
-    snd.sfx('step', { surface: surfaceAt(c), pitch: pip ? 1.25 : 1, volume: pip ? 0.55 : 0.8, pan: panOf(c.pos.x, 0.3, c.pos.z) });
+    const surface = surfaceAt(c);
+    snd.sfx('step', { surface, pitch: pip ? 1.25 : 1, volume: pip ? 0.55 : 0.8, pan: panOf(c.pos.x, 0.3, c.pos.z) });
+    if (calm.matches || c.speed < 3.1 || c.supportY !== null || game.mode !== 'play') return;
+    const {x,z} = c.pos;
+    if (surface === 'leaves') game.autumnGarden.burst.at(x,.06,z,2,.86,1.58);
+    if (surface === 'snow') game.winterGarden.puffs.burst(x,.09,z,3,.56,.68);
+    if (game.chapterDef.id === 'spring' && surface === 'grass' && (z < -7.8 || z > 4.5 && x > 2))
+      game.world.petals.scatter(c);
   };
   // (how far ahead of a paw landing its footstep must be asked for, so that it is heard as the paw lands)
   game.soundLead = () => snd.lead();
@@ -921,7 +941,7 @@ function update(dt) {
   game.gardenLife.update(dt);
   game.birds.update(dt);
   game.droplets.update(dt);
-  game.world.update(dt);
+  game.world.update(dt, game.cats);
   if (game.chapterDef.id === 'summer') game.summerGarden.tree.setLoads(game.cats.filter((c) => c.treeLoad).map((c) => c.treeLoad));
   game.summerGarden.update(dt);
   game.allot.update(dt);
@@ -1135,7 +1155,11 @@ function frame(now) {
   // A 120 Hz phone needs only every second tick. Allow normal jitter at
   // 60 Hz without accidentally turning a slightly early frame into 30 Hz.
   if (last && now - last < 9.5) return;
-  if (last) coat.pace(now - last);
+  if (last && !(game.ui.book.isOpen && width <= 560)) {
+    const quality = coat.quality;
+    coat.pace(now-last);
+    if (quality !== coat.quality) sizeBuffer();
+  }
   const dt = last ? Math.min(0.05, (now - last) / 1000) : 1 / 60;
   last = now;
   if (!game.paused) update(dt);
@@ -1304,6 +1328,7 @@ if (debug) {
       return [camera.position.x - M.x, camera.position.y - M.y, camera.position.z - M.z].map((v) => +v.toFixed(2));
     },
     toyTest: () => testsMod.toyTest(game),
+    featherTest: () => testsMod.featherTest(game),
     pacingTest: (o) => testsMod.pacingTest(game, o),
     play: (id, verb, o) => testsMod.playScene(game, id, verb, o),
     keep: (on = true) => (game.paused = on),

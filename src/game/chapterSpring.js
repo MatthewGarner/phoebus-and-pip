@@ -292,7 +292,7 @@ export function createChapter(g) {
     if (startBeat === 0) {
       // Stay at cat height until the tail chase needs room. The follow camera
       // then takes over for free play, with both cats still facing the garden.
-      cam.setShot({ pos: [.18, .94, -8.75], look: [.53, .74, -10.85], fit: true, snap: true });
+      cam.setShot({ pos: [.13, .96, -8.57], look: [.62, .77, -10.85], fit: true, snap: true });
       state.beat = 'title';
       if (title) {
         ui.fade(0, 1200);

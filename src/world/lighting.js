@@ -12,7 +12,7 @@ const palette = (rim, power, shade, patches, reach, dust) => ({
   dust,
 });
 const LIGHT = {
-  spring: palette(0xffe4a1, 0.77, 0xb6d4df, 0.94, 29, 0.64),
+  spring: palette(0xffe4a1, 0.88, 0xaccfdb, 0.94, 31, 0.64),
   summer: palette(0xffdeb1, 0.92, 0xaccfda, 1, 32, 0.78),
   evening: palette(0xffb374, 1.03, 0xc4aed9, 0.46, 25, 1),
   autumn: palette(0xffbe6b, 1.05, 0xc0abd4, 0.71, 28, 0.67),
@@ -111,6 +111,15 @@ export function createLighting(scene) {
   const skyAttr = new THREE.BufferAttribute(cols, 3);
   skyGeo.setAttribute('color', skyAttr);
   const skyMat = new THREE.MeshBasicMaterial({ vertexColors: true, side: THREE.BackSide, depthWrite: false, fog: false });
+  // The outer ground plane ends in solid fog. Continue that exact colour
+  // below the horizon even as the evening palette changes.
+  skyMat.onBeforeCompile = (sh) => {
+    sh.uniforms.haze = { value: scene.fog.color };
+    sh.vertexShader = 'varying float altitude;\n' + sh.vertexShader.replace('#include <begin_vertex>',
+      '#include <begin_vertex>\naltitude = position.y;');
+    sh.fragmentShader = 'varying float altitude; uniform vec3 haze;\n' + sh.fragmentShader.replace('#include <opaque_fragment>',
+      'outgoingLight = mix(haze, outgoingLight, smoothstep(-1., 9., altitude));\n#include <opaque_fragment>');
+  };
   const skyMesh = new THREE.Mesh(skyGeo, skyMat);
   // Opaque surfaces can reject sky fragments before shading. The dome
   // still draws before glass, sprites and the other transparent passes.
