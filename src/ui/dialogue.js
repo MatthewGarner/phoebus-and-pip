@@ -1,3 +1,4 @@
+import { portrait } from './illustrations.js';
 import { snd } from '../game/sound.js';
 
 const CPS = 80; // typing speed, characters per second
@@ -8,7 +9,7 @@ export class Dialogue {
     this.el = document.createElement('div');
     this.el.className = 'sheet';
     this.el.innerHTML =
-      '<div class="tail"></div><div class="speaker"></div><div class="text"></div><div class="choices"></div><div class="cont">tap to continue ▾</div>';
+      '<div class="tail"></div><div class="line-heading">'+portrait(false)+portrait(true)+'<div class="speaker"></div></div><div class="text"></div><div class="choices"></div><div class="cont">tap to continue ▾</div>';
     parent.appendChild(this.el);
     this.speaker = this.el.querySelector('.speaker');
     this.tail = this.el.querySelector('.tail');
@@ -66,6 +67,12 @@ export class Dialogue {
 
   /** Show a line, type it out, resolve when the player advances past it. */
   show(line) {
+    // The chapter still waits for the animation. Only redundant descriptions
+    // are opt-in. Voices, thoughts, jokes and audible cues always stay.
+    if (line.visual && line.who === 'action' && !this.describe?.()) {
+      this.hide();
+      return Promise.resolve();
+    }
     this._open();
     this.choicesEl.innerHTML = '';
     this.el.classList.remove('thought', 'action', 'phoebus', 'pip', 'human', 'conker');

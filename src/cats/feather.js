@@ -329,7 +329,7 @@ export function createFeather(scene, camera, onBeat) {
     // Tip the bell out over the nose while the feather stays under
     // the paw. Use the moving muzzle, since Pip grows between chapters.
     const r = cat.rig.dims.headR;
-    muzzle.set(0,-.281*r,(pip ? 1.637 : 1.592)*r).applyMatrix4(cat.rig.nose.matrixWorld).divideScalar(h);
+    muzzle.set(0,-.281*r,cat.rig.dims.noseZ*r).applyMatrix4(cat.rig.nose.matrixWorld).divideScalar(h);
     const gap = Math.hypot(pos.x-muzzle.x,pos.y+.076-muzzle.y);
     const guard = ease(.34,.11,gap);
     const z = caught ? paw.z-.064+.209*pin : depth + .21*ease(.68,1.03,pos.y);

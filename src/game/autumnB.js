@@ -362,6 +362,7 @@ export function createAutumnB(g, h) {
   const FETCH_NEAR = 14;
   async function weave(W, route, { leg, barks }) {
     const R = route;
+    const learned = g.habits.lesson('weave');
     const st = (B.weave = { leg, s: R.project(Hm.pos.x, Hm.pos.z).s, mode: 'walk', idle: 0, stops: 0, rubs: 0, busy: false, barked: new Set(), done: false, warned: false, log: [] });
     cam.glanceFn = (out) => {
       const k = 1.3;
@@ -478,7 +479,10 @@ export function createAutumnB(g, h) {
             reacted = true;
             g.fx.burst((pip.pos.x + Hm.pos.x) / 2, 0.5, (pip.pos.z + Hm.pos.z) / 2, 10, { speed: 2, size: 0.05, up: 1.3 });
             snd.sfx('boing', { volume: 0.3, pitch: 1.4 });
-            if (st.rubs % 2) Hm.stumble(sg);
+            // The first recovery is the manoeuvre Pip saw by the bowls.
+            if (st.rubs === 1 && learned === 'ahead') Hm.hop();
+            else if (st.rubs === 1 && learned === 'pace') Hm.stopShort();
+            else if (st.rubs % 2) Hm.stumble(sg);
             else Hm.hop();
           }
         }
@@ -1036,8 +1040,10 @@ export function createAutumnB(g, h) {
     torch().sweep = 0;
     torch().showBeam = false;
     torch().intensity = 12;
-    pip.look(-.08, -.23);
-    phoebus.look(-.091, .102);
+    // Turn in from the open V for the last step so their noses can
+    // meet without one whisker pad cutting across the other.
+    pip.look(.203, -.17);
+    phoebus.look(-.205, .088);
     pip.express('fond');
     phoebus.express('fond');
     await g.wait(.36);
@@ -1091,7 +1097,7 @@ export function createAutumnB(g, h) {
   let releaseNoses;
   function nose(cat,out) {
     const r = cat.rig;
-    return r.nose.localToWorld(out.set(0,-.269*r.dims.headR,1.604*r.dims.headR));
+    return r.nose.localToWorld(out.set(0, -.281, r.dims.noseZ + .069).multiplyScalar(r.dims.headR));
   }
 
   // ==========================================================================================================================
@@ -1356,7 +1362,7 @@ export function createAutumnB(g, h) {
       pip.root.updateMatrixWorld(true);
       catSpheres(phoebus, sp1);
       catSpheres(pip, sp2);
-      const h1 = sp1.find((s) => s.kind === 'head');
+      const h1 = sp1.find((s) => s.kind === 'muzzle');
       const h2 = sp2.find((s) => s.kind === 'head');
       if (!h1 || !h2) return null;
       return { gap: Math.hypot(h2.x - h1.x, h2.y - h1.y, h2.z - h1.z) - h1.r - h2.r, dx: h2.x - h1.x, dz: h2.z - h1.z };

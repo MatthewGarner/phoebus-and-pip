@@ -1,4 +1,4 @@
-import { state } from './state.js';
+import { state, forgetChoice, resetState } from './state.js';
 import { readSits } from './habits.js';
 import { CHAPTERS } from '../chapters/index.js';
 
@@ -9,6 +9,23 @@ const STYLES = ['beside', 'ahead', 'pace'];
 // Only old saves need the original order. Replaying Summer can append more choices,
 // so only recover its answers when the history fits a single pass.
 const SPRING = ['catflap', 'waterbutt', 'sprinkler', 'bath', 'sunbeam'];
+const LESSONS = {
+  spring: ['seat', 'hose', 'bath', 'blink', 'purr', 'feather'],
+  summer: ['seat', 'kick', 'song', 'weave', 'blink', 'purr', 'feather'],
+};
+
+function readLessons(raw, until) {
+  const result = {};
+  for (const [chapter, names] of Object.entries(LESSONS)) {
+    if (chapter === until) break;
+    for (const name of names) {
+      const key = chapter + '.' + name;
+      if (STYLES.includes(raw?.[key])) result[key] = raw[key];
+    }
+  }
+  return result;
+}
+
 const SUMMER = ['fence', 'catmint', 'song', 'tree', 'lap', 'box'];
 function readAnswers(d) {
   const answers = {};
@@ -53,6 +70,7 @@ export function validate(d) {
     tally: { beside: d.tally.beside | 0, ahead: d.tally.ahead | 0, pace: d.tally.pace | 0 },
     lastStyle: STYLES.includes(d.lastStyle) ? d.lastStyle : null,
     answers: readAnswers(d),
+    lessons: readLessons(d.lessons),
     history: Array.isArray(d.history) ? d.history.filter((s) => STYLES.includes(s)).slice(-200) : [],
     chapters: {},
     current: null,
@@ -70,6 +88,7 @@ export function validate(d) {
       register: boolMap(r.register),
       sits: readSits(r.sits, c.id),
       moments: boolMap(r.moments),
+      keepsakes: boolMap(r.keepsakes || r.moments),
       route: typeof r.route === 'string' ? r.route : null,
       searched: boolMap(r.searched), // (Autumn: which of his places she has checked)
       world: isObj(r.world) ? { ball: Array.isArray(r.world.ball) ? r.world.ball.map(Number) : null, sock: Array.isArray(r.world.sock) ? r.world.sock.map(Number) : null } : {},
@@ -124,6 +143,7 @@ export function createSave(game, storage = null) {
         register: { ...state.register },
         sits: { ...state.sits },
         moments: { ...state.moments },
+        keepsakes: { ...prev.chapters[api.chapterId]?.keepsakes, ...state.moments },
         route: state.route,
         searched: { ...((state.flags && state.flags.searched) || {}) },
         world: w,
@@ -138,6 +158,7 @@ export function createSave(game, storage = null) {
         lastStyle: state.lastStyle,
         history: state.history.slice(-200),
         answers: { ...state.answers },
+        lessons: { ...state.lessons },
         chapters,
         current: api.done ? null : { chapter: api.chapterId, beat: api.beatNo },
         finished: !!(prev.finished || api.finished),
@@ -173,7 +194,7 @@ export function createSave(game, storage = null) {
     },
     clear() {
       data = null;
-      api.done = false;
+      api.done = api.finished = false;
       try {
         const s = store();
         if (s) s.removeItem(KEY);
@@ -182,26 +203,39 @@ export function createSave(game, storage = null) {
     /**
      * A new chapter begins (Continue from the end card, or picked from the chapter list). What carries over from the saved
      * game: the choice tally and its history, the Arts learned, and the carried effects (Pip's Mister Mouse). What starts
-     * fresh: the Register, the moments and the route. Without a save the live state carries over as it is.
+     * fresh: witnessed habits, moment triggers and the route. The Register and keepsakes survive replays.
      */
     beginChapter(id) {
       const d = data;
       api.chapterId = id;
       api.beatNo = 0;
       api.done = false;
-      if (d) {
+      if (!d || id === 'spring') {
+        resetState();
+        // Chapter select can skip Summer after a Spring replay. Its pages
+        // still exist, but this Pip hasn't watched a single Summer sit yet.
+        if (d?.chapters.summer) d.chapters.summer.sits = {};
+      } else {
         state.tally = { ...d.tally };
         state.lastStyle = d.lastStyle;
         state.history = d.history.slice();
         state.answers = { ...d.answers };
-        state.arts = { ...d.arts };
+        state.lessons = readLessons(d.lessons, id);
+        // Replaying a chapter replaces this part of the relationship.
+        forgetChoice('blanket');
+        if (id === 'summer') {
+          for (const key of [...SUMMER].reverse()) forgetChoice(key);
+        }
+        state.arts = id === 'summer' ? (d.arts.bath ? { bath: true } : {}) : { ...d.arts };
+        state.hints = { ...d.hints };
         state.flags = {};
         if (d.carry.pipCarriesMouse) state.flags.pipCarriesMouse = true;
         if (d.carry.pipKeepsConker) state.flags.pipKeepsConker = true;
         if (d.carry.phoebusKeepsLeaf) state.flags.phoebusKeepsLeaf = true;
       }
       const prior = d && d.chapters[id];
-      state.register = {};
+      state.register = { ...prior?.register };
+      state.newArt = null;
       state.sits = {};
       state.moments = {};
       state.route = null;
@@ -225,6 +259,8 @@ export function createSave(game, storage = null) {
       state.lastStyle = d.lastStyle;
       state.history = d.history.slice();
       state.answers = { ...d.answers };
+      state.lessons = { ...d.lessons };
+      state.newArt = null;
       state.arts = { ...d.arts };
       state.hints = { ...d.hints };
       const c = d.chapters[api.chapterId] || { register: {}, moments: {}, route: null, world: {} };

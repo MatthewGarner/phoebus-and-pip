@@ -29,6 +29,8 @@ export function autumnHotspots(game) {
     { id: 'knothole', label: 'The hole in the fence', pts: [[L.hole.x, 0.35, 11.96]], r: 0.5, standR: 1.1, inward: true, portal: 'allot', enabled: (g) => g.portalsOpen },
     // ---------------- the allotments ----------------
     { id: 'knothole', label: 'The hole back to the garden', area: 'allot', pts: [[L.hole.x, 0.35, 12.04]], r: 0.5, standR: 1.1, inward: true, portal: 'garden', enabled: (g) => g.portalsOpen },
+    { id: 'shedDoor', label: 'The other shed', area: 'allot', pts: [[A.shedDoor.x, 1.05, A.shedDoor.z]], r: 1.45,
+      standR: 1.06, side: [0, -1], portal: 'shedDoor', enabled: g => g.player === g.pip && !g.state.flags.shedReached },
     { id: 'greenhouse', label: 'The greenhouse', area: 'allot', pts: [[A.ghDoor.x, 0.9, A.ghDoor.z - 0.1]], r: 1.1, standR: 1.25, side: [0, -1] },
     { id: 'compostHeap', label: 'The compost heap', area: 'allot', pts: [[A.compost.x, 0.8, A.compost.z]], r: 1.2, standR: 1.95, side: [1, 0] },
     { id: 'henRun', label: 'The hens', area: 'allot', pts: [[A.henRun.x, 0.5, A.henRun.z]], r: 1.6, standR: 2.1, side: [0, -1] },

@@ -256,7 +256,11 @@ export function catVisible(game, cat, ignoreCats = false) {
   for (const pass of ['a', 'b']) {
     objs.forEach((o, i) => {
       const isMesh = o.isMesh;
-      if (mine.has(o)) {
+      // The probe replaces the vertex program. Without it every
+      // instanced strand becomes the same metre-wide triangle, and
+      // the transparent contact shadow becomes an opaque rectangle.
+      if (o.name==='groom' || game.cats.some(c=>c.blob===o)) o.visible = false;
+      else if (mine.has(o)) {
         o.visible = saveVis[i];
         if (isMesh) o.material = p.white;
       } else if (pass === 'a' || !isMesh || o.name === 'decor' || o.userData.fades || birds.has(o) || others.has(o) || (o.material.isMeshBasicMaterial && o.material.transparent)) o.visible = false; // (glows and decals are not scenery)
@@ -932,7 +936,8 @@ export async function verbTest(game, only = null) {
         if (r.error) why.push('error: ' + r.error.split('\n')[0]);
         // (a bird or Pip with no Look written in this chapter's data: the cat simply turns and watches, nothing to say)
         const wordless = verb === 'look' && g.stage.pickLines(id, 'look', false).lines.length === 0;
-        if (r.lines < 1 && verb !== 'bath' && !wordless) why.push('no lines');
+        const aside = rec.aside && g.ui.bubbles.items.some(b => b.anchor === P && !b.dead && b.el.textContent === rec.aside);
+        if (r.lines < 1 && verb !== 'bath' && !wordless && !aside) why.push('no lines');
         if (!r.ended) why.push('did not end in 25s');
         else if (r.secs > 25) why.push('took ' + r.secs + 's');
         if (r.phoebusPen > 0.02) why.push('penetration ' + r.phoebusPen + ' ' + r.pen_who);
@@ -1015,22 +1020,13 @@ export async function verbTest(game, only = null) {
         );
       }
       if (texts[2] === texts[3] || texts[3] === texts[4] || texts[2] !== texts[5]) fails.push({ id: 'blink', verb: 'tender', why: 'the later blinks do not cycle: ' + texts.slice(2).join(' / ') });
-      // the Bath lesson: three rounds through the ring on Phoebus, then he is back to his own meows
+      // The single tap both demonstrates the Bath and invites the copy.
       state.flags.bathLesson = true;
-      state.flags.bathRound = 0;
-      for (let k = 0; k < 3; k++) {
-        await tenderCase(
-          'bathLesson#' + (k + 1),
-          () => {
-            g.input.clear();
-            g.verbs.tapSelf(200, 420);
-            const offered = g.verbs.isOpen && g.verbList(g.verbs.target).includes('bath');
-            g.verbs.choose('bath', g.verbs.target);
-            return offered;
-          },
-          () => (state.flags.bathRound !== k + 1 ? { bad: 'round ' + state.flags.bathRound + ' after use ' + (k + 1) } : { round: state.flags.bathRound })
-        );
-      }
+      await tenderCase('bathLesson', () => {
+        g.input.clear();
+        g.verbs.tapSelf(200, 420);
+        return g.stage.busy && !g.verbs.isOpen;
+      }, () => g.habits.lesson('bath') && !g.tender.bathLessonOn() ? {} : {bad: 'the Bath was not learned'});
       g.verbs.tapSelf(200, 420);
       if (g.verbs.isOpen) fails.push({ id: 'bathLesson', verb: 'tender', why: 'the ring still opens on him after the lesson' });
       g.verbs.closeRing();
@@ -1657,16 +1653,6 @@ export async function autoplay(game, { style = 'beside', hose = false, fromTitle
       await step(0.25);
       continue;
     }
-    if (g.mode === 'tree') {
-      // the pear tree: the only thing to do is tap the next branch (a real tap on its marker)
-      if (g.treeBeat && g.treeBeat.awaiting && g.treeBeat.dot) {
-        const d = g.treeBeat.dot;
-        await step(0.5);
-        g.input.tapWorld(d.x, d.z, d.y);
-      }
-      await step(0.4);
-      continue;
-    }
     if (g.mode === 'play') {
       // the hose route: after the sprinkler talk, sit on the hose instead of crossing
       if (hose && !hoseDone && /^3b/.test(state.beat) && g.sprinkler.on) {
@@ -1751,13 +1737,14 @@ export async function weaveTest(game) {
     const table = clipTable(g);
     g.clip = null;
     const wv = g.weave || {};
-    const secs = wv.t1 !== undefined && wv.t0 !== undefined ? +(wv.t1 - wv.t0 - (bot === 'idle60' ? 60 : 0)).toFixed(1) : null;
+    const secs = wv.t1 !== undefined && wv.t0 !== undefined ? +(wv.t1 - wv.t0).toFixed(1) : null;
     const pen = Math.max(0, ...table.filter((r) => r.beat !== undefined).map((r) => r.humanCat));
     const phoebusScenery = Math.max(0, ...table.filter((r) => r.beat !== undefined).map((r) => r.phoebusScenery));
     const worstHC = (table.find((r) => r.beat !== undefined && r.humanCat >= pen && r.worst) || {}).worst;
     const row = { bot, worstHC: worstHC && worstHC.humanCat, completed: !!wv.done, secs, passes: wv.passes, hits: wv.hits, barks: wv.barks, pipIn: !!wv.pipIn, maxStall: +(info.maxStall || 0).toFixed(1), taps: info.taps, humanCat: pen, catCat: Math.max(0, ...table.filter((r) => r.beat !== undefined).map((r) => r.catCat)), errors: res.errors.length, endBeat: state.beat.slice(0, 2) };
     rows.push(row);
     if (!row.completed) fails.push(bot + ': did not complete');
+    if (row.passes !== 1 || !row.pipIn) fails.push(bot + ': expected one pass and Pip’s imitation');
     if (res.errors.length) fails.push(bot + ': errors ' + res.errors[0].slice(0, 120));
     if (row.maxStall > 40) fails.push(bot + ': stalled for ' + row.maxStall + 's');
     if (pen > 0.02) fails.push(bot + ': legs through a cat by ' + pen);
@@ -1770,7 +1757,7 @@ export async function weaveTest(game) {
   return { failures: fails.length, fails, rows };
 }
 
-/** the whole of Summer, with real taps, from a fresh start in each style: opening, fence, catmint, roam, song, weave, bowls, the pear tree (a tap on each next branch), the evening, the lap, the box, the end card */
+/** the whole of Summer, with real taps, from a fresh start in each style: opening, fence, catmint, roam, song, weave, bowls, the pear tree (Pip makes the last jump), the evening, the lap, the box, the end card */
 export async function summerRouteTest(game, styles = ['beside', 'ahead', 'pace']) {
   const g = game;
   const fails = [];
@@ -2019,8 +2006,35 @@ export async function saveTest(game) {
     eq(state.answers, {}, 'a new Spring forgets past conversations');
     sv.load();
     sv.apply();
-    eq(leadingStyle(), 'ahead', 'bold temperament');
+    eq(leadingStyle(), 'pace', 'replaying the box replaces the old answer, breaking the tie');
+    eq(state.history.length, 5, 'one vote per conversation');
     eq(state.answers, { catflap: 'beside', sprinkler: 'pace', fence: 'ahead', song: 'ahead', box: 'pace' }, 'mixed answers survive Continue');
+    state.lessons = { 'spring.seat': 'beside', 'summer.song': 'ahead', 'fake': 'ahead' };
+    state.sits.bench = 1;
+    state.register.bench = true;
+    state.moments.sockFall = true;
+    sv.write();
+    resetState();
+    sv.load();
+    sv.apply();
+    eq(state.lessons, { 'spring.seat': 'beside', 'summer.song': 'ahead' }, 'only witnessed lessons survive Continue');
+    eq(leadingStyle(), 'ahead', 'the Song changes the tie');
+    eq(state.sits.bench, 1, 'one sit is enough to remember');
+    sv.beginChapter('summer');
+    eq(state.lessons, { 'spring.seat': 'beside' }, 'Summer replay forgets Summer lessons only');
+    state.sits.compostHeap = 1;
+    state.register.compostHeap = true;
+    g.habits.learn('kick', 'pace');
+    sv.write();
+    sv.beginChapter('spring');
+    sv.write();
+    eq(state.sits, {}, 'replay resets the habit');
+    eq(state.lessons, {}, 'replay resets all witnessed lessons');
+    eq(state.history, [], 'replay resets past advice');
+    eq(sv.data.chapters.summer.sits, {}, 'skipping Summer cannot give Winter an old memory');
+    eq(sv.data.chapters.summer.register.compostHeap, true, 'the old Summer page can still be read');
+    eq(sv.data.chapters.spring.register.bench, true, 'replay preserves the bench page');
+    eq(sv.data.chapters.spring.keepsakes.sockFall, true, 'replay preserves earlier keepsakes');
     sv.clear();
     for (const beat of [1, 3, 5]) {
       // a play-through to this point
@@ -2231,6 +2245,18 @@ export async function saveTest(game) {
 // panTest: drag-to-look and pinch-to-zoom with real pointer events, in every area the player can look around
 // =====================================================================================================================
 export async function panTest(game) {
+  // A concurrent animation loop can advance authored chapters in
+  // the middle of a synthetic drag and move the camera under the test.
+  const paused = game.paused;
+  game.paused = true;
+  try {
+    return await testViews(game);
+  } finally {
+    game.paused = paused;
+  }
+}
+
+async function testViews(game) {
   const g = game;
   const cam = g.cam;
   const canvas = g.input.canvas;
@@ -2305,6 +2331,9 @@ export async function panTest(game) {
     g.pipAI.enabled = g.chapterDef.id !== 'autumn';
     state.flags.sunbeamReached = true;
     if (g.chapterDef.id === 'autumn') {
+      // The opening hides Pip at home. Reproduce the handover to
+      // her before measuring the actual pixels visible on the walk.
+      g.pip.root.visible = g.pip.collide = true;
       g.setPlayer('pip');
       g.setArea(C.area);
     } else if (g.chapterDef.id === 'summer' || g.chapterDef.id === 'winter') {
@@ -2554,7 +2583,19 @@ export async function panTest(game) {
     canvas.dispatchEvent(new WheelEvent('wheel', { deltaY: 600, bubbles: true, cancelable: true }));
     if (!(cam.zoomT > 0.5)) fail(`${C.name}: the mouse wheel did not zoom out (${cam.zoomT.toFixed(2)})`);
     canvas.dispatchEvent(new WheelEvent('wheel', { deltaY: -3000, bubbles: true, cancelable: true }));
-    if (cam.zoomT !== 0) fail(`${C.name}: the wheel zoomed in past the normal view (${cam.zoomT})`);
+    if (cam.zoomT >= 0) fail(`${C.name}: the wheel could not reach the close tracking view`);
+    cam.setZoom(0);
+    press(W*.38,H*.5,1);
+    press(W*.62,H*.5,2);
+    moveTo(W*.23,H*.5,1);
+    moveTo(W*.77,H*.5,2);
+    lift(W*.23,H*.5,1);
+    lift(W*.77,H*.5,2);
+    if (cam.zoomT>-.6 || g.input.order) fail(`${C.name}: spreading two fingers failed to zoom in cleanly`);
+    await settle(1.1);
+    if (cam.zoomE >= 0 || catVisible(g,g.player,true).frac < .5) fail(`${C.name}: lost the player when zooming in`);
+    cam.setZoom(0);
+    await settle(1.1);
     press(W * 0.35, H * 0.5, 1);
     press(W * 0.65, H * 0.5, 2);
     for (let i = 1; i <= 6; i++) {
@@ -2800,19 +2841,20 @@ export async function syncTest(game) {
         } else vocal('Bird ' + b.sp.id, e, (f) => f.bj || 0, t0, g.time);
       }
     }
-    // 5. Footsteps against the paws landing (a front paw at the front of its swing is the moment of contact)
+    // 5. Compare to actual ground clearance. The wrist reaches
+    // maximum extension before the sole settles on the lawn.
     await fresh(-2.0, -2.0);
     {
       g.pipAI.enabled = false; // (her own footsteps are not his)
       pip.setPos(-4.5, -8.5, 0);
       await run(0.3);
       const t0 = g.time;
-      const ang = [];
       g.input.orderGround(2.5, 5.5);
-      await run(3.2, () => ({ l0: P.rig.legs[0].rotation.x, l1: P.rig.legs[1].rotation.x, sp: P.speed }));
+      await run(3.2, () => ({ l0: P.soles[0]+P.lift, l1: P.soles[1]+P.lift, sp: P.speed }));
       const fr = frames.filter((f) => f.t > t0 + 0.6 && f.sp > 1.5);
       const strikes = [];
-      for (let i = 1; i < fr.length - 1; i++) for (const k of ['l0', 'l1']) if (fr[i][k] < fr[i - 1][k] && fr[i][k] <= fr[i + 1][k]) strikes.push(fr[i].t);
+      for (let i=1;i<fr.length;i++) for (const k of ['l0','l1'])
+        if (fr[i-1][k]>.001 && fr[i][k]<=.001) strikes.push(fr[i].t);
       const steps = rec.filter((q) => q.n === 'sfx:step' && q.t > t0 + 0.6 && q.t < g.time - 0.3 && q.cue);
       const offs = [];
       for (const s of steps) {
@@ -2821,7 +2863,6 @@ export async function syncTest(game) {
         for (const st of strikes) if (Math.abs(st - heard) < Math.abs(best)) best = heard - st;
         if (best < 1e8) offs.push(best);
       }
-      void ang;
       const mean = offs.length ? offs.reduce((a, b) => a + Math.abs(b), 0) / offs.length : null;
       const worst = offs.length ? Math.max(...offs.map(Math.abs)) : null;
       rows.push({ label: 'Phoebus footsteps vs paw contact', n: offs.length, meanAbsMs: mean === null ? null : ms(mean), worstMs: worst === null ? null : ms(worst), offs: offs.map(ms).join(' ') });
@@ -3625,7 +3666,7 @@ export async function featherTest(g) {
       if (cat!==pet.cat) click('.pet-other');
       const rig=cat.rig, radius=rig.dims.headR;
       await advance(.42);
-      const aim=new THREE.Vector3(0,-.281*radius,1.64*radius).applyMatrix4(rig.nose.matrixWorld).project(pet.camera);
+      const aim=new THREE.Vector3(0,-.281*radius,rig.dims.noseZ*radius).applyMatrix4(rig.nose.matrixWorld).project(pet.camera);
       const x=(1+aim.x)*innerWidth/2, y=(1-aim.y)*innerHeight/2;
       const t=pet.touch;
       t.begin(x,y);

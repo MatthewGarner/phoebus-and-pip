@@ -115,9 +115,12 @@ export function createSummerFx(game) {
   // ---------------- things held between a cat's front paws ----------------
   const _v = new THREE.Vector3();
   const _m = new THREE.Vector3();
+  const axis = new THREE.Vector3(0, 1, 0);
+  const grips = [new THREE.Vector3(), new THREE.Vector3()];
   fx.paws = null;
   /** keep `obj` between the front paws of each of `cats` (the midpoint of all of them), leaning `lean` radians; null to let go */
   fx.holdInPaws = (obj, cats, lean = 0.5) => {
+    if (fx.paws?.cats.length === 2) stalk.scale.y = 1;
     fx.paws = obj ? { obj, cats: Array.isArray(cats) ? cats : [cats], lean } : null;
     if (obj) obj.visible = true;
     stalk.userData.fly = null;
@@ -181,7 +184,23 @@ export function createSummerFx(game) {
       }
     }
     const pw = fx.paws;
-    if (pw) {
+    if (pw?.cats.length === 2 && pw.obj === stalk) {
+      // The shared stalk runs from paw to paw, even as they roll at
+      // slightly different times. Its length stays fixed through the tug.
+      for (let i = 0; i < 2; i++) {
+        const cat = pw.cats[i];
+        cat.root.updateMatrixWorld(true);
+        grips[i].set(0, 0, 0);
+        for (let j = 0; j < 2; j++) {
+          const foot = cat.rig.legs[j].userData.foot;
+          grips[i].add(_v.set(0, .5 * cat.rig.dims.legR, 0).applyMatrix4(foot.matrixWorld));
+        }
+        grips[i].multiplyScalar(.5);
+      }
+      stalk.position.lerpVectors(grips[0], grips[1], .5);
+      stalk.quaternion.setFromUnitVectors(axis, _v.subVectors(grips[1], grips[0]).normalize());
+      stalk.scale.y = 1.28;
+    } else if (pw) {
       _m.set(0, 0, 0);
       let n = 0;
       for (const c of pw.cats) {
@@ -226,6 +245,7 @@ export function createSummerFx(game) {
   };
   fx.reset = () => {
     fx.paws = null;
+    stalk.scale.y = 1;
     shiny.visible = false;
     stalk.visible = false;
     stalk.userData.fly = null;

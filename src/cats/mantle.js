@@ -80,7 +80,11 @@ export function bodyMesh(app, material) {
     light = new THREE.Color(c.furLight);
   const bar = new THREE.Color(c.stripe ?? c.fur),
     col = new THREE.Color();
-  const form = tabby ? sections : grown;
+  // Keep the stripes in row space as the belly lifts and the throat
+  // lengthens. Blend the seated sections too, before cutting the sockets.
+  const maturity = tabby ? app.age ?? 0 : 1;
+  const form = maturity === 0 ? sections : maturity === 1 ? grown :
+    sections.map((row, i) => row.map((v, j) => THREE.MathUtils.lerp(v, grown[i][j], maturity)));
   const colours = [],
     indices = [];
   const sin = Math.sin(0.95),
@@ -144,7 +148,7 @@ export function bodyMesh(app, material) {
           // The flank spreads where her ribs settle onto the floor.
           const floor = -0.143 * L - z * 0.141;
           // His neck comes down off the shoulders when he settles.
-          if (!tabby) y -= h * (0.42 * sm(7, 10.2, t) + 0.1 * sm(4, 7, t) * top);
+          y -= maturity * h * (0.42 * sm(7, 10.2, t) + 0.1 * sm(4, 7, t) * top);
           y = Math.max(floor, y - 0.096 * h * (1 - top));
           x *= 1 + 0.095 * (1 - top);
           z -= 0.105 * l * sm(7, 11, t);
@@ -186,7 +190,8 @@ export function bodyMesh(app, material) {
   const mesh = new THREE.Mesh(g, material);
   mesh.userData.skinVertices = (rows + 1) * sides;
   mesh.userData.seams = openings.map(rim);
-  mesh.userData.grid = { fine: 1, rows, cols: sides, at: (i, j) => i * sides + j, opening };
+  mesh.userData.grid = { fine: 1, rows, cols: sides, at: (i, j) => i * sides + j, opening,
+    cuts: [0,1].map(axis => openings.flatMap(p=>[p[axis]-half,p[axis]+half])) };
   // Fur runs from the nape to the tail and down the bib. Rows are paired sections, so measure along the back.
   const back = new THREE.Vector3();
   const toward = (q) => (x, y, z, i, f) => {

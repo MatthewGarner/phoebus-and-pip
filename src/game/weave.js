@@ -1,35 +1,23 @@
+import { Vector3 } from 'three';
 import * as story from '../story/summer.js';
 import { snd } from './sound.js';
-import { clamp, lerp, angDiff } from '../util/geo.js';
+import { clamp } from '../util/geo.js';
 
-/**
- * THE WEAVE (Summer beat 4). The human comes out with a tin, walks toward the bowl spot, wanders off course and stops, dithering on
- * the spot. One tap anywhere (while Phoebus is not already busy) sends Phoebus in for a pass: he runs to the front of the legs,
- * crosses close in front of the shins in a figure of eight (tail up, tip curled, rubbing), the legs react at once (a stumble, a hop, a
- * stop, a high step), a bark, a burst, and then they are nudged toward the bowls and take a few steps with him leading. Pip
- * joins in halfway, clumsily, and from then on everything is a little easier. It cannot fail: whatever is tapped, whenever, the
- * legs end up at the bowls after three or four passes (about 35 seconds).
- *
- * State is on g.weave (for the tests): { active, k (passes done), s (0..1 progress), busy, pipIn, idle, taps, ... }.
- */
+// The Weave. A tap near the human gets their attention, just as it will
+// for Pip at the rescue. The first pass is Phoebus's. Pip tries the other
+// foot, trips on her own and gets a much bigger response.
 export const WEAVE = {
   W: { x: 0.7, z: -5.4 }, // where the legs wander off to and stop (clear of the washing line)
   B: { x: -0.4, z: -8.7 }, // the bowl spot, near the back door
   door: { x: 0, z: -11.3 },
-  gain: 0.27, // progress per pass
-  gainPip: 0.36, // once Pip has joined in
-  pipBonus: 0.15,
 };
 
-const cat = (g) => g.phoebus;
-
-export async function runWeave(g, { W, dlg, hold }) {
+export function runWeave(g, W) {
   const { phoebus, pip, cam, ui } = g;
   const H = g.human;
   const WP = WEAVE;
   const st = (g.weave = { active: true, k: 0, s: 0, busy: false, pipIn: false, idle: 0, taps: 0, passes: 0, waiting: false, done: false, hits: 0, lastSign: 1, barks: 0, log: [] });
   const anchor = { getWorld: (out) => out.set(H.pos.x, 1.85, H.pos.z) };
-  const S = (s) => ({ x: lerp(WP.W.x, WP.B.x, s), z: lerp(WP.W.z, WP.B.z, s) });
   const driftHeading = Math.atan2(WP.W.x - WP.B.x, WP.W.z - WP.B.z);
   g.humanAnchor = anchor;
 
@@ -143,77 +131,59 @@ export async function runWeave(g, { W, dlg, hold }) {
     return [{ x: hx + (nx / nl) * (clear + 0.3), z: hz + (nz / nl) * (clear + 0.3) }, to];
   };
 
-  const tapAnim = () => {
-    // the legs' own reaction to a pass: a different gag each time
-    const r = st.passes % 4;
-    return r;
-  };
-
-  // ---- waiting for a tap, and what Phoebus does when nobody taps
-  let tapRes = null;
-  g.input.override = (p) => {
-    st.taps++;
-    if (st.busy || st.done || !st.waiting || !tapRes) return;
-    const r = tapRes;
-    tapRes = null;
-    st.waiting = false;
-    r(p ? { x: p.x, z: p.z } : null);
-  };
-  g.weaveTap = (x, z) => g.input.override(x === undefined ? null : { x, z });
-  const waitTap = () =>
-    new Promise((res) => {
-      st.waiting = true;
-      st.idle = 0;
-      tapRes = res;
-    });
-  let idleOn = true;
-  (async () => {
-    let said = 0;
-    let t = 0;
-    while (idleOn) {
-      await W(g.wait(0.25));
-      if (!st.waiting || st.busy) {
-        t = 0;
-        continue;
-      }
-      t += 0.25;
-      st.idle = t;
-      if (t > 5 && said === 0) {
-        said = 1;
-        ui.setHint('Tap in front of the legs');
-        lookBack();
-      }
-      if (t > 11 && said === 1) {
-        said = 2;
-        lookBack();
-      }
-      if (t > 17 && said === 2) {
-        said = 3;
-        // nobody is tapping: he does one on his own, so that the scene keeps moving
-        if (tapRes) {
-          const r = tapRes;
-          tapRes = null;
-          st.waiting = false;
-          st.auto = (st.auto || 0) + 1;
-          r(null);
-        }
-      }
-      if (t === 0) said = 0;
+  // A generous hit along the shins as well as the ground at their feet.
+  // Taps elsewhere move Phoebus but the distracted human stays put.
+  const foot = new Vector3();
+  function nearLegs(p, px, py) {
+    if (p && Math.hypot(p.x - H.pos.x, p.z - H.pos.z) < 2) return true;
+    for (const y of [.15, .5, .9]) {
+      foot.set(H.pos.x, y, H.pos.z).project(g.camera);
+      const x = (.5 + .5 * foot.x) * innerWidth;
+      const sy = (.5 - .5 * foot.y) * innerHeight;
+      if (Math.hypot(px - x, py - sy) < 62) return true;
     }
-  })();
-  async function lookBack() {
-    // he turns round, looks out of the screen at the player, and says so
-    if (st.busy) return;
-    const here = { x: cam.camera.position.x, z: cam.camera.position.z };
-    phoebus.faceToward(here.x, here.z);
-    await W(g.wait(0.6));
-    if (st.busy) return;
-    phoebus.look(0, 0.1);
-    phoebus.play('meow', { variant: 'long', dur: 1.3, silent: true });
-    snd.sfx('meowLong', { volume: 0.7 });
-    g.stage.puffAt(phoebus, 0.4);
-    await W(g.wait(1.5));
-    if (!st.busy) phoebus.faceToward(H.pos.x, H.pos.z);
+    return false;
+  }
+
+  async function regainAttention() {
+    st.waiting = true;
+    let tap;
+    g.input.override = (p, px, py) => {
+      if (!st.waiting || tap) return;
+      st.taps++;
+      if (nearLegs(p, px, py)) {
+        tap = p ? { x: p.x, z: p.z } : { x: H.pos.x, z: H.pos.z };
+        st.lesson = st.wandered ? 'ahead' : st.idle > 3 ? 'pace' : 'beside';
+        return;
+      }
+      if (!p) return;
+      st.wandered = true;
+      const dx = p.x - H.pos.x, dz = p.z - H.pos.z;
+      const scale = Math.min(1, 3.6 / Math.hypot(dx, dz));
+      phoebus.goTo(H.pos.x + dx * scale, H.pos.z + dz * scale, { speed: 3.5, tol: .18 });
+      pip.lookAtPoint(H.pos.x, H.pos.z, -.1);
+    };
+    g.weaveTap = (x, z) => g.input.override?.({ x: x ?? H.pos.x, z: z ?? H.pos.z });
+    await W(g.waitFor(() => {
+      const before = st.idle;
+      st.idle = g.time - st.t0;
+      if (before < 4 && st.idle >= 4 && !tap) {
+        pip.faceToward(H.pos.x, H.pos.z);
+        pip.play('squeak', { dur: .85 });
+        snd.sfx('pipSqueak', { volume: .7 });
+        g.stage.puffAt(pip, .2);
+        H.stepOver();
+      }
+      // No hit or speed requirement. Given time Phoebus shows her.
+      return !!tap || st.idle > 10;
+    }));
+    st.waiting = false;
+    g.input.override = null;
+    g.weaveTap = null;
+    pip.look(0, 0);
+    phoebus.cancelTask();
+    if (!tap) st.auto = 1;
+    return tap;
   }
 
   function legReach(Fx, Fz) {
@@ -278,7 +248,7 @@ export async function runWeave(g, { W, dlg, hold }) {
     lean.push(leanW);
     let reacted = false;
     await W(
-      drive(phoebus, A.slice(1), 1.25, (i) => {
+      drive(phoebus, A.slice(1), 1.85, (i) => {
         // i is the index of the point just reached (within A.slice(1)): A[i + 1]
         if (i + 1 === reactAt && !reacted) {
           reacted = true;
@@ -299,18 +269,15 @@ export async function runWeave(g, { W, dlg, hold }) {
   }
 
   function react(sg) {
-    const r = tapAnim();
     st.hits++;
     const contact = { x: (phoebus.pos.x + H.pos.x) / 2, z: (phoebus.pos.z + H.pos.z) / 2 };
     g.fx.burst(contact.x, 0.55, contact.z, 12, { speed: 2.2, size: 0.06, up: 1.4 });
     g.fx.burst(H.pos.x, 0.9, H.pos.z, 6, { speed: 1.6, size: 0.05, up: 1.8 });
     snd.sfx('boing', { volume: 0.4, pitch: 1.4 });
-    if (r === 0) H.stumble(sg);
-    else if (r === 1) H.hop();
-    else if (r === 2) {
-      H.stopShort().then(() => H.sidestep(-sg, 0.35));
-    } else H.stepOver();
-    bark((st.hits - 1) % 3);
+    if (st.lesson === 'ahead') H.hop();
+    else if (st.lesson === 'pace') H.stopShort();
+    else H.stumble(sg);
+    bark(st.lesson === 'pace' ? 1 : st.lesson === 'ahead' ? 2 : 0);
   }
 
   // ---- Pip joins in, clumsily
@@ -348,21 +315,12 @@ export async function runWeave(g, { W, dlg, hold }) {
     pip.express('happy');
     pip.play('hop', { dur: 0.5 });
     await W(drive(pip, [P(sg * 1.1, fwp + 0.6), P(sg * 1.7, fwp + 1.3)], 3.0)); // (back the way she came: Phoebus is waiting on the other side)
-    st.pipBonus = true;
   }
 
-  // ---- the legs are nudged and walk a few steps with Phoebus leading
-  async function nudge() {
-    const gain = st.pipIn ? WP.gainPip : WP.gain;
-    st.s = Math.min(1, st.s + gain + (st.pipBonus && !st.pipPaid ? WP.pipBonus : 0));
-    if (st.pipBonus) st.pipPaid = true;
-    const T = S(st.s);
-    const dirx = WP.B.x - T.x;
-    const dirz = WP.B.z - T.z;
-    const dl = Math.hypot(dirx, dirz) || 1;
-    // Phoebus goes ahead of them, off the line of their walk, and looks back
-    const side = Math.sign((phoebus.pos.x - H.pos.x) * dirz - (phoebus.pos.z - H.pos.z) * dirx) || 1;
-    const ahead = { x: T.x + (dirx / dl) * 1.5 - (dirz / dl) * side * 1.0, z: T.z + (dirz / dl) * 1.5 + (dirx / dl) * side * 1.0 };
+  // Lead them to the bowls, just to the side of their path.
+  async function lead() {
+    const T = WP.B;
+    const ahead = { x: T.x + 1, z: T.z - .45 };
     st.at = 'nudge';
     const walk = H.walkTo(T.x, T.z, { speed: 1.15, tol: 0.15 });
     st.walking = true;
@@ -405,7 +363,6 @@ export async function runWeave(g, { W, dlg, hold }) {
   };
   return {
     st,
-    S,
     /** the legs walk out of the door, toward the bowl spot, and veer off to the far side of the lawn and stop (resolves when they have) */
     async emerge() {
       await W(g.wait(0.9));
@@ -413,35 +370,25 @@ export async function runWeave(g, { W, dlg, hold }) {
       await W(H.walkTo(WP.W.x, WP.W.z, { speed: 1.0, tol: 0.2 }));
       H.setDither(true, { x: WP.W.x, z: WP.W.z, heading: driftHeading });
     },
-    /** the game proper: taps until the legs are at the bowls. Resolves when they are there. */
     async play() {
       st.t0 = g.time;
-      while (st.s < 1) {
-        const tap = await W(waitTap());
-        await pass(tap);
-        st.k++;
-        if (st.k === 2 && !st.pipIn) {
-          // Phoebus steps aside (to the lip of the lawn), Pip has her go
-          const away = { x: H.pos.x + Math.cos(H.pos.heading) * st.lastSign * 2.2, z: H.pos.z - Math.sin(H.pos.heading) * st.lastSign * 2.2 };
-          await W(drive(phoebus, around(phoebus.pos, away).concat([away]), 3.2));
-          phoebus.faceToward(H.pos.x, H.pos.z);
-          await pipJoin();
-        }
-        await nudge();
-        st.busy = false;
-        if (st.s < 1) {
-          const T = S(st.s);
-          H.setDither(true, { x: T.x + (WP.W.x - WP.B.x) * 0.05, z: T.z + (WP.W.z - WP.B.z) * 0.05, heading: driftHeading + 0.3 * (st.k % 2 ? 1 : -1) });
-        }
-      }
+      await pass(await regainAttention());
+      st.k++;
+      st.s = 1 / 3;
+      // He steps aside so she can try it herself.
+      const away = { x: H.pos.x + Math.cos(H.pos.heading) * st.lastSign * 2.2, z: H.pos.z - Math.sin(H.pos.heading) * st.lastSign * 2.2 };
+      await W(drive(phoebus, around(phoebus.pos, away), 3.2));
+      phoebus.faceToward(H.pos.x, H.pos.z);
+      await pipJoin();
+      if (st.lesson) g.habits.learn('weave', st.lesson);
+      st.s = 2 / 3;
+      await lead();
+      st.s = 1;
       st.done = true;
       st.t1 = g.time;
-      st.busy = true;
-      idleOn = false;
-      g.input.override = null;
+      st.busy = false;
     },
     end() {
-      idleOn = false;
       st.active = false;
       cam.glanceFn = null;
       g.input.override = null;

@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { summerLawnTexture } from './summerGarden.js';
+import { createOrchard } from './orchard.js';
 import { shadeLawn } from './planting.js';
 import { AUTUMN_TINT, autumnise } from './autumnGarden.js';
 import { wintrise } from './winterGarden.js';
@@ -32,6 +33,7 @@ export function createDressing(game) {
   snow.visible = false;
   snow.renderOrder = 1;
   scene.add(snow);
+  const orchard = createOrchard(scene);
   const springLawnMap = world.lawn.material.map;
   let summerLawn = null;
   const SPRING_ONLY_SECTIONS = ['cardboard box', 'boots', 'watering can + puddle', 'gnome', 'the escaped sock (lies on the lawn)', 'bucket', 'molehill', 'a small patch of sun', 'tennis ball', 'wheelbarrow', 'snail', 'frog', 'trowel (on the bench)', 'butterfly + a falling petal'];
@@ -69,6 +71,7 @@ export function createDressing(game) {
     // Summer's art
     game.summerGarden.root.visible = summer;
     game.allot.root.visible = summer;
+    game.allot.distant.visible = false;
     // Autumn: the summer things are put away (the lounger and everything on it, the paddling pool), nothing flies, the plants turn,
     // the pear tree is half bare, and Autumn's own pieces come out
     {
@@ -91,7 +94,7 @@ export function createDressing(game) {
         if (winter && !applyWorld.snowed) {
           applyWorld.snowed = true;
           const skip = new Set([game.allot.hens.group]);
-          const roots = [sg.root, game.allot.root, ...world.solidMeshes, ...world.decorBandMeshes, ...Object.values(world.variantMeshes).flat(), world.lawn, world.outer, world.decorMesh, world.crown.mesh, game.winterGarden.root, game.winterGarden.allotRoot];
+          const roots = [sg.root, game.allot.root, game.allot.distant, ...world.solidMeshes, ...world.decorBandMeshes, ...Object.values(world.variantMeshes).flat(), world.lawn, world.outer, world.decorMesh, world.crown.mesh, game.winterGarden.root, game.winterGarden.allotRoot];
           for (const g0 of Object.values(world.groups)) if (g0.mesh) roots.push(g0.mesh);
           for (const r0 of roots) {
             if (!r0) continue;
@@ -104,7 +107,7 @@ export function createDressing(game) {
           }
         }
         game.winterGarden.show(winter);
-        world.lawn.position.y = winter ? 0.065 : 0; // (the snow lies a little deep: paws go into it, and the stepping stones are under it)
+        world.lawn.position.y = winter ? 0.065 : 0; // the snow covers the stepping stones
         for (const o of (game.props.sections || {})['hose (from the tap to the sprinkler)'] || []) o.visible = !winter;
         if (game.allot.ghGlass) {
           const gm = game.allot.ghGlass.material;
@@ -120,7 +123,7 @@ export function createDressing(game) {
         applyWorld.tinted = true;
         // (the plants only: anything built of wood, glass, brick, cloth or tin keeps its colour)
         const keepNames = /allotShed|greenhouse|henRun|henHouse|scarecrow|deckchair|beehive|tank|allotEdge|allotClutter|herbBed|basket|kitchenWindow|mower|eveningProps|loungerThing|lounger|pool|duck|roost|summerClutter|pearTrunk|pearBranch|autumn/i;
-        for (const r of [sg.root, game.allot.root]) {
+        for (const r of [sg.root, game.allot.root, game.allot.distant]) {
           r.traverse((m) => {
             if (!m.isMesh || !m.material || m.material.isMeshBasicMaterial) return;
             let named = m.name;
@@ -216,12 +219,14 @@ export function createDressing(game) {
     cullState = key;
     for (const o of gardenParts()) o.visible = garden && (o.userData.seasonOk ?? true);
     game.allot.root.visible = allot;
+    game.allot.distant.visible = !allot;
+    world.planting.plots.visible = allot;
   };
   // ---- the end of the day (Summer beats 6 to 8): a low warm sun behind the cats, long soft shadows, a peach-and-dusk sky, the windows lit ----
   const EVE = {
     sun: C(0xffd8a0), hemi: C(0xd9c9ff), sky: C(0xffffff), fog: C(0xffdcc4),
     sunI: 1.55, hemiI: 0.82, sunOffset: [-3.6, 4.6, 13.5],
-    horizon: C(0xffc99a), top: C(0x7b8fcf), horizon0: C(0xfff1d3), top0: C(0x6faacd),
+    horizon: C(0xffc99a), top: C(0x7b8fcf), horizon0: C(0xfff1d3), top0: C(0x4d9fd2),
     lawn: C(0xffe6bd), outer: C(0x7d9a4c), decor: C(0xd9bb8c),
   };
   const _c = new THREE.Color();
@@ -243,6 +248,7 @@ export function createDressing(game) {
     world.lawn.material.color.setHex(0xffffff).lerp(EVE.lawn, k);
     world.outer.material.color.setHex(_s0.outer).lerp(EVE.outer, k);
     world.decorMesh.material.color.setHex(_s0.decor).lerp(EVE.decor, k);
+    lighting.cloudTint.setHex(0xfffdf9).lerp(EVE.horizon, k);
     game.houseLights && game.houseLights(k);
     game.world.beamBoost = 0;
     lighting.warm(k);
@@ -286,7 +292,7 @@ export function createDressing(game) {
     world.outer.material.color.copy(a.outer).lerp(b.outer, u);
     world.decorMesh.material.color.copy(a.decor).lerp(b.decor, u);
     // the clouds take the evening's colour: a warm peach in the afternoon going to a dusky lilac-grey (never summer's white), then night
-    if (world.cloudMat) world.cloudMat.color.copy(a.cloud).lerp(b.cloud, u);
+    lighting.cloudTint.copy(a.cloud).lerp(b.cloud, u);
     game.houseLights && game.houseLights(Math.min(1, 0.25 + k));
     if (game.autumnGarden) game.autumnGarden.moon.k = Math.max(0, Math.min(1, (k - 0.3) / 0.5));
     game.world.beamBoost = 0;
@@ -313,6 +319,8 @@ export function createDressing(game) {
         cullState = 'both';
         for (const o of gardenParts()) o.visible = o.userData.seasonOk ?? true;
         game.allot.root.visible = true;
+        game.allot.distant.visible = false;
+        world.planting.plots.visible = true;
       } else cull();
     },
     current: 'spring',
@@ -321,10 +329,11 @@ export function createDressing(game) {
       if (!d) return false;
       api.current = name;
       world.planting.dress(name);
+      orchard(name);
       world.lawn.material.color.setHex(d.lawn);
       world.outer.material.color.setHex(d.outer);
       world.decorMesh.material.color.setHex(d.decor);
-      if (world.cloudMat) world.cloudMat.color.setHex(0xffffff);
+      lighting.cloudTint.setHex(0xffffff);
       world.crown.mat.color.setHex(d.crown);
       world.crown.mesh.scale.setScalar(d.crownScale);
       world.crown.mesh.visible = d.crownVisible;
@@ -351,13 +360,13 @@ export function createDressing(game) {
       }
       if (name === 'winter') {
         lighting.setShadowSize(13);
-        lighting.setSky(0xf4e8e0, 0x9fb8da); // (a pale peach haze low down, a cold clear blue overhead)
-        if (world.cloudMat) world.cloudMat.color.setHex(0xf2f2f6);
+        lighting.setSky(0xf4e8e0, 0x7ea6d1); // (a pale peach haze low down, a cold clear blue overhead)
+        lighting.cloudTint.setHex(0xf2f2f6);
         return true;
       }
       lighting.setShadowSize(name === 'summer' ? SUMMER_SHADOW : name === 'autumn' ? 13 : 14); // (Summer's high sun throws short shadows, so a tighter shadow frustum keeps them crisp and cuts the shadow pass's draw calls)
-      if (name === "summer") lighting.setSky(0xfff1d3, 0x6faacd);
-      else lighting.setSky(0xfff4d6, 0x86bfda);
+      if (name === "summer") lighting.setSky(0xfff1d3, 0x4d9fd2);
+      else lighting.setSky(0xfff3d3, 0x62b7e3);
       return true;
     },
   };

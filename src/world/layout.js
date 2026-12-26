@@ -346,7 +346,7 @@ function buildAutumnObstacles() {
  */
 LAYOUT.winter = {
   phoebus0: { x: 0.75, z: -11.05 }, // on the doorstep, just out of the cat flap
-  pip0: { x: -0.35, z: -11.0 },
+  pip0: { x: -0.35, z: -10.84 }, // leave room for the adult tail to sweep round before the drift
   drift: { x: -1.05, z: -9.75, r: 0.66, h: 0.5 }, // the deep drift at the foot of the doorstep (Pip's `first`)
   flagMound: { x: -1.5, z: 10.3, r: 0.75, h: 0.16 }, // the snow on the flagstone
   snowman: { x: 2.7, z: 4.4, r: 0.52 },

@@ -149,6 +149,7 @@ export class CatAnimator {
     this.P = P0();
     this.pose = this.P;
     this.offs = [0, 0, 0, 0];
+    this.steps = rig.legs.map(()=>({ swing:0, height:0 }));
     this.reset();
   }
 
@@ -157,6 +158,7 @@ export class CatAnimator {
     this.attention.reset();
     this.rimEdge = null;
     this.corner = 0;
+    this.pivot = this.trot = this.tailLag = 0;
     this.sit = this.lie = this.flop = this.curl = this.rim = 0;
     this.flopSide = 1;
     this.flopCurl = 0;
@@ -869,14 +871,17 @@ export class CatAnimator {
         P.kHL = -0.5 + Math.sin(t * rate) * 0.8 * kb - 0.7 * (1 - kb) * 0.4;
         P.kHR = -0.5 + Math.sin(t * rate + 2.4) * 0.8 * kb - 0.7 * (1 - kb) * 0.4;
         P.kHold = hit; // the right hind foot goes to the head and stays
-        P.torsoPitch = 0.12 * seize + 0.25 * tuck - 0.1 * kb * Math.sin(t * rate);
+        // Roll onto the shoulder blades, tuck the chin and fold the
+        // ears. An upright neck leaves the inverted cat balancing on
+        // the tips of the ears, with its entire back in the air.
+        P.torsoPitch = .14 * down + 0.12 * seize + 0.25 * tuck - 0.1 * kb * Math.sin(t * rate);
         P.crouch = 0.4 * seize;
-        P.headPitch = 0.25 * seize + (0.35 * Math.sin(t * 9) * (1 - kb) + 0.15 * Math.sin(t * rate * 0.5)) * down * 0.5 + 0.55 * tuck;
+        P.headPitch = .46 * down * (1 - tuck) + 0.25 * seize + (0.35 * Math.sin(t * 9) * (1 - kb) + 0.15 * Math.sin(t * rate * 0.5)) * down * 0.5 + 0.55 * tuck;
         P.headRoll = (Math.sin(t * 11) * 0.22 * (1 - kb) + Math.sin(t * rate) * 0.07 * kb) * down + 0.5 * hit * sgn - 0.2 * freeze * sgn;
         P.headYaw = Math.sin(t * 7) * 0.2 * down * (1 - kb) * (1 - hit);
         P.neckZ = -0.1 * tuck;
         P.tailWhip = 0.5 * kb;
-        P.earBack = 0.35 * kb + 0.7 * hit * (1 - freeze);
+        P.earBack = Math.max(.78 * down, 0.35 * kb + 0.7 * hit * (1 - freeze));
         P.eyesWide = -0.45 * down * (1 - hit) * (1 - freeze) - 1.3 * hit * (1 - freeze) + 1.1 * freeze;
         P.pupil = 0.7 * freeze + 0.4 * down;
         P.jaw = 0.12 * freeze + 0.18 * down * Math.max(0, Math.sin(t * 6)) * (1 - kb);
@@ -1020,7 +1025,7 @@ export class CatAnimator {
     return P;
   }
 
-  update(dt, speed) {
+  update(dt, speed, turn = 0) {
     const r = this.rig;
     const d = r.dims;
     const L = d.legLen;
@@ -1063,7 +1068,12 @@ export class CatAnimator {
     const curl = this.curl;
     const sitW = this.sit * (1 - lieAny);
     const standW = Math.max(0, 1 - lieAny - sitW);
-    const moving = smooth(0.2, 0.8, speed) * standW;
+    // A tight pivot moves the feet even when the centre is stationary.
+    // Let the inside paw carry the weight, then take a short last step.
+    const pivotSpeed = Math.abs(turn)*d.bodyL*r.root.scale.y;
+    this.pivot = damp(this.pivot, smooth(.19,1.03,pivotSpeed),pivotSpeed>.19 ? 26 : 13,dt);
+    const pivot = this.pivot*(1-smooth(.4,2.2,speed));
+    const moving = Math.max(smooth(.08,.65,speed),pivot) * standW;
     const run = this.run;
 
     const A = this._actionPose(dt, L);
@@ -1078,11 +1088,12 @@ export class CatAnimator {
     this._oneOpen = damp(this._oneOpen || 0, this.oneEye ? this.oneEye.open ?? 1 : 0, 6, dt);
 
     // gait
-    const kitten = this.attention.kitten ? 1 : 0;
-    const trot = smooth(1.45,2.74,speed);
-    const stride = d.stride * (.952+.168*trot+.81*run) * (1+.105*r.age);
+    const kitten = this.attention.kitten ? 1 - r.age : 0;
+    const trot = this.trot = damp(this.trot,smooth(1.38,2.65,speed),12,dt);
+    const stride = d.stride * (.978+.164*trot+.59*run);
     const worldStride = stride * Math.max(.01, r.root.scale.y);
-    if (speed > 0.05) this.phase += (dt * speed * TAU) / worldStride;
+    const pace = Math.hypot(speed,worldStride*pivot*(1.56+.45*kitten));
+    if (pace > .05) this.phase += dt*pace*TAU/worldStride;
     if (this.phase > 5000) this.phase -= 780 * TAU;
     const ph = this.phase;
 
@@ -1093,13 +1104,14 @@ export class CatAnimator {
     const weight = moving*(1-run);
     const shift = weight*Math.sin(ph-.42);
     const bank = this.corner*moving;
-    const bob = moving*L*((.044+.027*kitten)*Math.sin(ph)**2*(1-run)
+    this.tailLag = damp(this.tailLag,bank,6,dt);
+    const bob = moving*L*((.076+.028*kitten)*Math.sin(ph-.37)**2*(1-run)
       + run*(.083+.101*Math.sin(ph-.63)));
     const bounceY = Math.abs(Math.sin(t * 9)) * 0.3 * L * this._bounce * standW;
     // The same stone is only chest high on Phoebus. He leans over
     // it on bent forelegs, while Pip needs to stand on her hind feet.
     const lowRim = this.rimEdge && !kitten ? 1 : 0;
-    const pivY = L * (1 + .126*r.age) * standW * (1 - crouch * 0.3) + sitY * sitW + L * 0.14 * loaf + L * 0.2 * flop + L * 0.16 * curl + bob + bounceY + A.dy + L * (.34 - .16*lowRim) * this.rim * standW;
+    const pivY = L * standW * (1 - crouch * 0.3) + sitY * sitW + L * 0.14 * loaf + L * 0.2 * flop + L * 0.16 * curl + bob + bounceY + A.dy + L * (.34 - .16*lowRim) * this.rim * standW;
     r.torso.position.y = pivY;
 
     const runPitch = Math.sin(ph+.33)*.127*run*moving + .016*weight*Math.sin(2*ph);
@@ -1136,14 +1148,17 @@ export class CatAnimator {
     const br = Math.sin(t * breathRate + .23 * Math.sin(t * .79)) * breathAmp;
     // One continuous coat from the nape to the hips. The matching
     // sections of the seated and resting shapes keep the bib attached.
-    r.body.rotation.y = -.032*shift-.043*bank;
-    r.body.position.x = d.bodyW*.036*shift;
+    // Hindquarters and shoulder blades counter-rotate. Let the
+    // ribcage lead a bend while the tail still follows the old line.
+    r.body.rotation.y = -.052*shift+.067*bank;
+    r.body.position.x = d.bodyW*(.065*shift-.084*bank);
+    r.body.rotation.z = .039*shift-.074*bank;
     r.body.morphTargetInfluences[0] = sitW;
     r.body.morphTargetInfluences[1] = loaf + .73*curl;
-    r.body.morphTargetInfluences[2] = moving * Math.cos(ph - .15) * (1 - .64*run);
+    r.body.morphTargetInfluences[2] = moving * Math.cos(ph - .15) * (1 - .64*run)*(1-.62*pivot);
     r.body.morphTargetInfluences[3] = Math.sin(this._lookYaw + A.headYaw)*.55 - cs*.82*curl;
-    r.body.scale.set((1 + br * .48 + A.inhale * .13)*(1-.093*r.age),
-      (1 + br*.76 + A.inhale*.081)*(1-.042*r.age), 1 + A.inhale*.03 + .056*r.age);
+    r.body.scale.set(1 + br * .48 + A.inhale * .13,
+      1 + br*.76 + A.inhale*.081, 1 + A.inhale*.03);
     // The old fixed 30 cm reach could put the kitten's whole skull
     // beyond her coat. Extend the shoulder and nape from the hip, then
     // leave only the last part of the reach to the neck.
@@ -1172,7 +1187,7 @@ export class CatAnimator {
     this._headLean = damp(this._headLean || 0, this.headLean || 0, 3, dt);
 
     // legs
-    const frontZ = d.bodyL * (1.24 + .079*r.age);
+    const frontZ = d.bodyL * 1.24;
     const frontY = pivY - frontZ * Math.sin(rx);
     const swingAmp = moving * lerp(0.55, 0.9, run) + A.flail * 0.9;
     for (let i = 0; i < 4; i++) this.offs[i] = lerp(lerp(WALK_OFF[i],TROT_OFF[i],trot),RUN_OFF[i],run);
@@ -1184,7 +1199,9 @@ export class CatAnimator {
       leg.position.z = front ? frontZ * (1-.085*sitW) : 0;
       leg.position.x = side * d.bodyW * (.57 + (front ? -.095+.052*kitten : .068)*sitW);
       leg.userData.foot.rotation.set(0, 0, 0);
-      leg.userData.foot.scale.setScalar(1 - .109 * r.age);
+      // Pad compression is relative to the rest shape on each step.
+      // Accumulating it makes a long walk flatten the feet into ribbons.
+      leg.userData.foot.scale.setScalar(1);
       const digits = leg.userData.digits;
       const active = pet && this.reach?.swat && this.reach.leg===i;
       digits[0] = active ? this.reach.spread : (pet && pet.leg===i ? .57*pet.paw : 0);
@@ -1221,20 +1238,30 @@ export class CatAnimator {
       // backwards by exactly the distance the body travels. On the return
       // the elbow folds first and the toes follow, uncurling before contact.
       const plant = moving * (1-A.flail) * (1-cl) * (1-A.air);
+      const track = this.steps[i];
+      track.swing = track.height = 0;
       if(plant>0){
         const cycle = ((gaitPh+this.offs[i]+.75*TAU)%TAU)/TAU;
-        const support = .535-.142*trot-.143*run;
+        const support = .567-.166*trot-.148*run;
         const swing = Math.max(0,(cycle-support)/(1-support));
         const toeOff = Math.sin(Math.PI*swing);
         const arc = toeOff*toeOff;
         const fold = arc * (1+.36*Math.cos(Math.PI*swing));
-        const step = cycle<support ? .5-cycle/support : smooth(.023,1,swing)-.5;
+        // Match ground speed at both ends. Taper the extra travel in
+        // mid-swing to let the hind paw pass the departing forefoot.
+        const step = cycle<support ? .5*support-cycle :
+          support*(smooth(0,1,swing)-.5) + (1-support)*swing*(1-swing)*(2*swing-1)*(1-arc);
         const toe = d.legR*.55;
-        const rise = L * (front?.286:.216) * (1+run*.65+kitten*.24);
+        const rise = L * (front?.318:.253) * (1+run*.52+kitten*.19)*(1-.39*pivot);
         const clearance = rise*fold;
+        track.swing = swing;
+        track.height = clearance*plant;
+        const press = plant*(1-smooth(.03,.19,swing))*smooth(0,.1,cycle);
+        leg.userData.foot.scale.x *= 1+.077*press;
+        leg.userData.foot.scale.y *= 1-.092*press;
         // Stagger the tracks at full extension so the two paws on
         // one side clear each other as the hind paw takes over.
-        const goalZ = toe + step*stride*support + (front?.13:-.139)*L;
+        const goalZ = toe + step*stride*speed/Math.max(.01,pace) + (front?.132:-.149)*L*(1-pivot);
         const y = Math.max(.045, h+.25*d.legR-clearance);
         const reach = Math.sqrt(Math.max(.001,y*y+goalZ*goalZ-toe*toe));
         const pitch = Math.atan2(toe,reach)-Math.atan2(goalZ,y);
@@ -1243,7 +1270,9 @@ export class CatAnimator {
         // Soft wrist pad first. Bring the toes down flat and let them
         // point back as they leave the ground.
         leg.userData.foot.rotation.x += plant*((front?.642:.362)*fold-pitch);
-        z += side*plant*(.063*arc-.047);
+        const pass = smooth(.01,.22,front ? -step : step);
+        const lane = front ? -.063-.41*pass*d.legR/L : -.047+.94*pass*d.legR/L;
+        z += side*plant*(.071*arc+lane) + (front ? 1 : -1)*bank*step*.53;
       }
       if (front && rimW > .001) {
         // Above a ledge the pad, not its pink underside, faces down.
@@ -1365,7 +1394,7 @@ export class CatAnimator {
     // Clear the pressing paws with her chin so we can see the slow
     // alternation, then settle it back down as she stops.
     const baking = this._knead * loaf;
-    const hy = (this._lookYaw + beat.turn) * (1 - A.track) + A.headYaw - cs * CK.yaw * curl + (pet ? 0 : 0.05 * Math.sin(t * 0.7) * (1 - asleep)) + FP.yaw;
+    const hy = (this._lookYaw + beat.turn) * (1 - A.track) + A.headYaw - cs * CK.yaw * curl + (pet ? 0 : 0.05 * Math.sin(t * 0.7) * (1 - asleep)) + FP.yaw + .145*bank - .026*shift;
     const hp =
       -rx * 0.85 + this._lookPitch + beat.pitch + A.headPitch + 0.55 * dive + 0.32 * this._duck + e.headPitch + asleep * 0.1 - run * 0.1 + FP.dip + (this._nod || 0) +
       Math.sin(ph * 2) * 0.03 * moving - 0.1 * loaf - .238 * baking + 0.3 * flop + CK.pitch * curl + RK.head * rimW;
@@ -1376,9 +1405,13 @@ export class CatAnimator {
     const upright = .47 * sitW + .29 * rimW;
     r.neck.rotation.x = hp * 0.4 + upright;
     r.head.rotation.x = hp * 0.6 - upright;
-    r.neck.position.y = this.neckY0 + d.headR * (beat.lift + .437 * baking + br * .64 + .316*standW + .072*sitW + (d.neckLift ?? 0) * (standW + .45*sitW + .3*loaf) - .077*r.age) - .52*bob - d.headR * (d.neckLift ?? 0) * 1.1 * A.stoop - d.headR * (.088 + .096*r.age) * loaf + .054 * d.headR * rimW + CK.neckY * curl;
-    r.neck.position.z = this.neckZ0 * (1+.056*r.age) + d.headR*(.211*sitW-.117*loaf-.156*baking + .4*(d.neckLift ?? 0)*sitW) + .76 * d.headR * rimW + CK.neckZ * curl + A.neckZ + d.headR * (d.neckLift ?? 0) * .7 * A.stoop;
-    r.neck.position.x = -cs * CK.neckX * curl + d.headR * (.036*shift+.084*bank);
+    r.neck.position.y = this.neckY0 + d.headR * (beat.lift + .437 * baking + br * .64 + .316*standW + .072*sitW + (d.neckLift ?? 0) * (standW + .45*sitW + .3*loaf)) - .52*bob - d.headR * (d.neckLift ?? 0) * 1.1 * A.stoop - d.headR * .088 * loaf + .054 * d.headR * rimW + CK.neckY * curl;
+    r.neck.position.z = this.neckZ0 + d.headR*(.211*sitW-.117*loaf-.156*baking + .4*(d.neckLift ?? 0)*sitW) + .76 * d.headR * rimW + CK.neckZ * curl + A.neckZ + d.headR * (d.neckLift ?? 0) * .7 * A.stoop;
+    r.neck.position.x = -cs * CK.neckX * curl + d.headR * (.066*shift+.15*bank);
+    // The forequarters rise twice per stride. Keep the gaze level
+    // while the shoulder blades move under the nape.
+    r.neck.position.y += .81*runPitch*this.neckZ0 - .16*bob - .69*d.headR*A.kick;
+    r.neck.position.z += .032*d.headR*weight*Math.cos(2*ph-.6);
     r.neck.position.x += d.headR * .14 * (sitW + rimW) * Math.sin(hy);
     if (pet) {
       r.neck.position.x += d.headR * (pet.side * press * .136 + .74 * pet.shift);
@@ -1397,7 +1430,7 @@ export class CatAnimator {
     r.expression.y = damp(r.expression.y, worry + .4 * beat.focus, 9, dt);
     r.expression.z = beat.nose;
     r.nose.position.y = d.headR * (.032 * beat.nose + .017 * talk);
-    r.whiskers.scale.x = (beat.kitten ? 1.01 : 1.119) + .057 * beat.focus - .08 * e.earBack;
+    r.whiskers.scale.x = (1.119 - .109*kitten) + .057 * beat.focus - .08 * e.earBack;
     const folded = this.whiskerFold || 0;
     const rubSide = pet ? pet.side : 0;
     // Only the whiskers actually brushed by the finger fold back.
@@ -1441,7 +1474,7 @@ export class CatAnimator {
         r.tail[i].rotation.x = r.tail[i].rotation.x * (1 - flat) - 0.2 * k * flat;
       }
       r.tail[i].rotation.z =
-        .133*bank*(1-i/NT) + weight*.031*Math.sin(ph-i*.56) + Math.sin(t * swayRate - i * 0.55) * swayAmp * (0.3 + (i / NT) * 0.9) * k +
+        .157*lerp(bank,this.tailLag,i/(NT-1))*(1-.63*i/NT) + weight*.041*Math.sin(ph-i*.56) + Math.sin(t * swayRate - i * 0.55) * swayAmp * (0.3 + (i / NT) * 0.9) * k +
         beat.tail * .24 * smooth(2, NT-1, i) * (1-flat) + Math.sin(t * 30) * A.tailWhip * 0.5 * k + A.tailWhip * 0.4 * k + wrap + tf * k * (0.4 + (i / NT) * 0.9);
       if (A.fan) {
         // Swing forward along the flank he is watching. The tip lags
@@ -1525,7 +1558,7 @@ export class CatAnimator {
     // The eyes get to a new target first, then centre again as the neck turns.
     const px = clamp(hy * .17 + beat.eyes + .31 * (this.lookYaw-this._lookYaw), -.41, .41) * d.eyeR;
     const py = -clamp(this._lookPitch + beat.pitch + A.headPitch * 0.5 + (pet?.aimY || 0), -1, 1) * d.eyeR * (pet ? .197 : .35);
-    const dil = d.eyeStyle === 'slit' ? 0.394 + 0.394 * (e.pupil + A.pupil) : 0.65 + 0.145 * (e.pupil + A.pupil);
+    const dil = lerp(.394, .65, kitten) + lerp(.394, .145, kitten) * (e.pupil + A.pupil);
     const alert = pet ? Math.abs(pet.interest)+pet.sniff*.6+pet.fan*.44 : 0;
     this._pupil = damp(this._pupil ?? dil,dil+.068*beat.focus+.21*alert,alert>.1 ? 9 : 4,dt);
     for (const eye of r.eyes) {
@@ -1538,11 +1571,8 @@ export class CatAnimator {
       const o = open * (1 - fc) * (1 - lean) * (pet ? 1 - .18*smooth(.15,.7,this._lookPitch) : 1);
       // (a performed close goes to the soft closed arc early: a slow blink must never pass through a scowl)
       const lines = pet ? o < .17 : o < (FP.l + FP.r + FP.squeeze > 0.05 || this._eyesShut > 0.05 || beat.blink > .1 ? .37 : .256);
-      const es = this.eyeSize || 1; // (a kitten's eyes are a little smaller in her face as she grows: game.setPipGrowth)
-      eye.group.scale.setScalar(es);
       // Let the outside corners settle as he relaxes into a blink.
-      const kittenEye = d.eyeStyle === 'round';
-      eye.group.rotation.z = eye.side * (kittenEye ? .069 : .052 + .137 * smooth(.52, 1.16, o));
+      eye.group.rotation.z = eye.side * lerp(.052 + .137 * smooth(.52, 1.16, o), .069, kitten);
       eye.aperture.value = Math.min(1.16, o);
       r.headMesh.morphTargetInfluences[eye.side<0 ? 1 : 2] = 1-smooth(-.12,.71,o);
       eye.ball.visible = !lines;
@@ -1552,7 +1582,7 @@ export class CatAnimator {
       if (eye.side < 0) r.lids.x = lid;
       else r.lids.y = lid;
       r.lids.z = FP.squeeze;
-      r.lids.w = es;
+      r.lids.w = d.eyeStyle === 'round' ? (d.eyeR/d.headR)/.241 : 1;
       eye.gaze.set(px / d.eyeR - eye.side * (0.078 + (this._cross + A.cross) * 0.42), py / d.eyeR, Math.min(.86,this._pupil));
     }
 

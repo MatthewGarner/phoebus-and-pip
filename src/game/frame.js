@@ -10,6 +10,14 @@ const _v = new THREE.Vector3();
 const _m = new THREE.Matrix4();
 const _s = new THREE.Vector3();
 
+// The groom draws an instanced ribbon. Its five template coordinates
+// describe the length of a strand, not points on the cat. Measure the
+// attachment points in head space just as the vertex shader does.
+function surfacePositions(o) {
+  const a = o.geometry.attributes;
+  return a.rootAt ?? a.position;
+}
+
 /** the head's bounding sphere in the head's own space (skull, jaw, ears; not the whiskers), measured once from the geometry */
 function localHeadSphere(cat) {
   const rig = cat.rig;
@@ -24,7 +32,7 @@ function localHeadSphere(cat) {
   for (const part of parts) {
     part.traverse((o) => {
       if (!o.isMesh || !o.geometry || !o.geometry.attributes.position) return;
-      const pos = o.geometry.attributes.position;
+      const pos = surfacePositions(o);
       const M = new THREE.Matrix4().multiplyMatrices(inv, o.matrixWorld);
       for (let i = 0; i < pos.count; i++) {
         const p = new THREE.Vector3().fromBufferAttribute(pos, i).applyMatrix4(M);
@@ -59,7 +67,7 @@ function localHeadParts(cat) {
       if (!part) continue;
       part.traverse((o) => {
         if (!o.isMesh || !o.geometry || !o.geometry.attributes.position) return;
-        const pos = o.geometry.attributes.position;
+        const pos = surfacePositions(o);
         const M = new THREE.Matrix4().multiplyMatrices(inv, o.matrixWorld);
         for (let i = 0; i < pos.count; i++) {
           const p = new THREE.Vector3().fromBufferAttribute(pos, i).applyMatrix4(M);

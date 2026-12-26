@@ -166,7 +166,7 @@ export function addTenderScripts(env) {
     const flags = (state.flags.blinks ||= {});
     const n = flags[ch] || 0;
     flags[ch] = n + 1;
-    if (g.save) g.save.write();
+    if (!proper) g.habits.learn('blink', 'pace');
     let lines;
     let kind;
     if (n === 0 && B.first) [lines, kind] = [B.first, 'first'];
@@ -267,17 +267,11 @@ export function addTenderScripts(env) {
   // ---------------------------------------------------------------------------------------------- the Bath lesson (Bath on himself)
 
   def('phoebus', 'bath', async (c) => {
-    const rounds = tender.toys.bathLesson.rounds;
-    const r = state.flags.bathRound || 0;
-    if (!state.flags.bathLesson || r >= rounds.length) {
-      // (after the lesson: he simply washes, with no text)
-      P.express('content');
-      await c.play('groom', { dur: 3.0, leg: 1 });
-      P.express('proud');
+    if (!g.tender.bathLessonOn()) {
+      await c.play('groom', { dur: 3, leg: 1 });
       return;
     }
-    state.flags.bathRound = r + 1;
-    c.lines = rounds[r];
+    c.lines = tender.toys.bathLesson.lines;
     // she comes and sits facing him to watch (they mirror each other), in the same close two-shot as the blinks
     if (c.pipOn && Math.hypot(pip.pos.x - P.pos.x, pip.pos.z - P.pos.z) > 1.6) {
       const p = c.standOff(P.pos.x, P.pos.z, 0.9, pip.pos);
@@ -285,62 +279,20 @@ export function addTenderScripts(env) {
     }
     await faceToFace(c, 0.85);
     P.express('proud');
-    if (r === 0) {
-      // He licks a paw. Pip licks a paw. It is the same side as his, which on her is the wrong one.
-      await c.line(0, async () => {
-        P.express('content');
-        const his = c.play('groom', { dur: 3.2, variant: 'pawLook', leg: 1 });
-        await c.wait(1.1);
-        pip.express('content');
-        const hers = c.pplay('groom', { dur: 3.0, variant: 'pawLook', leg: 1 });
-        await his;
-        P.express('proud');
-        await hers;
-        pip.express('happy');
-      });
-    } else if (r === 1) {
-      // He washes an ear. Pip washes where she believes her ear to be. It is her eye.
-      await c.line(0, async () => {
-        P.express('content');
-        const his = c.play('groom', { dur: 3.4, leg: 1 });
-        await c.wait(1.0);
-        pip.express('content');
-        const hers = c.pplay('groom', { dur: 3.2, variant: 'eye', leg: 0 });
-        await his;
-        P.express('proud');
-        await hers;
-      });
-      // Got it.
-      await c.line(1, async () => {
-        pip.express('proud');
-        c.bg(c.pplay('hop', { dur: 0.35 }));
-      });
-    } else {
-      // He washes his tail, with dignity. Pip goes for her tail. Her tail leaves. She follows it round twice and sits down, having washed nothing.
-      await c.line(0, async () => {
-        P.express('content');
-        const his = c.play('lickTail', { dur: 3.6, leg: herSide() > 0 ? 1 : 0 });
-        await c.wait(1.2);
-        pip.mode = 'stand';
-        pip.express('curious');
-        await c.wait(0.4);
-        pip.express('happy');
-        await c.pplay('tailChase', { dur: 3.4 });
-        await c.pplay('tailChase', { dur: 3.0 });
-        pip.mode = 'sit';
-        pip.express('stunned');
-        await his;
-        P.express('proud');
-        await c.wait(0.4);
-        pip.express('content');
-      });
-      // That will do.
-      await c.line(1, async () => {
-        look(P, pip, 0.15);
-        P.express('fond');
-      });
-      g.ui.hideHint();
-    }
+    await c.line(0, async () => {
+      P.express('content');
+      const his = c.play('groom', { dur: 3.4, leg: 1 });
+      await c.wait(.85);
+      pip.express('content');
+      await Promise.all([his, c.pplay('groom', { dur: 3.2, variant: 'eye', leg: 0 })]);
+      P.express('fond');
+    });
+    await c.line(1, () => {
+      pip.express('proud');
+      return c.pplay('hop', { dur: .35 });
+    });
+    state.flags.bathLesson = false;
+    g.habits.learn('bath', 'beside');
     await c.wait(0.3);
   });
 }

@@ -153,7 +153,7 @@ export async function winterRouteTest(g, routes = null) {
             continue;
           }
         }
-        // the Register's clue: only after a place tested that is not the heap
+        // A cold seat must never open a made-up Register entry.
         if (/^3/.test(state.beat) && g.ui.book.isOpen && !row.clue) row.clue = { wrong: g.huntWrong || 0, heapTested: !!(state.flags.searched || {}).compostHeap, hl: !!document.querySelector('.book .hl, .hl') };
         // how she leads, while the player has him
         if (g.mode === 'play' && g.pipAI.enabled && g.pipAI.behavior === 'lead') {
@@ -308,9 +308,7 @@ export async function winterRouteTest(g, routes = null) {
     for (const id of R.order) if (!(state.flags.searched || {})[id]) fails.push(`${tag}: ${id} was never tested`);
     if (!state.moments.first) fails.push(`${tag}: Pip's first step into the snow never came`);
     if (row.lead.frames && row.lead.ahead < row.lead.frames * 0.5) fails.push(`${tag}: Pip was ahead only ${row.lead.ahead} of ${row.lead.frames} frames`);
-    if (R.order[0] === 'compostHeap' && row.clue) fails.push(`${tag}: straight to the heap, and the Register's clue still opened`);
-    if (R.order[0] !== 'compostHeap' && !row.clue) fails.push(`${tag}: a wrong place was tested and the Register's clue never opened`);
-    if (row.clue && (row.clue.wrong < 1 || !row.clue.hl)) fails.push(`${tag}: the clue opened before a wrong test, or without the heap highlighted (${JSON.stringify(row.clue)})`);
+    if (row.clue) fails.push(`${tag}: the Register opened without being asked`);
     if (R.wander && !row.lead.wandered) fails.push(`${tag}: the wander never ran`);
     else if (R.wander && !row.lead.calls) fails.push(`${tag}: he stood idle away from her and she never called him`);
     if (R.wander && row.lead.cameBack) fails.push(`${tag}: she came back to fetch him (cut: she waits and calls)`);

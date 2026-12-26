@@ -150,7 +150,7 @@ export function buildWinterScripts({ g, P, pip, cam, world, main }) {
   S._default.sit = async (c) => {
     // the hunt: anything else he tests is "wrong" (he sits in the snow beside it, to be fair, and gets up again)
     if (g.winterHunt && c.kind === 'fallback') {
-      g.huntWrong = (g.huntWrong || 0) + 1; // (a place tested that is not the heap: chapterWinter opens the Register's clue after it)
+      g.huntWrong = (g.huntWrong || 0) + 1;
       const set = active.main.spots.wrong;
       S._wrongI = ((S._wrongI ?? -1) + 1) % set.length;
       c.lines = set[S._wrongI];
@@ -963,6 +963,11 @@ export function buildWinterScripts({ g, P, pip, cam, world, main }) {
   });
   def('pip', 'meow', async (c) => {
     // "He meows. She answers. It's the same note as his, nearly." / "I know. You're here."
+    if (g.winterHunt) {
+      state.flags.warmTrail = true;
+      const summer = g.save.data?.chapters.summer;
+      c.lines = [c.lines[0], active.main.spots.clue[summer?.completed ? 'remembered' : 'first']];
+    }
     c.pipStaged = true;
     const took = c.pipOn || c.takePip();
     if (took) pip.faceToward(P.pos.x, P.pos.z);
@@ -1150,6 +1155,11 @@ export function buildWinterScripts({ g, P, pip, cam, world, main }) {
   // ---- the compost heap: it makes its own (Pip remembers) ----
   spot('compostHeap', 'The compost heap', async (c) => {
     const C = A.compost;
+    const summer = g.save.data?.chapters.summer;
+    // Her answer depends on what she saw, not a page from another playthrough.
+    c.lines = c.lines.slice();
+    if (summer?.sits?.compostHeap) c.lines[4] = active.main.spots.rememberedSit;
+    else if (!summer?.completed) c.lines.splice(3, 2, ...active.main.spots.firstHeap);
     exempt(c, 'compost');
     c.noFade('compost');
     c.pipStaged = true;
@@ -1176,7 +1186,8 @@ export function buildWinterScripts({ g, P, pip, cam, world, main }) {
       await c.hop(C.x + 0.15, C.z + 0.1, 0.97, { dur: 0.85, arc: 0.6, face: PI * 0.72 }); // (facing down the heap toward her and the path)
       P.mode = 'sit';
       sfx('sit', { volume: 0.4, pitch: 0.7 });
-      c.run(1.5, (u) => (steam.level = 0.7 + 0.6 * u)).catch(() => {});
+      const start = steam.level;
+      c.run(1.5, (u) => (steam.level = start + (1.3 - start) * u)).catch(() => {});
       P.express('content');
       await c.wait(1.2);
     });

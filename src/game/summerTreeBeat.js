@@ -8,8 +8,8 @@ const PI = Math.PI;
 
 /**
  * BEAT 5, the pear tree. A magpie lands, takes a shiny thing from the lawn and goes up into the pear tree; Pip dashes up the trunk after it;
- * the magpie leaves and Pip stays, up in the leaves. The choice; then three taps on the next branch, each bringing her down one stage with
- * that style's lines and staging; then the last drop, alone. Phoebus waits below (or, in `beside`, climbs, and gets stuck).
+ * the magpie leaves and Pip stays, up in the leaves. Phoebus offers advice. Pip carries it all the way down to the last drop,
+ * alone. Phoebus waits below (or, in `beside`, climbs, and gets stuck).
  *
  * `H` is the shared kit from chapterSummer.js (playLines, enterConvo, exitConvo, setBeat, near, ...). The cat motions (climb, perch, hop)
  * are in treeMoves.js; the tree itself (branches that dip, leaves that fade round a cat) in world/pearTree.js.
@@ -34,7 +34,6 @@ export function createTreeBeat(g, H) {
   const SEAT_BESIDE = { B1: 1.45, B2: 1.3, B3: 1.55 }; // (beside: Pip sits nearer the trunk on B2, where Phoebus is stuck alongside)
   const LAND = { x: 3.2, z: 8.9 }; // where the last drop lands
 
-  const ph = () => phoebus;
   const upLook = (cat, k = -0.55) => {
     // keep Phoebus looking up at wherever Pip is
     let on = true;
@@ -53,21 +52,13 @@ export function createTreeBeat(g, H) {
   async function run(W, { skipWalk = false } = {}) {
     g.save.beat(5);
     state.beat = '5 tree';
-    g.treeBeat = { awaiting: false, dot: null };
     // ---- the walk down the garden to the tree: free, the way forward up the screen ----
     g.chatterOk = true;
     cam.setStage('summer', 2.8);
     H.setBeat('5 tree', '', { x: SPOT.x, z: SPOT.z }, 'The pear tree');
-    let free = 0;
-    let lastT = g.time;
-    await W(
-      g.waitFor(() => {
-        const dt = g.time - lastT;
-        lastT = g.time;
-        if (g.mode === 'play' && !g.stage.busy && !g.moments.busy) free += dt;
-        return g.mode === 'play' && !g.stage.busy && !g.moments.busy && !dlg.visible && !ui.book.isOpen && ((H.near(phoebus, SPOT.x, SPOT.z) < 2.6 && !g.input.order) || (g.autoTree && free > 1.5) || free > 70);
-      })
-    );
+    await W(g.waitFor(() => g.area === 'garden' && g.mode === 'play' && !g.stage.busy && !g.moments.busy &&
+      !g.verbs.isOpen && !dlg.visible && !ui.book.isOpen && !g.pet?.active &&
+      H.near(phoebus, SPOT.x, SPOT.z) < 2.6 && !g.input.order));
     g.chatterOk = false;
     goal.set(null);
     ui.hideHint();
@@ -89,7 +80,6 @@ export function createTreeBeat(g, H) {
     pip.express('curious');
     phoebus.express('content');
     const M = magpie();
-    const lanePip = mv.lanePivot(pip, 0.5);
     const footPip = { x: P.x + P.lane.dx * (P.trunkR(0.5) + 1.05), z: P.z + P.lane.dz * (P.trunkR(0.5) + 1.05) };
     const T = P.branches[0];
     await W(g.wait(0.5));
@@ -145,7 +135,6 @@ export function createTreeBeat(g, H) {
       },
       true
     );
-    void lanePip;
     // ---- she is up; she cannot get down ----
     phoebus.faceToward(P.x, P.z);
     const unlook = upLook(pip, -0.6);
@@ -174,36 +163,20 @@ export function createTreeBeat(g, H) {
     dlg.hide();
     unlook();
 
-    // ================= three taps: the next branch =================
-    const stages = STAGES.slice();
+    // The advice is the decision. Pip picks out each foothold herself.
     const lines = story.tree.branches[style];
-    let beside = style === 'beside';
-    state.flags.treeBeside = beside;
-    let stopLook = null;
-    for (let k = 0; k < 3; k++) {
-      const id = stages[k];
-      const seat = tree().seat(id, beside ? SEAT_BESIDE[id] : SEAT[id]);
-      g.treeBeat.dot = { x: seat.x - 0.12, y: seat.y + 0.55, z: seat.z };
-      g.treeBeat.awaiting = true;
-      ui.setHint(story.hints.tree);
-      g.setMode('tree');
-      stopLook = upLook(pip, -0.55);
-      if (g.autoTree) await W(g.wait(0.3));
-      else await W(new Promise((res) => (g.onTreeTap = res)));
-      g.onTreeTap = null;
-      g.treeBeat.awaiting = false;
-      ui.hideHint();
-      stopLook();
-      g.setMode('convo');
-      g.hotspots.hideAll();
-      snd.sfx('tap', { volume: 0.7 });
+    state.flags.treeBeside = style === 'beside';
+    for (const [k, id] of STAGES.entries()) {
+      const seat = tree().seat(id, style === 'beside' ? SEAT_BESIDE[id] : SEAT[id]);
+      pip.lookAtPoint(seat.x, seat.z, .65);
+      await W(g.wait(style === 'pace' ? .72 : style === 'ahead' ? .16 : .42));
+      pip.look(0, 0);
       await exchange(W, style, k, id, lines[k]);
     }
 
     // ================= the last drop, alone =================
     await lastDrop(W, style);
     if (occ()) occ().noFade = false;
-    g.treeBeat = null;
     g.chatterOk = false;
   }
 
@@ -213,9 +186,6 @@ export function createTreeBeat(g, H) {
   async function exchange(W, style, k, id, lns) {
     const at = (s) => ({ id, s });
     const sSeat = style === 'beside' ? SEAT_BESIDE[id] : SEAT[id];
-    const prev = k === 0 ? { id: 'T', s: SEAT.T } : { id: STAGES[k - 1], s: style === 'beside' ? SEAT_BESIDE[STAGES[k - 1]] : SEAT[STAGES[k - 1]] };
-    const lane = (y) => mv.lanePivot(phoebus, y);
-    void lane;
     // Phoebus's first steps to the trunk, for `beside`
     const footPh = { x: P.x + P.lane.dx * (P.trunkR(0.5) + 1.0), z: P.z + P.lane.dz * (P.trunkR(0.5) + 1.0) };
     const hooks = {};
@@ -263,13 +233,11 @@ export function createTreeBeat(g, H) {
     } else if (style === 'pace') {
       const step = async (toId, sTo, { dur = 1.2 } = {}) => {
         // down to the branch by the trunk, carefully, then out along it
-        const d = mv.defOf(toId);
         const sIn = 1.3;
         await mv.hopTo(pip, { id: toId, s: sIn }, { dur, arc: 0.12, via: { x: -0.15, z: 0 } });
         pip.express('curious');
         await g.wait(0.3);
         await mv.walkOn(pip, toId, sTo, 0.55);
-        void d;
       };
       if (k === 0) {
         hooks[0] = async () => {
@@ -414,7 +382,6 @@ export function createTreeBeat(g, H) {
       pip.mode = 'sit';
       pip.express('content');
     }
-    void prev;
   }
 
   // ---------------------------------------------------------------------------------------------------------------
@@ -439,9 +406,16 @@ export function createTreeBeat(g, H) {
           pip.mode = 'stand';
           pip.express('proud');
           await mv.turnOn(pip, 'B3', 1);
-          await mv.walkOn(pip, 'B3', 1.9, 0.9);
+          await mv.walkOn(pip, 'B3', 1.9, style === 'ahead' ? 1.4 : style === 'pace' ? .56 : .9);
           pip.lookAtPoint(LAND.x, LAND.z, 0.8);
-          await g.wait(0.9);
+          if (style === 'pace') await pip.play('pat', { dur: .9 });
+          else if (style === 'ahead') await pip.play('wiggle', { dur: .57 });
+          else {
+            phoebus.anim.slowBlink();
+            await g.wait(.22);
+            pip.anim.slowBlink();
+            await g.wait(1.12);
+          }
         },
         1: async () => {
           // she does it on her own, lands badly, and is delighted

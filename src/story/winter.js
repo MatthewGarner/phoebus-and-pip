@@ -24,9 +24,12 @@ export const opening = [
 export const hints = {
   flagstone: 'Go and bring the sun, as usual',
   conker: 'Something under the bench is shivering',
-  spots: 'Find the warmest place in the garden',
+  spots: 'Find a warm nest. Meow at Pip for a clue.',
+  register: 'Which seat stayed warm all night? Check Summer in the Register.',
+  fence: 'Follow Pip through the hole in the far fence',
+  steam: 'Look for steam. Sit where the snow has melted.',
   blanket: 'It needs the softest thing there is',
-  duet: 'A fork on a tin',
+  duet: 'Hold to start the Dinner Song. Let Pip finish.',
   bed: 'Go in',
 };
 
@@ -85,39 +88,43 @@ export const conker = {
 
 // The hunt for the warmest spot. Finding warm places is the one thing Phoebus
 // knows better than anyone alive. Each candidate is a hotspot; Sit tests it.
-// The Register from earlier chapters is the clue: the compost heap is in it.
+// Pip can help even if Phoebus never wrote down the temperature.
 export const spots = {
   intro: [
     { who: 'pip', text: 'He needs a nest. Somewhere warm. Phoebus, you know all the warm places.' },
     { who: 'thought', text: 'I do. It is the only thing I have ever really studied.' },
   ],
-  // After the first place he tests that is not the heap: this thought plays,
-  // then the Register opens by itself to the summer page with the compost
-  // heap's row marked.
-  clue: [
-    { who: 'thought', text: 'Wait. I keep records. I have sat on everything in this garden and written down how warm it was.' },
-  ],
+  clue: {
+    remembered: { who: 'pip', text: 'Remember the pile of leaves that was breathing? Come on.' },
+    first: { who: 'pip', text: 'Look for the bit the snow won’t stay on. I’ll show you.' },
+  },
   underShed: [
-    { who: 'action', text: 'He goes under the shed and sits, very still, with his eyes half shut.' },
+    { who: 'action', visual: true, text: 'He goes under the shed and sits, very still, with his eyes half shut.' },
     { who: 'phoebus', text: 'Dry. Out of the snow. ...No. There\'s a draught. It comes straight under and out the other side.' },
     { who: 'phoebus', text: 'Two out of five. I wouldn\'t put a hedgehog in it.' },
   ],
   behindButt: [
-    { who: 'action', text: 'He squeezes in behind the water butt and sits.' },
+    { who: 'action', visual: true, text: 'He squeezes in behind the water butt and sits.' },
     { who: 'phoebus', text: 'Sheltered. But damp. Damp is just cold wearing a disguise.' },
     { who: 'phoebus', text: 'One.' },
   ],
   greenhouse: [
-    { who: 'action', text: 'He sits in the greenhouse. The glass is white with frost on the inside.' },
+    { who: 'action', visual: true, text: 'He sits in the greenhouse. The glass is white with frost on the inside.' },
     { who: 'phoebus', text: 'A house made of sun is only as good as the sun. Three, at noon. One, by night.' },
   ],
   compostHeap: [
-    { who: 'action', text: 'He sits on the compost heap. The snow has not settled on it. A little steam is coming off the top.' },
+    { who: 'action', visual: true, text: 'He sits on the compost heap. The snow has not settled on it. A little steam is coming off the top.' },
     { who: 'phoebus', text: 'Warm from underneath. No sun on it at all. It makes its own.' },
     { who: 'pip', text: 'From the inside.' },
     { who: 'phoebus', text: 'You remembered.' },
     { who: 'pip', text: 'You said to remember this place.' },
     { who: 'phoebus', text: 'Five. This is the one.' },
+  ],
+  // In Summer he makes a point of telling her how far the heat travels.
+  rememberedSit: { who: 'pip', text: 'All the way through to your middle. You never said how far that was.' },
+  firstHeap: [
+    { who: 'phoebus', text: 'How did you know?' },
+    { who: 'pip', text: 'Look. The leaves are breathing.' },
   ],
   wrong: [
     [{ who: 'phoebus', text: 'Cold. I can tell from here, but I sat on it to be fair.' }],
@@ -126,7 +133,7 @@ export const spots = {
   claimed: [
     { who: 'conker', text: 'Is it mine?' },
     { who: 'pip', text: 'Have you sat in it?' },
-    { who: 'action', text: 'Conker sits down in the hollow at the side of the heap.' },
+    { who: 'action', visual: true, text: 'Conker sits down in the hollow at the side of the heap.' },
     { who: 'conker', text: 'I have now.' },
     { who: 'pip', text: 'Then that\'s the law.' },
     { who: 'thought', text: 'Oh no. There are two of them now.' },
@@ -141,13 +148,13 @@ export const blanket = {
   ],
   options: [
     { style: 'beside', text: 'We\'ll carry it together. Take a corner.', outcome: [
-      { who: 'action', text: 'They carry it between them, one at each end, down the white garden. It draws a long line in the snow behind them.' },
+      { who: 'action', visual: true, text: 'They carry it between them, one at each end, down the white garden. It draws a long line in the snow behind them.' },
     ] },
     { style: 'ahead', text: 'Last one to the cat flap carries the heavy end.', outcome: [
       { who: 'action', text: 'Pip takes the heavy end and runs. He takes the light end and is towed along behind his own blanket.' },
     ] },
     { style: 'pace', text: 'Give me a moment with it first. ...All right.', outcome: [
-      { who: 'action', text: 'He lies on it one last time. He turns round three times. He gets up.' },
+      { who: 'action', visual: true, text: 'He lies on it one last time. He turns round three times. He gets up.' },
       { who: 'thought', text: 'It was a very good blanket. It still is. It\'s just going to be somewhere else.' },
     ] },
   ],
@@ -159,7 +166,7 @@ export const blanket = {
   ],
   // Only if Pip has Mister Mouse.
   mouse: [
-    { who: 'action', text: 'Pip puts Mister Mouse down at the edge of the nest, facing outwards.' },
+    { who: 'action', visual: true, text: 'Pip puts Mister Mouse down at the edge of the nest, facing outwards.' },
     { who: 'pip', text: 'He\'ll keep watch. He\'s good at it.' },
     { who: 'phoebus', text: 'He\'s had practice.' },
   ],
@@ -175,16 +182,16 @@ export const duet = [
 // This is the second of the two places where the silliness stops.
 export const bed = [
   { who: 'thought', text: 'The bed is the wrong size.' },
-  { who: 'action', text: 'Pip climbs in and turns round three times.' },
+  { who: 'action', visual: true, text: 'Pip climbs in and turns round three times.' },
   { who: 'thought', text: 'No. It\'s the right size.' },
-  { who: 'action', text: 'A hand comes down. One head is scratched, and then the other.' },
+  { who: 'action', visual: true, text: 'A hand comes down. One head is scratched, and then the other.' },
   { who: 'thought', text: 'The sun did not come today. I didn\'t bring it. I don\'t think I ever did.' },
   { who: 'thought', text: 'I\'ve given away most of my bed. I\'m going to have to stick a foot out.' },
   { who: 'pip', text: 'Phoebus. I\'ve sat next to you for a whole year.' },
   { who: 'phoebus', text: 'You have.' },
   { who: 'pip', text: 'So by the law...' },
   { who: 'phoebus', text: 'Yes. I checked. You\'re mine.' },
-  { who: 'action', text: 'A pause.' },
+  { who: 'action', visual: true, text: 'A pause.' },
   { who: 'phoebus', text: 'I have also sat next to you for a whole year.' },
   { who: 'pip', text: 'So you\'re...' },
   { who: 'phoebus', text: 'Go to sleep.' },

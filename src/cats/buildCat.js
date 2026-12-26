@@ -58,7 +58,7 @@ function leg(app, index, material) {
       z = fp.getZ(i);
     const cleft = clefts(x)*sm(.26,.82,z);
     const heel = sm(.38,-.56,z)*Math.max(0,y);
-    fp.setXYZ(i, x*(.96+.091*z), Math.max(-.8,y+.29*heel-.32*cleft-.165*sm(-.23,-.8,y)),
+    fp.setXYZ(i, x*(.96+.091*z), Math.max(-.8,y+.56*heel-.32*cleft-.165*sm(-.23,-.8,y)),
       z-.157*cleft+.052*sm(.65,.33,Math.abs(x))*sm(.4,.86,z));
   }
   b.addFn(
@@ -69,7 +69,7 @@ function leg(app, index, material) {
         .multiplyScalar(
           0.59 +
             0.41 * sm(-0.84, 0.19, y) -
-            0.22 * sm(0.53, 1, y) -
+            0.09 * sm(0.53, 1.3, y) -
             0.38 * clefts(x) * sm(.32,.74,z)
         ),
     [0, 0.654 * r, 0.516 * r],
@@ -228,8 +228,10 @@ export function buildCat(app) {
   torso.add(body, neck, ...legs, limbs);
   // Breathing, a stroke and the weight transfer before a swat transform
   // the mantle locally. Its coat must inherit that exact transform.
+  // Both sides of each armhole share a single projected coat depth.
+  body.userData.grid.anchor = limbs.userData.grid.anchor = torso;
   body.add(grow(body, body.userData.skinVertices, body.userData.grid, 13));
   limbs.add(grow(limbs, limbs.geometry.attributes.position.count, limbs.userData.grid, 13));
   const tail = buildTail(app, material, torso);
-  return { root, tilt, torso, body, age: 0, neck, ...face, legs, limbs, tail, material, dims: d };
+  return { root, tilt, torso, body, age: app.age ?? 0, neck, ...face, legs, limbs, tail, material, dims: d };
 }

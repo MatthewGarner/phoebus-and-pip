@@ -85,7 +85,7 @@ export const nextBuilt = (id) => {
  *     things (hotspots.js setChapter(id) swaps the list; `area` filters). Per-chapter world pieces are shown/hidden in
  *     world/dressing.js applyWorld(). Spring-only moment triggers are guarded by active.id in game/moments.js.
  *     CARRY-OVER: game.startChapter(id) (save.beginChapter) carries the tally, history, Arts and carry-over flags and resets
- *     the Register, moments and route; game.continueSaved() resumes a saved game in whichever chapter it was in.
+ *     moment triggers, habits and route while keeping the Register; game.continueSaved() resumes a saved game in whichever chapter it was in.
  *  5. Things: add hotspots (game/hotspots.js STATIC list entries have an `enabled(g)` hook), props (world/props.js),
  *     and scripted scenes (game/scripts.js def(id, verb, fn)); anything without a script gets the default scenes.
  */

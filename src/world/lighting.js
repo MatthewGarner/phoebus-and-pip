@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { createSky } from './sky.js';
 import { mulberry } from '../util/geo.js';
 
 // Colour in the shade comes from reflected light. The far garden drops into
@@ -12,8 +13,8 @@ const palette = (rim, power, shade, patches, reach, dust) => ({
   dust,
 });
 const LIGHT = {
-  spring: palette(0xffe4a1, 0.88, 0xaccfdb, 0.94, 31, 0.64),
-  summer: palette(0xffdeb1, 0.92, 0xaccfda, 1, 32, 0.78),
+  spring: palette(0xffe4a1, 0.88, 0x90c4da, 0.89, 31, 0.64),
+  summer: palette(0xffdeb1, 0.92, 0x89bcd6, .94, 32, 0.78),
   evening: palette(0xffb374, 1.03, 0xc4aed9, 0.46, 25, 1),
   autumn: palette(0xffbe6b, 1.05, 0xc0abd4, 0.71, 28, 0.67),
   dusk: palette(0xff9e73, 0.65, 0xb4abd7, 0.26, 24, 0.23),
@@ -92,40 +93,8 @@ export function createLighting(scene) {
   scene.background = horizon.clone();
   scene.fog = new THREE.Fog(0xd5eaff, 6, 48);
 
-  // gradient sky: pale blue overhead, light haze at the horizon
-  const skyGeo = new THREE.SphereGeometry(86, 24, 14);
-  const pa = skyGeo.getAttribute('position');
-  const cols = new Float32Array(pa.count * 3);
   const top = new THREE.Color(0x86bff2);
-  const tmpc = new THREE.Color();
-  const paintSky = () => {
-    for (let i = 0; i < pa.count; i++) {
-      const t = Math.max(0, Math.min(1, pa.getY(i) / 86));
-      tmpc.copy(horizon).lerp(top, Math.pow(t, 0.7));
-      cols[i * 3] = tmpc.r;
-      cols[i * 3 + 1] = tmpc.g;
-      cols[i * 3 + 2] = tmpc.b;
-    }
-  };
-  paintSky();
-  const skyAttr = new THREE.BufferAttribute(cols, 3);
-  skyGeo.setAttribute('color', skyAttr);
-  const skyMat = new THREE.MeshBasicMaterial({ vertexColors: true, side: THREE.BackSide, depthWrite: false, fog: false });
-  // The outer ground plane ends in solid fog. Continue that exact colour
-  // below the horizon even as the evening palette changes.
-  skyMat.onBeforeCompile = (sh) => {
-    sh.uniforms.haze = { value: scene.fog.color };
-    sh.vertexShader = 'varying float altitude;\n' + sh.vertexShader.replace('#include <begin_vertex>',
-      '#include <begin_vertex>\naltitude = position.y;');
-    sh.fragmentShader = 'varying float altitude; uniform vec3 haze;\n' + sh.fragmentShader.replace('#include <opaque_fragment>',
-      'outgoingLight = mix(haze, outgoingLight, smoothstep(-1., 9., altitude));\n#include <opaque_fragment>');
-  };
-  const skyMesh = new THREE.Mesh(skyGeo, skyMat);
-  // Opaque surfaces can reject sky fragments before shading. The dome
-  // still draws before glass, sprites and the other transparent passes.
-  skyMesh.renderOrder = 1000;
-  skyMesh.frustumCulled = false;
-  scene.add(skyMesh);
+  const sky = createSky(scene, horizon, top);
 
   const hemi = new THREE.HemisphereLight(0xd6e8ff, 0xe2c9bf, 1.5);
   scene.add(hemi);
@@ -184,8 +153,8 @@ export function createLighting(scene) {
       rim.color.copy(a.rim).lerp(b.rim, t);
       rim.intensity = mix(a.power, b.power);
       this.paint.season(mix(a.patches, b.patches), shade.copy(a.shade).lerp(b.shade, t));
-      scene.fog.near = 3.6;
-      scene.fog.far = mix(a.reach, b.reach);
+      scene.fog.near = 4.8;
+      scene.fog.far = mix(a.reach, b.reach) * 1.18;
       dust.strength.value = mix(a.dust, b.dust);
       dust.dust.visible = dust.strength.value > 0;
     },
@@ -202,8 +171,6 @@ export function createLighting(scene) {
     setSky(horizonHex, topHex) {
       horizon.set(horizonHex);
       top.set(topHex);
-      paintSky();
-      skyAttr.needsUpdate = true;
       this.warm(season.k);
     },
     /** half the side of the shadow camera's square, in world units: a low sun throws long shadows, so it is kept tighter for a crisp edge */
@@ -217,7 +184,8 @@ export function createLighting(scene) {
     },
     sun,
     hemi,
-    sky: skyMesh,
+    sky: sky.mesh,
+    cloudTint: sky.tint,
     /** keep the shadow frustum around the action, snapped to whole texels so shadows never shimmer */
     follow(x, z, camPos, time = 0) {
       this.paint.update(time);
@@ -228,15 +196,16 @@ export function createLighting(scene) {
       tmp.addScaledVector(right, Math.round(a / texel) * texel - a).addScaledVector(up, Math.round(b / texel) * texel - b);
       sun.target.position.copy(tmp);
       sun.position.copy(tmp).add(offset);
-      if (camPos) skyMesh.position.copy(camPos);
+      sky.update(time, dir);
+      if (camPos) sky.mesh.position.copy(camPos);
     },
     /** 0 = bright morning, 1 = warm gold */
     warm(k) {
       season.k = k;
       sun.color.copy(cool.sun).lerp(warmC.sun, k).multiply(season.sun);
       hemi.color.copy(cool.hemi).lerp(warmC.hemi, k).multiply(season.hemi);
-      skyMat.color.copy(cool.sky).lerp(warmC.sky, k).multiply(season.sky);
-      scene.fog.color.setRGB(0.835 + 0.16 * k, 0.918 - 0.05 * k, 1 - 0.2 * k).multiply(season.fog);
+      sky.material.color.copy(cool.sky).lerp(warmC.sky, k).multiply(season.sky);
+      scene.fog.color.setRGB(0.69 + 0.27 * k, 0.87 - 0.04 * k, 1 - 0.13 * k).multiply(season.fog);
       scene.background.copy(horizon).multiply(season.fog);
       sun.intensity = (2.35 - 0.3 * k) * season.sunI;
       hemi.intensity = hemiI0 * season.hemiI;

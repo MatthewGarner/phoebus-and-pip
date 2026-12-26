@@ -20,8 +20,6 @@ export function summerHotspots(game) {
     { id: 'knothole', label: 'The hole in the fence', pts: [[L.hole.x, 0.35, 11.96]], r: 0.5, standR: 1.1, inward: true, portal: 'allot', enabled: (g) => g.portalsOpen },
     { id: 'cardboardBox', label: 'The cardboard box', pts: [[S.dayBox.x, 0.65, S.dayBox.z + 0.35]], r: 0.8, standR: 1.5, enabled: (g) => !!(g.summerGarden.eveningProps.day && g.summerGarden.eveningProps.day.visible) },
     { id: 'misterMouse', label: 'Mister Mouse', dyn: (g, out) => (g.props.mouse.state === 'down' && g.state.flags.pipCarriesMouse ? out.push(g.props.mouse.group.position.x, 0.12, g.props.mouse.group.position.z) : 0), r: 0.4, standR: 1.1 },
-    // the tree beat (mode 'tree'): the branch Pip is to come down to next, a big soft target
-    { id: 'treeBranch', label: 'The next branch', tapOnly: true, dyn: (g, out) => (g.treeBeat && g.treeBeat.dot ? out.push(g.treeBeat.dot.x, g.treeBeat.dot.y, g.treeBeat.dot.z) : 0), r: 0.9, standR: 0, enabled: (g) => g.mode === 'tree' && !!g.treeBeat && g.treeBeat.awaiting },
     // ---------------- the allotments ----------------
     { id: 'knothole', label: 'The hole back to the garden', area: 'allot', pts: [[L.hole.x, 0.35, 12.04]], r: 0.5, standR: 1.1, inward: true, portal: 'garden', enabled: (g) => g.portalsOpen },
     { id: 'cabbage', label: 'Cabbage', area: 'allot', pts: game.allot.cabbages.map((c) => [c.x, 0.22, c.z]), r: 0.3, standR: 1.25, dotRange: 3.4 },

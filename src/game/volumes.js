@@ -42,7 +42,16 @@ export function catSpheres(cat, out, bodiesOnly = false) {
   }
   _v.set(0, 0, local.headR * 0.3);
   _v.applyMatrix4(rig.head.matrixWorld);
-  put(_v, d.headR * 0.9, 'head');
+  put(_v, d.headR * .98, 'head');
+  // The cheek sphere ends well behind the whisker pads. A smaller
+  // sphere follows the moving nose without padding the back of the
+  // skull, so the cats can still lean and sleep against one another.
+  rig.headMesh.updateWorldMatrix(false, false);
+  rig.nose.updateWorldMatrix(false, false);
+  const radius = .45;
+  _v.set(0, -.281, local.noseZ + .069 - radius).multiplyScalar(local.headR)
+    .applyMatrix4(rig.nose.matrixWorld);
+  put(_v, d.headR * radius, 'muzzle');
   if (bodiesOnly) {
     out.length = n;
     return out;

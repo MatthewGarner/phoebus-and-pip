@@ -180,7 +180,7 @@ function scan() {
     ears: Math.min(...r.ears.map((ear) => surface(ear.children[0]))),
   };
   const joints = r.legs.map((l) => l.userData.foot.getWorldPosition(new THREE.Vector3()));
-  const radius = actor.dims.legR * (1 - 0.109 * r.age);
+  const radius = actor.dims.legR;
   parts.separation = Infinity;
   for (let i = 0; i < 4; i++)
     for (let j = i + 1; j < 4; j++) {
@@ -191,11 +191,84 @@ function scan() {
   parts.tail = surface(tail);
   return parts;
 }
+// Even a watertight sleeve can fold its fur back through itself. At
+// full stride check the inner elbow up to the edge of the bib.
+function forelegFold(rig) {
+  const { rows, cols, at } = rig.limbs.userData.grid;
+  const n = rig.limbs.geometry.attributes.normal;
+  const a = new THREE.Vector3(), b = new THREE.Vector3();
+  for (let leg=0; leg<2; leg++) {
+    const inner = cols*(leg ? .75 : .25);
+    for (let j=inner-3; j<=inner+3; j++) {
+      for (let i=Math.ceil(rows*.46); i<rows*.85; i++) {
+        a.fromBufferAttribute(n,at(i,j,leg));
+        b.fromBufferAttribute(n,at(i+1,j,leg));
+        if (a.dot(b)<0) return true;
+      }
+    }
+  }
+  return false;
+}
+// Sampling a cycle with a stationary root cannot catch a planted paw
+// skating across the lawn. Carry the root through a walk, a pivot and
+// a bound, using the same contact pass as a tap-to-walk order.
+function travel(i, issues) {
+  show(i,'stand');
+  const { rig, anim, footing, pos } = actor;
+  const row = { cat:stages[i][0], pose:'travel', count:150, slip:0, support:0, separation:Infinity };
+  const last = [null,null,null,null];
+  // Growth lengthens Pip's legs faster than her paws widen. Use the
+  // rendered paw radius here, as in the stationary separation check.
+  const radius = actor.dims.legR;
+  const dt = 1/60;
+  for (let f=0;f<row.count;f++) {
+    const turn = f>=50 && f<78 ? 6 : 0;
+    const speed = actor.fwd = f<50 ? 1.12 : turn ? 0 : f<114 ? 2.8 : 4.7;
+    actor.heading += turn*dt;
+    pos.x += Math.sin(actor.heading)*speed*dt;
+    pos.z += Math.cos(actor.heading)*speed*dt;
+    anim.corner = THREE.MathUtils.damp(anim.corner,turn ? 1 : 0,8,dt);
+    anim.update(dt,speed,turn);
+    footing.begin(actor);
+    actor.placeRig();
+    rig.root.updateMatrixWorld(true);
+    // Scale creep can hide inside a perfect ground contact: the sole
+    // still touches after the foot has flattened to a sliver.
+    for (const leg of rig.legs) {
+      const s = leg.userData.foot.scale;
+      if (!(s.x >= 1 && s.x < 1.1 && s.y > .9 && s.y <= 1 && s.z === 1)) {
+        issues.push({...row,frame:f,part:'paw compression'});
+        return row;
+      }
+    }
+    const feet = rig.legs.map(l=>l.userData.foot.getWorldPosition(new THREE.Vector3()));
+    for (let k=0;k<4;k++) {
+      const foot = feet[k];
+      for (let j=0;j<k;j++) {
+        const other = feet[j];
+        const span = Math.hypot(foot.x-other.x,foot.z-other.z);
+        row.separation = Math.min(row.separation,span/radius);
+      }
+      const hold = footing.contacts[k].planted;
+      if (hold && last[k] && f>=12 && f<50) {
+        row.support++;
+        row.slip = Math.max(row.slip,foot.distanceTo(last[k]));
+      }
+      last[k] = hold ? foot : null;
+    }
+    if (attachmentError(rig)>.00001) issues.push({...row,frame:f,part:'moving seam'});
+  }
+  if (row.support<20 || row.slip>.002) issues.push({...row,part:'planted paw',depth:row.slip});
+  if (row.separation<1.98) issues.push({...row,part:'turning paws',depth:row.separation});
+  return row;
+}
+
 async function samplePoses(progress) {
   const rows = [],
     issues = [];
   let lastYield = performance.now();
-  for (let i = 0; i < stages.length; i++)
+  for (let i = 0; i < stages.length; i++) {
+    rows.push(travel(i,issues));
     for (const pose of poses) {
       show(i, pose);
       const duration = DURATIONS[pose] || (pose === 'knead' ? 2 : pose === 'blink' ? 2.6 : 0);
@@ -220,6 +293,7 @@ async function samplePoses(progress) {
           tick(.12);
         } else tick(duration / count);
         const sample = scan();
+        if (pose==='walk' && forelegFold(actor.rig)) issues.push({cat:row.cat,pose,frame:f,part:'inner elbow'});
         const gap = attachmentError(actor.rig);
         if (!(gap < .00001)) issues.push({ cat: row.cat, pose, frame:f, part:'leg attachment', gap });
         if (trough) {
@@ -243,11 +317,12 @@ async function samplePoses(progress) {
       }
       rows.push(row);
       if (performance.now() - lastYield > 75) {
-        progress?.(rows.length, poses.length * stages.length);
+        progress?.(rows.length, (poses.length+1) * stages.length);
         await new Promise((resolve) => setTimeout(resolve, 0));
         lastYield = performance.now();
       }
     }
+  }
   return { rows, issues, frames: rows.reduce((n, r) => n + r.count, 0) };
 }
 async function check(progress) {

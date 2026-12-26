@@ -90,9 +90,20 @@ function pawTexture() {
   gr.addColorStop(1, 'rgba(255,200,90,0)');
   g.fillStyle = gr;
   g.fillRect(0, 0, 128, 128);
-  g.fillStyle = 'rgba(255,255,255,0.95)';
+  g.strokeStyle = '#fff5ce';
+  g.lineWidth = 2;
   g.beginPath();
-  g.ellipse(64, 78, 17, 14, 0, 0, Math.PI * 2);
+  g.arc(64,64,48,0,Math.PI*2);
+  g.stroke();
+  g.shadowColor = '#854714';
+  g.shadowBlur = 5;
+  g.shadowOffsetY = 2;
+  g.fillStyle = '#fffbea';
+  g.beginPath();
+  g.moveTo(64,59);
+  g.bezierCurveTo(50,59,30,97,54,90);
+  g.quadraticCurveTo(64,86,74,90);
+  g.bezierCurveTo(98,97,78,59,64,59);
   g.fill();
   for (const [x, y, r] of [[40, 54, 7.5], [54, 40, 8], [74, 40, 8], [88, 54, 7.5]]) {
     g.beginPath();
@@ -128,7 +139,7 @@ export class GoalMarker {
     g.fillRect(0, 0, 4, 64);
     const beam = new THREE.Mesh(
       new THREE.CylinderGeometry(0.25, 0.45, 1.8, 14, 1, true),
-      new THREE.MeshBasicMaterial({ map: new THREE.CanvasTexture(col), transparent: true, opacity: 0.095, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide })
+      new THREE.MeshBasicMaterial({ map: new THREE.CanvasTexture(col), transparent: true, opacity: 0.052, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide })
     );
     beam.position.y = 0.9;
     beam.renderOrder = 5;
@@ -140,12 +151,36 @@ export class GoalMarker {
   }
   set(x, z) {
     this.pos = x === null ? null : { x, z };
-    if (this.pos) this.group.position.set(x, this.game ? this.game.world.heightAt(x, z) : 0, z);
+    if (this.pos) this.group.position.set(x, this.game ? this.game.world.heightAt(x,z) : 0, z);
     this.group.visible = !!this.pos;
+    this.deferred = null;
+    if (this.game?.ui) this.game.ui.hint.disabled = true;
+  }
+  // Keep the destination for navigation but suppress both its glint and
+  // its hit area while the player has a chance to find another solution.
+  defer(seconds, prompt, ready, seat) {
+    if (!this.pos) return;
+    this.deferred = { seconds, prompt, ready, seat };
+    this.group.visible = false;
+    this.game.ui.hint.disabled = false;
+  }
+  reveal() {
+    if (!this.deferred) return;
+    const { prompt } = this.deferred;
+    this.deferred = null;
+    this.group.visible = !!this.pos;
+    this.game.ui.hint.disabled = true;
+    if (prompt) this.game.ui.setHint(prompt);
   }
   update(dt) {
     this.t += dt;
     if (!this.pos) return;
+    if (this.deferred) {
+      const g = this.game;
+      if (g.mode !== 'play' || g.ui.book.isOpen || g.verbs.isOpen || g.ui.dialogue.visible) return;
+      if (!g.input.order && !g.input.gest) this.deferred.seconds -= dt;
+      if (this.deferred.seconds <= 0 || this.deferred.ready?.()) this.reveal();
+    }
     const s = 1 + Math.sin(this.t * 3) * 0.08;
     this.paw.scale.set(s, s, 1);
     this.paw.rotation.z = Math.sin(this.t * 1.1) * 0.12;
@@ -249,13 +284,26 @@ export class DestMarker {
     const c = document.createElement('canvas');
     c.width = c.height = 128;
     const g = c.getContext('2d');
-    const gr = g.createRadialGradient(64, 64, 34, 64, 64, 62);
-    gr.addColorStop(0, 'rgba(255,255,255,0)');
-    gr.addColorStop(0.55, 'rgba(255,255,255,0.95)');
-    gr.addColorStop(0.75, 'rgba(255,255,255,0.45)');
-    gr.addColorStop(1, 'rgba(255,255,255,0)');
-    g.fillStyle = gr;
-    g.fillRect(0, 0, 128, 128);
+    g.shadowColor = '#69331a99';
+    g.shadowBlur = 4;
+    g.strokeStyle = '#fff3b8';
+    g.lineWidth = 3;
+    g.lineCap = 'round';
+    g.translate(64,64);
+    for(let k=0;k<4;k++) {
+      g.rotate(Math.PI/2);
+      g.beginPath();
+      g.arc(0,0,45,.17,Math.PI/2-.17);
+      g.stroke();
+      g.fillStyle = '#fffbd9';
+      g.beginPath();
+      g.moveTo(45,-7);
+      g.quadraticCurveTo(46,0,53,0);
+      g.quadraticCurveTo(46,0,45,7);
+      g.quadraticCurveTo(44,0,37,0);
+      g.quadraticCurveTo(44,0,45,-7);
+      g.fill();
+    }
     const tex = new THREE.CanvasTexture(c);
     tex.colorSpace = THREE.SRGBColorSpace;
     this.mesh = new THREE.Mesh(
@@ -274,7 +322,7 @@ export class DestMarker {
   }
   set(x, z) {
     this.pos = { x, z };
-    this.mesh.position.set(x, this.game.world.heightAt(x, z) + 0.05, z);
+    this.mesh.position.set(x, this.game.world.heightAt(x,z) + 0.048, z);
     this.d0 = Math.max(1.2, Math.hypot(x - this.game.player.pos.x, z - this.game.player.pos.z));
     this.target = 1;
     this.alpha = Math.max(this.alpha, 0.72);
@@ -295,7 +343,7 @@ export class DestMarker {
     if (!this.pos) return;
     const P = this.game.player.pos;
     const d = Math.hypot(this.pos.x - P.x, this.pos.z - P.z);
-    const s = 0.55 + 0.95 * Math.min(1, d / Math.min(this.d0, 4));
+    const s = 0.45 + 0.73 * Math.min(1, d / Math.min(this.d0, 4));
     const pulse = 1 + Math.sin(this.t * 6) * 0.04;
     this.mesh.scale.setScalar(s * pulse);
     this.mesh.material.opacity = 0.85 * this.alpha;

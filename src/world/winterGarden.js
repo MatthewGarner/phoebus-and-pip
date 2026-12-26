@@ -239,15 +239,19 @@ export function buildWinterGarden(game) {
     stone.visible = false;
     root.add(stone);
     // the snow he dug out, thrown up round the edges in soft overlapping heaps (the same snow as the drifts: never a grey disc)
-    const hb = new GeoBatch();
+    const hb = new GeoBatch(), banks = [];
+    const heap = (x,z,w,h,d) => {
+      banks.push({ x, z, w, h, d });
+      snowBall(hb, x, 0, z, w, h, d, unit.sphereMid);
+    };
     for (let i = 0; i < 16; i++) {
       const a = (i / 16) * PI * 2 + 0.3 + R(-0.12, 0.12);
       const r = R(0.5, 0.6);
       const s = R(0.8, 1.25);
-      snowBall(hb, Math.cos(a) * r, 0, Math.sin(a) * r, 0.2 * s, 0.13 * s, 0.17 * s, unit.sphereMid);
+      heap(Math.cos(a)*r, Math.sin(a)*r, .2*s, .13*s, .17*s);
     }
     // (more on the side he dug from, toward the lawn: it went behind him)
-    for (let i = 0; i < 5; i++) snowBall(hb, R(0.45, 0.8), 0, R(-0.25, 0.45), R(0.14, 0.22), R(0.1, 0.17), R(0.14, 0.2), unit.sphereMid);
+    for (let i = 0; i < 5; i++) heap(R(.45,.8), R(-.25,.45), R(.14,.22), R(.1,.17), R(.14,.2));
     const heaps = meshOf(hb, mat, { name: 'flagHeaps', cast: true, receive: true });
     heaps.position.set(F.x, 0.04, F.z);
     stone.add(heaps);
@@ -266,6 +270,27 @@ export function buildWinterGarden(game) {
       },
     };
     out.flag.dig(0);
+    // The snow shrinks as he digs, and its edges become little banks.
+    // Register their actual profiles so a planted paw rides the changing
+    // surface rather than disappearing into the snow down to the stone.
+    game.world.bumps.push((x,z) => {
+      if (!out.on || Math.abs(x-F.x) > 1.1 || Math.abs(z-F.z) > 1) return 0;
+      const dx = x-F.x, dz = z-F.z;
+      let y = 0;
+      if (mound.visible) {
+        const q = (dx*dx + (dz/.95)**2) / (F.r*mound.scale.x)**2;
+        if (q < 1) y = mound.position.y + F.h*mound.scale.y*Math.sqrt(1-q);
+      }
+      if (stone.visible) {
+        const k = stone.scale.x, u = dx/k, v = dz/k;
+        if (Math.max(Math.abs(u),Math.abs(v)) < .34) y = Math.max(y,stone.position.y+.06*k);
+        for (const b of banks) {
+          const q = ((u-b.x)/b.w)**2 + ((v-b.z)/b.d)**2;
+          if (q < 1) y = Math.max(y,stone.position.y+k*b.h*Math.sqrt(1-q));
+        }
+      }
+      return y;
+    });
   }
 
   // ---------------- the cushion of snow on the bench; the cat-shaped hole he leaves in it ----------------
@@ -421,6 +446,19 @@ export function buildWinterGarden(game) {
   {
     const Hh = W().hollow;
     const b = new GeoBatch();
+    // A thawed patch, visible even in a still frame. Keep its scalloped
+    // edge and last few leaves in the hollow's existing snow-free batch.
+    const C = L.allot.compost;
+    const x = C.x - Hh.x, z = C.z - Hh.z;
+    ball(b, 0x79563d, 0x44342c, x, -.004, z, 1.38, .019, 1.6, unit.sphereMid);
+    for (let i = 0; i < 18; i++) {
+      const a = i * PI / 9;
+      const dx = Math.cos(a), dz = Math.sin(a);
+      ball(b, 0x855839, 0x503829, x + dx * 1.14, -.003, z + dz * 1.3,
+        .29 + .11 * dx, .015, .33 + .1 * dz, unit.sphereLo);
+      if (i % 3 === 0) ball(b, 0xbd8135, 0x7f4b29, x + dx * 1.27, .014, z + dz * 1.42,
+        .078, .008, .042, unit.sphereTiny, [0, a, 0]);
+    }
     // a soft dark scoop in the side of the heap (the heap is dark and has no snow on it: it makes its own warmth)
     ball(b, 0x4a3426, 0x2a1c14, 0, 0.02, 0, 0.26, 0.05, 0.22, unit.sphereMid);
     const m = meshOf(b, lambert(), { name: 'hollow', cast: false, receive: true });
@@ -665,7 +703,7 @@ export function buildWinterGarden(game) {
       list,
       /** one print at (x, z), pointing along `heading` (its toes forward), size s; `who` 'phoebus' | 'pip' */
       stamp(x, z, heading, s, who, y = null) {
-        const gy = y ?? (game.world.heightAt(x, z) + (z < 12 ? 0.067 : 0.008));
+        const gy = y ?? (game.world.heightAt(x, z) + (z < 12 ? 0.002 : 0.008));
         const i = head;
         head = (head + 1) % N;
         _p.set(x, gy, z);
@@ -725,15 +763,12 @@ export function buildWinterGarden(game) {
         if (!cat.root.visible || cat.visibleScale < 0.9 || cat.supportY !== null || cat.airY > 0.01 || cat.crossing || cat.pos.z < -11.75) return;
         let s0 = st.get(cat);
         if (!s0) st.set(cat, (s0 = [{ up: false, x: 1e9, z: 1e9 }, { up: false, x: 1e9, z: 1e9 }, { up: false, x: 1e9, z: 1e9 }, { up: false, x: 1e9, z: 1e9 }]));
-        const d = cat.rig.dims;
-        const k = cat.root.scale.y || 1;
         for (let i = 0; i < 4; i++) {
-          const sole = cat.soles ? cat.soles[i] : 0;
-          const up = sole > 0.022 * k;
+          const up = cat.soles[i] + cat.lift > .022;
           const s = s0[i];
           if (s.up && !up) {
-            _v.set(0, -d.legLen - d.legR * 0.25, d.legR * 0.55);
-            cat.rig.legs[i].localToWorld(_v);
+            // Use the planted pad, after the contact solver corrected the ankle.
+            cat.rig.legs[i].userData.foot.getWorldPosition(_v);
             if (Math.hypot(_v.x - s.x, _v.z - s.z) > 0.12) {
               this.stamp(_v.x, _v.z, cat.heading, who === 'pip' ? 0.135 : 0.165, who);
               s.x = _v.x;

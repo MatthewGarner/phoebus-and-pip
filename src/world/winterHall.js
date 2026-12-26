@@ -76,6 +76,13 @@ export function buildWinterHall(game) {
         g2.arc(128, 128, 126 - i * 15, 0, PI * 2);
         g2.fill();
       }
+      for (let j=0;j<65;j++) {
+        const a = j*2*PI/65;
+        g2.beginPath();
+        g2.ellipse(128+103*Math.cos(a),128+103*Math.sin(a),5.5,2.4,a+.6,0,2*PI);
+        g2.fillStyle = '#f7cf8b';
+        g2.fill();
+      }
       for (let k = 0; k < 1800; k++) {
         const a = R(0, PI * 2);
         const r = R(0, 124);
@@ -100,7 +107,8 @@ export function buildWinterHall(game) {
   const doorW = 0.86;
   const doorH = 2.02;
   {
-    const wtex = texOf(128, 256, (g2) => {
+    const wtex = texOf(384, 768, (g2) => {
+      g2.scale(3,3);
       const gr = g2.createLinearGradient(0, 0, 0, 256);
       gr.addColorStop(0, '#efe0c2');
       gr.addColorStop(0.62, '#ead6b2');
@@ -108,11 +116,39 @@ export function buildWinterHall(game) {
       gr.addColorStop(1, '#6f7f5e');
       g2.fillStyle = gr;
       g2.fillRect(0, 0, 128, 256);
+      // Printed honeysuckle on the paper above the dado. The repeat
+      // continues round the empty spaces for the door and glazing.
+      for (let x=0;x<128;x+=16) {
+        g2.fillStyle = '#3d57494a';
+        g2.fillRect(x,162,1,94);
+        g2.fillStyle = '#fff1c53c';
+        g2.fillRect(x+1,162,.8,94);
+        for (let j=0;j<7;j++) {
+          const y = j*24 + (x%32 ? 5 : 17);
+          g2.beginPath();
+          g2.moveTo(x,y+6);
+          g2.bezierCurveTo(x-1,y-4,x-5,y-5,x,y-11);
+          g2.strokeStyle = '#9476507d';
+          g2.lineWidth = .45;
+          g2.stroke();
+          for (const s of [-1,1]) {
+            g2.fillStyle = '#70835763';
+            g2.beginPath();
+            g2.ellipse(x+2*s,y-1+3*s,1.32,3.44,s*.86,0,2*PI);
+            g2.fill();
+          }
+          g2.fillStyle = '#b55b444d';
+          g2.beginPath();
+          g2.arc(x,y-10,2.25,0,2*PI);
+          g2.fill();
+        }
+      }
       for (let k = 0; k < 900; k++) {
         g2.fillStyle = 'rgba(80,60,40,0.035)';
         g2.fillRect(Math.random() * 128, Math.random() * 256, 2, 2);
       }
     });
+    wtex.wrapS = THREE.RepeatWrapping;
     const wm = new THREE.MeshLambertMaterial({ map: wtex });
     // the back wall in pieces round the window and the door (so they are real holes)
     const b = new THREE.Group();
@@ -120,7 +156,8 @@ export function buildWinterHall(game) {
       const g = new THREE.PlaneGeometry(x1 - x0, y1 - y0);
       // (the texture runs floor to ceiling: each piece takes its own band of it)
       const uv = g.attributes.uv;
-      for (let i = 0; i < uv.count; i++) uv.setY(i, (uv.getY(i) * (y1 - y0) + y0) / H);
+      for (let i = 0; i < uv.count; i++)
+        uv.setXY(i,(x0 + uv.getX(i)*(x1-x0))*2/H, (uv.getY(i) * (y1 - y0) + y0) / H);
       const m = new THREE.Mesh(g, wm);
       m.position.set((x0 + x1) / 2, (y0 + y1) / 2, -WALL);
       m.receiveShadow = true;
@@ -134,11 +171,12 @@ export function buildWinterHall(game) {
     piece(winX + winW / 2, RIGHT, 0, H);
     root.add(b);
     const side = new THREE.Mesh(new THREE.PlaneGeometry(WALL + 6, H), wm);
+    side.geometry.getAttribute('uv').setX(1,(WALL+6)*2/H).setX(3,(WALL+6)*2/H);
     side.rotation.y = PI / 2;
     side.position.set(-SIDE, H / 2, -WALL + (WALL + 6) / 2);
     side.receiveShadow = true;
     root.add(side);
-    const right = new THREE.Mesh(new THREE.PlaneGeometry(WALL + 6, H), wm);
+    const right = new THREE.Mesh(side.geometry, wm);
     right.rotation.y = -PI / 2;
     right.position.set(RIGHT, H / 2, -WALL + (WALL + 6) / 2);
     right.receiveShadow = true;
@@ -204,11 +242,31 @@ export function buildWinterHall(game) {
       b.rbox(0.14, 0.07, 0.26, 0x2a4234, [x, 0.035, -WALL + 0.31 + s * 0.04], [0, 0.2 * s, 0], undefined, 0.03);
       ball(b, 0xf2f4f8, 0xd0d8e4, x, 0.075, -WALL + 0.42 + s * 0.04, 0.05, 0.02, 0.05, unit.sphereLo);
     }
-    // a coat on a hook by the door
-    b.add(unit.sphereMid, 0x8a3a30, [dx + doorW / 2 + 0.3, 1.35, -WALL + 0.08], [0, 0, 0], [0.22, 0.42, 0.07]);
-    b.add(unit.sphereLo, 0x8a3a30, [dx + doorW / 2 + 0.3, 1.72, -WALL + 0.06], [0, 0, 0], [0.12, 0.08, 0.05]);
-    // a scarf from the snowman's own colours, hung beside it
-    b.add(unit.sphereMid, 0xd04a3a, [dx + doorW / 2 + 0.5, 1.45, -WALL + 0.07], [0, 0, 0.1], [0.05, 0.3, 0.03]);
+    // A wool coat under the brass hooks, a striped scarf and the
+    // little seedling brought indoors for winter.
+    const cx = dx+doorW/2+.305;
+    b.rbox(.59,.106,.055,0x8d5235,[cx+.04,1.78,-WALL+.035]);
+    for(const s of [-1,0,1]) b.add(unit.sphereLo,0xffca65,[cx+s*.206,1.78,-WALL+.094],undefined,[.032,.032,.037]);
+    b.add(cyl(.102,.184,.713,14),0x994132,[cx,1.319,-WALL+.107],undefined,[1,1,.43]);
+    ball(b,0xc86141,0x8a3830,cx,1.67,-WALL+.134,.148,.118,.079,unit.sphereLo);
+    for (const s of [-1,1]) {
+      const a = s*.124;
+      b.rbox(.09,.556,.091,0xb44e36,[cx+s*.139,1.39,-WALL+.15],[0,0,a],undefined,.04);
+      b.rbox(.075,.19,.032,0xe09d68,[cx+s*.046,1.571,-WALL+.179],[0,0,s*.42],undefined,.013);
+      b.box(.081,.076,.023,0xaf452e,[cx+s*.094,1.19,-WALL+.17],[0,0,s*.11]);
+    }
+    for(let j=0;j<4;j++) b.add(unit.sphereLo,0xe9ae62,[cx,1.39-j*.104,-WALL+.181],undefined,[.015,.015,.01]);
+    const sx = cx+.217;
+    b.rbox(.081,.62,.049,0xca4332,[sx,1.484,-WALL+.176],[0,0,.067],undefined,.018);
+    for(let j=0;j<7;j++) b.box(.079,.023,.052,0xffb572,[sx+.019-j*.006,1.206+j*.085,-WALL+.176],[0,0,.067]);
+    for(let j=0;j<5;j++) b.box(.008,.047,.01,0xffb572,[sx-.012+j*.016,1.157,-WALL+.177]);
+    const px = wx+.352;
+    b.add(cyl(.072,.048,.107,12),0xd57352,[px,winY0+.06,-WALL+.106]);
+    b.add(cyl(.078,.078,.028,12),0xe69b6c,[px,winY0+.115,-WALL+.106]);
+    for(let j=-3;j<=3;j++) {
+      const a = j*.316;
+      b.add(unit.sphereLo,j%2 ? 0x559c72 : 0x80b052,[px+.081*Math.sin(a),winY0+.124+.086*Math.cos(a),-WALL+.106+.031*Math.sin(j*2)],[0,0,-a],[.026,.092,.03]);
+    }
     const m = meshOf(b, lambert(), { name: 'hallJoinery', cast: true, receive: true });
     root.add(m);
   }

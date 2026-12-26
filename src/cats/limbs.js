@@ -10,6 +10,9 @@ const radial = Array.from({length:sides}, (_,j) => {
   const a = 2*Math.PI*j/sides;
   return [Math.sin(a),Math.cos(a)];
 });
+const innerArm = [-1,1].map(side => radial.map(([x]) => ({
+  drape: sm(-.3,.79,-side*x), shoulder: sm(-.85,-.1,-side*x), elbow: sm(.15,.81,-side*x),
+})));
 const vertex = (i,j,k) => k*stride + i*sides + j;
 
 export function makeLimb(pivot, app, index, pigment) {
@@ -19,8 +22,8 @@ export function makeLimb(pivot, app, index, pigment) {
     const t = i/slices;
     const forearm = sm(.13,.44,t);
     const muscle = sm(.36,.65,t);
-    const ankle = .91 + .06*Math.cos(t*14) - .08*sm(.015,0,t);
-    const width = (ankle + .17*forearm + (front ? .155 : .49)*muscle)*sm(0,.064,t);
+    const ankle = .91 + .06*Math.cos(t*14) - .095*sm(.17,.04,t);
+    const width = (ankle + .17*forearm + (front ? .155 : .49)*muscle)*sm(0,.051,t);
     rings.push({p:new THREE.Vector3(),width,depth:width*(1+.11*muscle)});
   }
   Object.assign(pivot.userData, {index, front, rings, pigment, shoulder:new THREE.Vector3(),
@@ -85,7 +88,7 @@ const seamPoints = radial.map(()=>new THREE.Vector3()), seamNormals=radial.map((
 const knee = new THREE.Vector3(), centreOfSeam = new THREE.Vector3();
 const inward = radial.map(()=>new THREE.Vector3()), grain = radial.map(()=>new THREE.Vector3());
 
-function skin(r, leg, radius, rest, sit) {
+function skin(r, leg, radius, rest, sit, reach) {
   const {rings, seam, index, front} = leg.userData;
   const {body,limbs} = r, {position:p,normal:n,flowAt:flow} = limbs.geometry.attributes;
   const g = body.geometry, morph = g.morphAttributes.normal;
@@ -111,6 +114,7 @@ function skin(r, leg, radius, rest, sit) {
   }
   const R = radius*(1-.095*rest);
   const side = index % 2 ? 1 : -1;
+  const inner = innerArm[index % 2];
   const si = Math.sin(r.torso.rotation.x), co = Math.cos(r.torso.rotation.x);
   // Transport the frame from the chest down. Starting at a flexed
   // wrist can carry a half-turn all the way to the shoulder, pinching
@@ -124,6 +128,10 @@ function skin(r, leg, radius, rest, sit) {
     across.crossVectors(tangent,outward);
     const blend = sm(front ? .39 : .28,1,u);
     const fullness = (front ? .18 : .66) * R * 4*blend*(1-blend);
+    // At full extension the inner forearm runs under the bib. Let
+    // the armpit unfold below the chest before blending into the
+    // socket. A straight blend cuts through the underside of the bib.
+    const drape = reach * R * .32 * 4*blend*(1-blend);
     const fold = !front ? sit*sm(.018,.34,u) : 0;
     const thigh = sm(.04,.76,u), fan = sm(.18,.99,u);
     for (let j=0;j<sides;j++) {
@@ -133,6 +141,11 @@ function skin(r, leg, radius, rest, sit) {
       if (blend) {
         position.lerp(seamPoints[j],blend);
         position.addScaledVector(seamNormals[j],fullness);
+        if (drape) {
+          const drop = drape * inner[j].drape;
+          position.y -= co*drop;
+          position.z += si*drop;
+        }
       }
       if (fold) {
         // In a sit the heel folds back under a wide, forward-facing
@@ -154,13 +167,24 @@ function skin(r, leg, radius, rest, sit) {
   // Tangents from the solved rings give the fur, lighting and shadows
   // the same elbow crease. Ease into the torso's normals on the seam.
   for (let i=0;i<=slices;i++) {
-    const k=vertex(i,0,index), mix=sm(.42,.85,i/slices);
+    const u = i/slices, k = vertex(i,0,index);
+    const outerMix = sm(.42,.85,u);
+    const innerMix = reach ? sm(.42+.28*reach,.85+.15*reach,u) : outerMix;
+    const stretch = front ? (1-sit)*(1-rest)*sm(.42,.6,u) : 0;
     for (let j=0;j<sides;j++) {
       const id=k+j;
+      const mix = lerp(outerMix,innerMix,inner[j].shoulder);
       direction.fromBufferAttribute(p,i<slices?id+sides:id).sub(edge.fromBufferAttribute(p,i?id-sides:id)).normalize();
       derivative.fromBufferAttribute(p,k+(j+1)%sides).sub(edge.fromBufferAttribute(p,k+(j+sides-1)%sides));
       normal.crossVectors(derivative,direction).normalize();
-      if (mix) normal.lerp(seamNormals[j],mix).normalize();
+      // A paw reaching forward puts the inner elbow nearly opposite
+      // the bib normal. Follow the arm round to the side first, or
+      // the coat shells turn inside out halfway through the blend.
+      if (stretch && mix < 1 && inner[j].elbow) {
+        const [x,z] = radial[j];
+        normal.lerp(edge.set(x,0,z),stretch * inner[j].elbow);
+      }
+      if (mix || stretch) normal.lerp(seamNormals[j],mix).normalize();
       n.setXYZ(id,normal.x,normal.y,normal.z);
       direction.negate().lerp(grain[j],mix);
       flow.setXYZ(id,direction.x,direction.y,direction.z);
@@ -185,14 +209,13 @@ function corner(t, at, w) {
 
 export function solveLimbs(cat) {
   const { rig: r, anim } = cat,
-    { legLen: L, legR: R } = r.dims;
+    { legLen: L, legR: radius } = r.dims;
   const rest = Math.min(1, anim.lie + anim.curl + anim.flop),
     sit = anim.sit * (1 - rest);
   const sidePose = Math.min(1, anim.flop + anim.curl + anim.pose.kick);
   const tilt = r.torso.rotation.x,
     co = Math.cos(tilt),
     si = Math.sin(tilt);
-  const radius = R * (1 - 0.109 * r.age);
   inv.copy(r.torso.matrixWorld).invert();
   normalMatrix.getNormalMatrix(r.body.matrix);
   // A unit plane in torso space also handles Pip's non-unit scale.
@@ -204,7 +227,7 @@ export function solveLimbs(cat) {
     matrix.multiplyMatrices(inv, foot.matrixWorld);
     // The last ring lives inside the heel. Wrist / hock rotate with the
     // paw even when an action rolls the cat onto its back.
-    point.set(0, radius * 0.699, -radius * 0.317).applyMatrix4(matrix);
+    point.set(0, radius * .53, -radius * .18).applyMatrix4(matrix);
     // Fold the wrist back along the forearm when the chest is down.
     // Keep the heel inside the paw while the toes stay flat.
     const angle = front ? 0.126 + 1.308 * rest : 0.5 + 0.727 * Math.max(sit, rest);
@@ -262,7 +285,12 @@ export function solveLimbs(cat) {
     // elbow, then flares around the scapula or the folded haunch.
     const a = front ? .165 : .24, b=front ? .54 : .56;
     for (let i=0;i<=slices;i++) {
-      const u = i/slices, v = corner(u,a,.152), w = corner(u,b,.194);
+      // A long hock used to lift the first full ring right out of
+      // the paw. Start inside the heel and space the lower rings by
+      // pad size, blending back to bone length before the elbow.
+      const t = i/slices;
+      const u = lerp(t, t * (radius * a * 5.8 / length), sm(a,0,t));
+      const v = corner(u,a,.152), w = corner(u,b,.194);
       const k0 = (u-v)/a, k1 = (v-w)/(b-a), k2 = w/(1-b);
       const c = rings[i].p.copy(point).multiplyScalar(1-k0)
         .addScaledVector(wrist,k0-k1).addScaledVector(elbow,k1-k2).addScaledVector(shoulder,k2);
@@ -273,7 +301,8 @@ export function solveLimbs(cat) {
         c.z += co*forward;
       }
     }
-    skin(r,leg,radius,rest,sit);
+    const reach = front ? sm(.24,.91,reachZ/L)*(1-sit)*(1-rest) : 0;
+    skin(r,leg,radius,rest,sit,reach);
   }
   const {position,normal,flowAt} = r.limbs.geometry.attributes;
   position.needsUpdate = normal.needsUpdate = flowAt.needsUpdate = true;

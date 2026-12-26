@@ -7,6 +7,7 @@ import { snd } from './sound.js';
 import { angDiff } from '../util/geo.js';
 import { foundMoment, tallyText } from './register.js';
 import { SOLIDS } from './volumes.js';
+import { learning } from '../story/learning.js';
 import { SEARCH_IDS, searchedCount } from './scriptsAutumn.js';
 import { createAutumnB } from './autumnB.js';
 
@@ -22,7 +23,7 @@ const T = L.autumn;
  *   1 `door` (he takes the last square of sun on the shelf; the wind shuts the door; the latch drops)
  *   2 `bed` (cut to Pip, alone in the fluffy bed inside the back door), out through the cat flap, the `doorstep` threshold
  *   3 the dark garden: the `lawn` threshold, the owl, the `fence` threshold at the hole (his places in the garden can be checked)
- *   4 the allotments: the search (any order; `heard` once she is in the allotments and has checked three or more)
+ *   4 the allotments: the search (his places or straight to the door)
  *   5 `heard`, and the walk to the other shed
  *   6 `shedDoor` (with the blink through the gap under the door, tender.js blink.autumn.door)
  *   ---------------------------------------------------------------------------------------------------- STAGE B (autumnB.js)
@@ -54,7 +55,7 @@ export function createChapter(g) {
 
   async function playLines(W, lines, hooks = {}, sync = false) {
     for (let i = 0; i < lines.length; i++) {
-      if (sync) {
+      if (sync || lines[i].visual) {
         await W(Promise.all([dlg.show(lines[i]), hooks[i] ? Promise.resolve(hooks[i]()) : null]));
         continue;
       }
@@ -141,6 +142,7 @@ export function createChapter(g) {
   let crossing = false;
   g.input.onHotspot = (h, verb) => {
     if (verb === 'portal') {
+      if (h.id === 'shedDoor') return void (state.flags.triedDoor = true);
       if (h.id === 'shelf') return void (g.autumnShelfTapped = true);
       if (h.id === 'knothole' || (h.def && h.def.portal)) return void crossFree(h);
       return;
@@ -403,7 +405,12 @@ export function createChapter(g) {
   // the quiet edge markers, while she is looking for him: his places she has not checked yet (main.js updateLookUI)
   const SEARCH_SET = new Set(SEARCH_IDS);
   g.edgeFinds = () => (g.player === pip && state.flags.doorstepDone && !state.flags.shedReached ? { ids: SEARCH_SET, done: (id) => !!(state.flags.searched || {})[id], range: 18 } : null);
-  g.onSearched = () => {
+  const foundTrail = () => SEARCH_IDS.some(id => state.flags.searched?.[id] && g.habits.visits(id));
+  g.onSearched = id => {
+    if (g.habits.visits(id) && !state.flags.heard && g.area === 'garden') {
+      goal.reveal();
+      ui.setHint(story.hints.allotments);
+    }
     // (each place checked, the evening comes on a little more)
     if (state.beat.startsWith('4')) duskTo(Math.min(0.86, DUSK_AT[4] + 0.03 * searchedCount()), 4);
   };
@@ -897,7 +904,9 @@ export function createChapter(g) {
     if (startBeat === 3) giveControl();
     duskTo(DUSK_AT[3], 3);
     // cross the dark lawn: the lawn threshold is where the stepping stones end and the open grass begins
-    hintFor(story.thresholds.lawn.hint, { x: 0.4, z: 1.6 }, 'The lawn');
+    const familiar = ['bench','box','laundryBasket','flagstone'].some(id => g.habits.visits(id));
+    hintFor(familiar && !foundTrail() ? learning.garden : story.thresholds.lawn.hint, { x: .4, z: 1.6 }, 'The lawn');
+    if (familiar && !foundTrail()) goal.defer(8, story.thresholds.lawn.hint, null, g.habits.visits('bench') ? L.bench : g.habits.visits('box') ? L.summer.dayBox : null);
     await whenFree(W, () => g.area === 'garden' && pip.pos.z > -3.1 && pip.pos.z < 9 && Math.abs(pip.pos.x) < 5.2);
     await lawnThreshold(W);
     // the hole in the far fence (tapping the hole, or the paw, or just getting there)
@@ -913,7 +922,8 @@ export function createChapter(g) {
     duskTo(0.64, 3);
     const answer = state.answers.sprinkler;
     const st = answer || style();
-    const lines = story.thresholds.lawn[answer || 'first'];
+    const lines = story.thresholds.lawn[answer || 'first'].slice();
+    if (g.habits.lesson('hose')) lines.push(learning.dry);
     const fwd = pip.heading;
     shotOn(pip, { dist: 2.3, side: 0.5, h: 0.8, lookDy: -0.05 });
     const hooks = {
@@ -956,7 +966,14 @@ export function createChapter(g) {
         pip.express('content');
       },
     };
-    await playLines(W, lines, { 0: hooks[st] }, true);
+    const actions = { 0: hooks[st] };
+    if (g.habits.lesson('hose')) actions[lines.length - 1] = async () => {
+      pip.lookAtPoint(L.sprinkler.x, L.sprinkler.z, .28);
+      pip.mode = 'sit';
+      await W(g.wait(1.1));
+      pip.anim.slowBlink();
+    };
+    await playLines(W, lines, actions, true);
     dlg.hide();
     state.flags.lawnDone = true;
     giveControl();
@@ -1013,7 +1030,7 @@ export function createChapter(g) {
   }
 
   // ====================================================================================================================
-  // BEAT 4: the allotments. His places, in any order. `heard` once she is here and has checked three or more.
+  // BEAT 4: the allotments. Follow a familiar trail, or go straight to the door.
   // ====================================================================================================================
   async function allotments(W) {
     g.save.beat(4);
@@ -1025,13 +1042,18 @@ export function createChapter(g) {
     const hint = () => {
       const lab = g.area === 'allot' ? 'search' : 'allotments';
       if (currentHint.key === lab) return;
-      if (lab === 'search') hintFor(story.hints.search, null, '');
+      if (lab === 'search') {
+        const trail = foundTrail();
+        hintFor(trail ? learning.remembered : learning.door, T.shedDoor, 'The other shed');
+        if (!trail) goal.defer(12, story.hints.shed);
+      }
       else hintFor(story.hints.allotments, { x: H.x, z: H.z - 1.3 }, 'The hole in the fence');
       currentHint.key = lab;
     };
     await whenFree(W, () => {
       hint();
-      return g.area === 'allot' && searchedCount() >= 3 && !g.input.order;
+      return g.area === 'allot' && !g.input.order && !g.verbs.isOpen &&
+        (state.flags.triedDoor || foundTrail() || near(pip, T.shedDoor.x, T.shedDoor.z) < 2.5);
     });
   }
 
@@ -1051,6 +1073,12 @@ export function createChapter(g) {
       story.heard,
       {
         0: async () => {
+          // A tiny movement and a puff locate the sound on a silent phone.
+          const door = A.shedDoor;
+          g.props.puffs.emit(door.x, .18, door.z - .08, 0, -1, .6, 1.25);
+          shed().setDoor(-.028, false);
+          await W(g.wait(.14));
+          shed().setDoor(0, false);
           // she stops dead; the ears go round to it; a small muffled sound from a long way off
           await g.wait(0.7);
           snd.sfx('meowShort', { volume: 0.28, pitch: 0.92, unvoiced: true, pan: g.panOf ? g.panOf(A.shed.x, 0.5, A.shed.z) : 0.4 });
@@ -1120,6 +1148,7 @@ export function createChapter(g) {
     const lines = story.shedDoor.slice();
     // tender.js blink.autumn.door: at the very end, after "...someone the right size." She has decided; this is the goodbye.
     lines.push(...tenderStory.blink.autumn.door);
+    if (g.habits.lesson('blink')) lines.splice(lines.length - 2, 0, learning.blink);
     const hooks = {};
     const by = (re, fn) => {
       const i = lines.findIndex((l) => re.test(l.text));

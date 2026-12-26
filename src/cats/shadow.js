@@ -1,3 +1,13 @@
+import * as THREE from 'three';
+
+const place = new THREE.Vector3(), view = new THREE.Vector2();
+export function projectedRadius(mesh, radius, renderer, camera) {
+  const e = mesh.matrixWorld.elements;
+  const z = place.setFromMatrixPosition(mesh.matrixWorld).applyMatrix4(camera.matrixWorldInverse).z;
+  return .5 * renderer.getDrawingBufferSize(view).y * camera.projectionMatrix.elements[5] *
+    Math.hypot(e[4], e[5], e[6]) * radius / (camera.isPerspectiveCamera ? Math.max(.1,-z) : 1);
+}
+
 // The soft shadow map cannot resolve individual hairs or toe pads. Reuse
 // the actual animated vertices at wider intervals for depth only. The
 // colour pass, ray casts and contact tests keep the complete surface.
@@ -17,13 +27,25 @@ export function shadowGrid(rows, sides, rowCount, sideCount, vertex, reverse = f
   return out;
 }
 
-export function shadowSurface(mesh, shadow) {
+export function shadowSurface(mesh, shadow, middle = [], radius) {
   const geo = mesh.geometry;
   const full = geo.index.count;
-  geo.setIndex([...geo.index.array, ...shadow]);
+  geo.setIndex([...geo.index.array, ...shadow, ...middle]);
   geo.setDrawRange(0, full);
   mesh.onBeforeShadow = () => geo.setDrawRange(full, shadow.length);
   mesh.onAfterShadow = () => geo.setDrawRange(0, full);
+  if (middle.length) {
+    // The eye sockets, ear bowls and toes retain their sculpt and morphs
+    // at garden scale. Leave the subpixel ear tufts and pads to close-ups.
+    // Restore the full range for contact tests, hair planting and taps.
+    let detailed = false;
+    mesh.onBeforeRender = (renderer,scene,camera) => {
+      const px = projectedRadius(mesh,radius,renderer,camera);
+      detailed = px > (detailed ? 102 : 116);
+      if (!detailed) geo.setDrawRange(full+shadow.length,middle.length);
+    };
+    mesh.onAfterRender = () => geo.setDrawRange(0,full);
+  }
 }
 
 // The first member of each face, ear and paw batch is a welded sphere.
@@ -45,8 +67,9 @@ export function sphereGrid(mesh, w, h) {
   return { rows: h, cols: w, at: (i, j) => grid[i * w + j] };
 }
 
-export function sphereShadow(mesh, w, h, cols, rows) {
+export function sphereShadow(mesh, w, h, cols, rows, radius = mesh.material.userData.radius) {
   const grid = sphereGrid(mesh, w, h);
-  shadowSurface(mesh, shadowGrid(h, w, rows, cols, grid.at));
+  shadowSurface(mesh, shadowGrid(h, w, rows, cols, grid.at),
+    shadowGrid(h,w,h/2,w/2,grid.at),radius);
   return grid;
 }

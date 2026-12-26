@@ -218,10 +218,20 @@ export function shadeLawn(map, stones) {
     g.fillRect(-1,-1,2,2);
     g.restore();
   }
-  for (const {x,z,r} of stones) hollow(x,z+.016,r*1.63,r*1.63,.71);
+  // Ochre wear and a narrow lip of shade where stone meets turf.
+  for (const {x,z,r} of stones) {
+    const halo = g.createRadialGradient(x,z,r*.61,x,z,r*2.3);
+    halo.addColorStop(0,'#ffcd7999');
+    halo.addColorStop(1,'#ffc66700');
+    g.fillStyle = halo;
+    g.fillRect(x-r*2.3,z-r*2.3,r*4.6,r*4.6);
+    hollow(x,z+.016,r*1.59,r*1.59,.78);
+  }
   for (const p of [L.shed,L.doorstep,L.shedStep,L.bench,{...L.flagstone,hw:1.1,hd:1.1}])
     hollow(p.x,p.z,p.hw*1.91,p.hd*1.92,.65);
   hollow(L.tree.x,L.tree.z,2.55,2.33,.48);
+  hollow(L.sprinkler.x,L.sprinkler.z,.79,.79,.73);
+  hollow(L.bed.x1,(L.bed.z0+L.bed.z1)/2,1.2,L.bed.z1-L.bed.z0,.65);
   for (let i=-12;i<=12;i++) {
     for (const s of [-1,1]) hollow(7*s,i,1.84,2.16,.37);
     hollow(i,12,2.12,1.53,.42);
@@ -233,7 +243,7 @@ export function shadeLawn(map, stones) {
 
 // Shallow folds along the midribs give the painted leaves volume at grazing
 // angles. Build indexed strips directly, since each patch contains hundreds.
-function plantGarden(name, stones, hedges) {
+function plantGarden(name, stones, hedges, allotment = false) {
   const winter = name === 'winter';
   const autumn = name === 'autumn';
   const rand = mulberry(378);
@@ -323,6 +333,52 @@ function plantGarden(name, stones, hedges) {
     }
   }
 
+  if (allotment) {
+    // Seed heads along the plot boundaries and untidy islands of marigolds
+    // and herbs. Keep the path and all four winter hiding places readable.
+    const A = L.allot;
+    for (const side of [-1,1]) {
+      for(let i=0;i<45;i++) {
+        const z = 12.6 + i*.51;
+        const x = side*between(6.54,6.9);
+        if (side<0 && z>31) continue;
+        drift(x,z,between(.18,.54),choose(flowers),i%3 ? 1 : 3,0);
+      }
+    }
+    for (const p of [...A.beans,A.herb,A.strawberry,A.greenhouse,A.shed]) {
+      const r = p===A.greenhouse ? 2.22 : 1;
+      for(let i=0;i<7;i++) {
+        const a = i*2.4;
+        const u = p.x + Math.sin(a)*r, v = p.z + Math.cos(a)*r;
+        if(Math.abs(u-A.goal.x)<1.04 || (p===A.shed && Math.abs(u-p.x)<.75)) continue;
+        drift(u,v,between(.16,.34),choose(flowers),2,0);
+      }
+    }
+    if(name==='summer') {
+      // Scarlet runners climbing each cane, with the ties left visible.
+      for (const w of A.beans) for (let i=0;i<7;i++) {
+        const a = i*TAU/7+w.x;
+        for(let j=0;j<7;j++) {
+          const t=.08+j*.119, r=.55*(1-t);
+          const x=w.x+Math.cos(a)*r, z=w.z+Math.sin(a)*r;
+          const lean = (j%2 ? 1 : -1)*.58;
+          spray(LEAF,x,t*2.15,z,.197,.29,a,-1.23,lean,choose(foliage),.022);
+          if((j+i)%4===1) spray(COSMOS,x,t*2.15+.04,z,.137,.137,a,-.54,lean,0xff8c60,.018,true);
+        }
+      }
+    }
+    if(!winter) {
+      for (const side of [-1,1]) for(let i=0;i<240;i++) {
+        const x = A.goal.x + side*between(.9,1.48), z = between(12.9,35.55);
+        if (Math.abs(z-21.1)<.95 || Math.abs(z-30.4)<.8 || Math.sin(z*2+side)>.73) continue;
+        const h = between(.061,.16);
+        spray(GRASS,x,0,z,h*1.86,h,rand()*TAU,-.67,0,choose(foliage),h*.16);
+        if(i%14===0) drift(x,z,h*1.51,choose(flowers),1,0);
+      }
+    }
+    return finish();
+  }
+
   // Loose asymmetrical groups around the step. The open space in between is
   // where Pip walks. Bunch the rest by the outer edges of the stepping stones.
   for (const [x, z, h] of [
@@ -342,7 +398,7 @@ function plantGarden(name, stones, hedges) {
     if (i % 4 === 2 || winter) continue;
     const { x, z } = stones[i];
     const side = i % 4 < 2 ? -1 : 1;
-    drift(x + side * between(0.45, 0.63), z, between(0.085, 0.155), choose(flowers), 2);
+    drift(x + side * between(0.46, 0.72), z, between(0.14, 0.245), choose(flowers), 2);
   }
   for (const [x, z, h] of [
     [-0.39, 9.17, 0.24],
@@ -454,11 +510,20 @@ function plantGarden(name, stones, hedges) {
   // actual hedge ellipsoids. Their pale tips catch the evening light.
   for (const {x,z,r} of hedges) {
     if (name !== 'spring' && z>12.6) continue;
-    for (let i=0;i<36;i++) {
+    for (let i=0;i<(winter ? 17 : 36);i++) {
       const a = (Math.abs(x)>8 ? -Math.sign(x)*Math.PI/2 : Math.PI) + between(-1.3,1.3);
       const b = between(.12,1.55), width = between(.19,.47);
       const u = x + 1.24*r*Math.sin(a)*Math.cos(b), v = z + 1.09*r*Math.cos(a)*Math.cos(b);
       const y = r*(.65+.84*Math.sin(b));
+      if (winter) {
+        // Emerging through snow only at the crown. Isolated leaves along
+        // the side would read as floating over the white surface.
+        if (b>1.1) {
+          spray(FROND,u,y-.13,v,width*.86,width,a,.04,between(-.76,.76),foliage[1],.014);
+          spray(HIP,u,y+.03,v,.18,.18,a,-.65,0,0xffffff,.018,true);
+        }
+        continue;
+      }
       const ink = foliage[Math.min(3,Math.floor(b*1.52+.56+rand()))];
       spray(i%5 ? LEAF : FROND,u,y-.05,v,width*.74,width,a,.76-b*.75,between(-1.2,1.2),ink,.043);
       if (i%13 === 0) spray(winter || autumn ? HIP : DAISY,u,y+.12,v,.2,.2,a,-.65,0,0xffffff,.024,true);
@@ -482,33 +547,52 @@ function plantGarden(name, stones, hedges) {
     for (let i=0;i<1300;i++) {
       const cx = between(-6.7,6.7), cz = between(-10.6,11.84);
       const verge = Math.abs(cx)>4.6 || cz>7.6;
-      const tall = between(.06,verge ? .21 : .12);
+      const tall = between(.082,verge ? .24 : .14);
       if (!verge && Math.sin(cx*1.87)+Math.cos(cz*2+cx) > .44) continue;
-      for (let j=0;j<(verge ? 6 : 3);j++) {
+      for (let j=0;j<(verge ? 5 : 3);j++) {
         const x = cx + between(-.31,.31), z = cz + between(-.28,.28);
         if (!clear(x,z)) continue;
         const h = tall*between(.7,1.26);
         spray(GRASS,x,0,z,1.98*h,h,rand()*TAU,between(-1.08,-.18),0,choose(blades),h*.26);
-        if (j === 0 && rand() < (verge ? .19 : .065)) drift(x,z,h*1.33,choose(flowers),2);
+        if (j === 0 && rand() < (verge ? .21 : .078)) drift(x,z,h*1.59,choose(flowers),2);
       }
     }
   }
 
-  const geometry = new THREE.BufferGeometry();
-  for (const [key, data, stride] of [
-    ['position', pos, 3],
-    ['color', colour, 3],
-    ['normal', normals, 3],
-    ['uv', uv, 2],
-    ['sway', sway, 1],
-  ])
-    geometry.setAttribute(key, new THREE.Float32BufferAttribute(data, stride));
-  // Keep the window box flowers with their support when a cat walks
-  // behind the shed. The rest of the garden stays opaque in one draw.
-  geometry.addGroup(0, index.length, 0);
-  geometry.addGroup(index.length, sill.length, 1);
-  geometry.setIndex(index.concat(sill));
-  return geometry;
+  // Spreading clumps beside the path, with low flowering heads above
+  // the clover. Leave the paw trail and its tap targets clear.
+  if (!winter) {
+    for (let i=0; i<stones.length; i++) {
+      const { x, z, r } = stones[i];
+      const s = i%3 ? 1 : -1;
+      for (let k=0;k<15;k++) {
+        const u=x+s*(r+between(.075,.41)), v=z+between(-.25,.25);
+        const a=rand()*TAU, size=between(.07,.17);
+        spray(LEAF,u,.014,v,size*.75,size,a,-1.11,0,choose(foliage),.005);
+        if (k%5===0) spray(choose(flowers),u,.091,v,.105,.105,a,-1.23,0,0xffffff,.009,true);
+      }
+    }
+  }
+
+  return finish(sill);
+
+  function finish(sill = []) {
+    const geometry = new THREE.BufferGeometry();
+    for (const [key, data, stride] of [
+      ['position', pos, 3],
+      ['color', colour, 3],
+      ['normal', normals, 3],
+      ['uv', uv, 2],
+      ['sway', sway, 1],
+    ])
+      geometry.setAttribute(key, new THREE.Float32BufferAttribute(data, stride));
+    // Keep the window box flowers with their support when a cat walks
+    // behind the shed. The rest of the garden stays opaque in one draw.
+    geometry.addGroup(0, index.length, 0);
+    geometry.addGroup(index.length, sill.length, 1);
+    geometry.setIndex(index.concat(sill));
+    return geometry;
+  }
 }
 
 export function createPlanting(scene, stones, hedges, shed) {
@@ -517,8 +601,9 @@ export function createPlanting(scene, stones, hedges, shed) {
   const material = new THREE.MeshLambertMaterial({
     map: paintAtlas(),
     vertexColors: true,
-    alphaToCoverage: true,
-    alphaTest: 0.37,
+    // Alpha-to-coverage leaves white MSAA samples around distant leaves
+    // on Metal. Keep the silhouette in the mipmapped cutout instead.
+    alphaTest: 0.41,
     side: THREE.DoubleSide,
   });
   material.onBeforeCompile = (shader) => {
@@ -557,9 +642,14 @@ export function createPlanting(scene, stones, hedges, shed) {
   // Test the cut-out leaves against the already painted opaque scene.
   root.renderOrder = 1;
   root.receiveShadow = true;
-  scene.add(root);
+  const plots = new THREE.Mesh(new THREE.BufferGeometry(),material);
+  plots.visible = false;
+  plots.name = 'decor';
+  plots.renderOrder = 1;
+  plots.receiveShadow = true;
+  scene.add(root,plots);
   return {
-    root,
+    root, plots,
     update(t, cats) {
       time.value = t;
       for (let i=0;i<2;i++) {
@@ -569,10 +659,13 @@ export function createPlanting(scene, stones, hedges, shed) {
     },
     dress(name) {
       root.visible = true;
+      plots.visible = name!=='spring';
       if (current === name) return;
       current = name;
       root.geometry.dispose();
       root.geometry = plantGarden(name, stones, hedges);
+      plots.geometry.dispose();
+      plots.geometry = plots.visible ? plantGarden(name,stones,hedges,true) : new THREE.BufferGeometry();
     },
   };
 }

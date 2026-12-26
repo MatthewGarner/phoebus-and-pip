@@ -121,24 +121,6 @@ export class Hotspots {
     const g = this.game;
     const out = this.live;
     out.length = 0;
-    if (g.mode === 'tree') {
-      // (the tree beat) only the tap-only things: the next branch
-      for (const d of this.items) {
-        if (!d.tapOnly || !this._enabled(d)) continue;
-        const tmp = this._tmp;
-        tmp.length = 0;
-        d.dyn(g, tmp);
-        if (tmp.length) {
-          const e = this.entries.get(d)[0];
-          e.x = tmp[0];
-          e.y = tmp[1];
-          e.z = tmp[2];
-          e.r = d.r;
-          out.push(e);
-        }
-      }
-      return out;
-    }
     if (g.mode !== 'play') return out;
     for (const d of this.items) {
       if (!this._enabled(d)) continue;
@@ -230,7 +212,7 @@ export class Hotspots {
     }
     // story goal (prominent paw marker is drawn in 3D): a generous target around it
     const gp = g.goal.pos;
-    if (gp) {
+    if (gp && !g.goal.deferred) {
       const e = this._goalE;
       e.def.label = e.label = g.goalLabel || 'Go here';
       e.x = gp.x;
@@ -350,7 +332,7 @@ export class Hotspots {
   update(dt) {
     this.pressT = Math.max(0, (this.pressT || 0) - dt);
     const { mode, pet, ui } = this.game;
-    if ((mode !== 'play' && mode !== 'tree') || pet.active || ui.book.isOpen) return this.hideAll();
+    if (mode !== 'play' || pet.active || ui.book.isOpen) return this.hideAll();
     if (this.hidden) {
       this.root.style.visibility = '';
       this.hidden = false;
@@ -376,7 +358,13 @@ export class Hotspots {
       // The hit area stays on the animal.
       const lift = h.def.kind === 'pip' || h.def.kind === 'bird' ? Math.min(s.rpx * .87, 48) : 0;
       const y = Math.max(70, s.sy - lift);
-      let opacity = 1;
+      // Distant props stay tappable. Bring their glints forward on touch
+      // and as the cat approaches, so a long view isn't full of dots.
+      const near = this.pressT > 0 && Math.hypot(s.sx - this.pressX, s.sy - this.pressY) < Math.max(70, s.rpx * 1.4);
+      const p = this.game.player.pos;
+      const teach = this.game.goal.deferred?.seat &&
+        (h.id === 'bench' || h.id === 'box' || h.id === 'cardboardBox');
+      let opacity = near || teach ? 1 : clamp(1.32 - .127 * Math.hypot(h.x - p.x, h.z - p.z), .17, 1);
       for (let i = 0; i < faceCount; i++) {
         const f = this.faces[i];
         const edge = Math.hypot(s.sx - f.sx, y - f.sy) - f.rpx;
@@ -390,8 +378,7 @@ export class Hotspots {
         d.classList.remove('reveal');
         this.toReveal.push(d);
       }
-      const near = this.pressT > 0 && Math.hypot(s.sx - this.pressX, s.sy - this.pressY) < Math.max(70, s.rpx * 1.4);
-      d.classList.toggle('near', near);
+      d.classList.toggle('near', near || !!teach);
     }
     // Restart the pooled dots together, with one layout read for the
     // whole group when the player uncovers a new part of the garden.

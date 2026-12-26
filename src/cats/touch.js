@@ -31,7 +31,7 @@ export function touchMap(cat, camera, x, y, hit) {
       return 'ear';
     }
   }
-  project(camera,r.nose,0,-.281*h,1.638*h);
+  project(camera,r.nose,0,-.281*h,r.dims.noseZ*h);
   const nx = (x-point.x)/R, ny = (y-point.y)/R;
   if (Math.hypot(nx,ny) < .205) return 'nose';
   if (ny > .14 && ny < .78 && Math.abs(nx)<.5) return 'chin';
@@ -373,4 +373,3 @@ export function createTouch(kitten, reduced, onResponse) {
   };
   return p;
 }
-

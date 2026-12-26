@@ -46,7 +46,7 @@ export const conversations = {
         style: 'beside',
         text: 'It is big. I\'ll be right next to you.',
         outcome: [
-          { who: 'action', text: 'Pip squeezes out of the cat flap and presses herself against his side.' },
+          { who: 'action', visual: true, text: 'Pip squeezes out of the cat flap and presses herself against his side.' },
           { who: 'pip', text: 'Right next to. You said.' },
           { who: 'phoebus', text: 'I said.' },
         ],
@@ -65,7 +65,7 @@ export const conversations = {
         style: 'pace',
         text: 'Then today we only do the doorstep.',
         outcome: [
-          { who: 'action', text: 'Pip puts one paw on the step. Then another. She sits.' },
+          { who: 'action', visual: true, text: 'Pip puts one paw on the step. Then another. She sits.' },
           { who: 'pip', text: 'The doorstep is good.' },
           { who: 'thought', text: 'We sit. A minute passes. My sunbeam is not getting any closer.' },
           { who: 'pip', text: '...Maybe one more step than the doorstep.' },
@@ -86,7 +86,7 @@ export const conversations = {
         style: 'pace',
         text: 'Look again when you\'re ready. She\'ll wait.',
         outcome: [
-          { who: 'action', text: 'Pip looks away. Then, carefully, back.' },
+          { who: 'action', visual: true, text: 'Pip looks away. Then, carefully, back.' },
           { who: 'pip', text: 'She blinked when I blinked.' },
           { who: 'phoebus', text: 'She does that.' },
         ],
@@ -95,7 +95,7 @@ export const conversations = {
         style: 'beside',
         text: 'Watch. Now there are two of us in there.',
         outcome: [
-          { who: 'action', text: 'Phoebus leans over the edge. A second, larger face appears beside hers.' },
+          { who: 'action', visual: true, text: 'Phoebus leans over the edge. A second, larger face appears beside hers.' },
           { who: 'pip', text: 'You look worried too.' },
           { who: 'phoebus', text: 'That\'s just my face.' },
         ],
@@ -104,7 +104,7 @@ export const conversations = {
         style: 'ahead',
         text: 'Pat her on the nose and see what she does.',
         outcome: [
-          { who: 'action', text: 'Pip pats. The kitten explodes into ripples. Pip leaps back, delighted.' },
+          { who: 'action', visual: true, text: 'Pip pats. The kitten explodes into ripples. Pip leaps back, delighted.' },
           { who: 'pip', text: 'I beat her!' },
           { who: 'phoebus', text: 'A famous victory.' },
         ],
@@ -158,7 +158,7 @@ export const conversations = {
       { who: 'phoebus', text: 'Like something that happened outdoors. Sit. This is the First Art. It is called the Bath.' },
       { who: 'pip', text: 'There isn\'t any water.' },
       { who: 'phoebus', text: 'You are the water. Watch.' },
-      { who: 'action', text: 'He licks one paw with great ceremony and draws it over one ear.' },
+      { who: 'action', visual: true, text: 'He licks one paw with great ceremony and draws it over one ear.' },
       { who: 'pip', text: 'That\'s just licking.' },
       { who: 'phoebus', text: 'It is licking the way the sea is just wet.' },
     ],
@@ -167,7 +167,7 @@ export const conversations = {
         style: 'ahead',
         text: 'First one with a clean ear wins.',
         outcome: [
-          { who: 'action', text: 'Pip washes one ear so fast that she falls over.' },
+          { who: 'action', visual: true, text: 'Pip washes one ear so fast that she falls over.' },
           { who: 'pip', text: 'Clean! Is it clean? I can\'t see it.' },
           { who: 'phoebus', text: 'It\'s the cleanest ear in the garden. Do the other one before it finds out.' },
         ],
@@ -176,7 +176,7 @@ export const conversations = {
         style: 'beside',
         text: 'You do that side. I\'ll get the bit you can\'t reach.',
         outcome: [
-          { who: 'action', text: 'He leans over and washes the top of her head. Pip goes very still.' },
+          { who: 'action', visual: true, text: 'He leans over and washes the top of her head. Pip goes very still.' },
           { who: 'thought', text: 'I had not planned to do that.' },
           { who: 'pip', text: '...Is that part of the lesson?' },
           { who: 'phoebus', text: 'It\'s an advanced part.' },
@@ -186,7 +186,7 @@ export const conversations = {
         style: 'pace',
         text: 'One paw. That\'s the whole lesson for today.',
         outcome: [
-          { who: 'action', text: 'Pip washes one paw. She holds it up and looks at it for some time.' },
+          { who: 'action', visual: true, text: 'Pip washes one paw. She holds it up and looks at it for some time.' },
           { who: 'pip', text: 'It\'s so clean. Was it always this colour?' },
           { who: 'phoebus', text: 'That\'s the Bath. It shows you what you\'ve got.' },
         ],
@@ -226,7 +226,7 @@ export const conversations = {
         style: 'beside',
         text: 'Then we\'ll have to sit very close.',
         outcome: [
-          { who: 'action', text: 'They sit very close.' },
+          { who: 'action', visual: true, text: 'They sit very close.' },
         ],
       },
     ],
@@ -262,7 +262,7 @@ sprinklerAfter.hose = [
 
 // Plays after the sunbeam conversation, for every player.
 export const ending = [
-  { who: 'action', text: 'Pip tucks her nose against his side.' },
+  { who: 'action', visual: true, text: 'Pip tucks her nose against his side.' },
   { who: 'thought', text: 'I have a patrol at four. I have a fence to inspect.' },
   { who: 'action', text: 'He doesn\'t move for an hour.' },
 ];

@@ -1,3 +1,4 @@
+import { learning } from '../story/learning.js';
 import { active } from '../chapters/active.js';
 import { state } from './state.js';
 import { snd } from './sound.js';
@@ -237,9 +238,8 @@ export function createVerbs(game, parent) {
     api.popDelay = Math.min(0.08, cue ? cue.lead : 0);
     root.style.setProperty('--pop-delay', api.popDelay.toFixed(3) + 's');
     root.classList.add('open');
-    // a newly learned Art glows the first time the ring opens
+    // Keep showing the new Art on compatible targets until it is actually used.
     for (const v of Object.keys(btnMap)) btnMap[v].classList.toggle('fresh', state.newArt === v);
-    if (state.newArt) state.newArt = null;
     api.isOpen = true;
     return api;
   };
@@ -271,11 +271,8 @@ export function createVerbs(game, parent) {
   api.tapSelf = (px = null, py = null, direct = false) => {
     if (g.mode !== 'play') return;
     const P = g.player;
-    // (during the Bath lesson the tap on Phoebus opens a ring with the Bath on it: "Tap Phoebus and use the Bath")
-    if (!direct && px !== null && P === g.phoebus && g.tender && g.tender.bathLessonOn && g.tender.bathLessonOn()) {
-      g.input.clear();
-      const e = g.hotspots._selfE;
-      return api.openRing({ x: P.pos.x, y: 0.5, z: P.pos.z, r: 0.5, id: 'phoebus', label: 'Phoebus', def: e ? e.def : { id: 'phoebus', kind: 'self', standR: 0 } }, px, py);
+    if (!direct && px !== null && P === g.phoebus && g.tender?.bathLessonOn()) {
+      return api.choose('bath', { x: P.pos.x, y: .5, z: P.pos.z, id: 'phoebus', def: {kind: 'self'} });
     }
     if (P !== g.phoebus && active.play.things.pip && active.play.things.pip.self) {
       // (Autumn: the player is Pip. Her own taps cycle through her `self` lines: three small noises, practised, and then a wash)
@@ -290,9 +287,10 @@ export function createVerbs(game, parent) {
         P.freeze(4.2);
         P.express('content');
         P.mode = 'sit';
-        g.ui.bubbles.show(P, line.text, { kind: 'caption', dur: 3.8 });
+        const remembered = g.habits.lesson('bath');
+        g.ui.bubbles.show(P, remembered ? learning.ear : line.text, { kind: 'caption', dur: 3.8 });
         g.wait(0.6)
-          .then(() => P.play('lickHead', { dur: 2.4 }))
+          .then(() => P.play(remembered ? 'groom' : 'lickHead', { dur: 2.4, leg: 0 }))
           .then(() => {
             P.mode = 'stand';
             P.express('proud');

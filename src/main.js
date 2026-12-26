@@ -27,7 +27,7 @@ import { createGardenLife } from './game/gardenLife.js';
 import { Input } from './game/input.js';
 import { NavGrid } from './game/nav.js';
 import { Hotspots } from './game/hotspots.js';
-import { state, leadingStyle, resetState } from './game/state.js';
+import { state, leadingStyle } from './game/state.js';
 import { updateWet } from './game/wet.js';
 import { createChapter } from './game/chapterSpring.js';
 import { createUI } from './ui/hud.js';
@@ -246,7 +246,11 @@ game.ui.book.getVolumes = () =>
   CHAPTERS.map((c) => {
     const cur = c.id === game.chapterDef.id;
     const sv = game.save.data && game.save.data.chapters[c.id];
-    return { numeral: c.numeral, season: c.season, built: c.built, open: cur, n: cur ? registerCount() : sv ? Object.keys(sv.register).length : 0, total: cur ? sittableIds().length : 0 };
+    const play = c.story.play;
+    const found = cur ? state.register : sv?.register || {};
+    const ids = Object.keys(play.things).filter(id => play.things[id].sit);
+    return { ...c, play, found, open: cur, available: cur || !!sv, notes: game.habits.notes(c.id),
+      n: ids.filter(id => found[id]).length, total: ids.length };
   });
 game.ui.refreshBook = () => {
   const n = registerCount();
@@ -401,6 +405,12 @@ game.warm = (to, sec) => {
 // ---------------- chapter framework: save, players, verbs, Arts, dressing, growth ----------------
 game.save = createSave(game);
 game.save.load();
+state.hints = { ...game.save.data?.hints };
+game.ui.dialogue.describe = () => !!state.hints.describe;
+game.ui.book.addPreference('Describe visible actions', game.ui.dialogue.describe, on => {
+  state.hints.describe = on;
+  game.save.write();
+});
 game.habits = createHabits(game);
 if (game.save.data && game.save.data.audio) {
   snd.setMuted(game.save.data.audio.muted);
@@ -434,7 +444,6 @@ game.verbAuthored = (id, v) => {
   if (b && b[id] && b[id].includes(v)) return true;
   if (v === 'sit') {
     if (BIRDS.includes(id)) return !!(T && T.sit); // (nobody sits on a robin, even to be fair)
-    if (active.id === 'autumn') return true; // (Autumn's fallback Sit, "Not now. I'll sit on it after.", is part of the chapter's feeling)
     if (active.id === 'winter' && game.winterHunt) return true; // (the hunt: Sit tests a place, and anything that isn't one gets `spots.wrong`)
     if (!T) return false;
     if (T.sit) return game.stage.sitAllowed(id);
@@ -527,19 +536,13 @@ game.resumeBeat = (n) => {
   game.tweens.length = 0;
   chapter.start(n, { title: false, resume: true });
 };
-/**
- * Begin a chapter from its start (Continue on the end card, or picked from the chapter list). The choice tally, its history,
- * the Arts and Pip's carried things come across from the saved game; the Register and moments start fresh. `again` (Play again)
- * puts back what the chapter began with.
- */
 /** a fresh start for the cats and the evening's switches (a chapter begins, or begins again): nothing from the last one lingers */
 game.resetScene = () => {
+  game.toys.cancel?.();
   game.noSeparate = false;
   game.hotspotFilter = null;
   game.musicScale = 1;
   game.birdsQuiet = false;
-  game.treeBeat = null;
-  game.onTreeTap = null;
   {
     const to = game.world.occluders.find((o) => o.id === 'tree');
     if (to) to.noFade = false;
@@ -596,7 +599,7 @@ game.precompile = () => {
     if (sp) sp.visible = vis0;
   }
 };
-game.startChapter = (id, { again = false, title = false } = {}) => {
+game.startChapter = (id, { title = false } = {}) => {
   if (!game.openChapter(id)) return false;
   game.resetScene();
   game.ui.hideTitle();
@@ -619,23 +622,7 @@ game.startChapter = (id, { again = false, title = false } = {}) => {
   game.birds.reset();
   game.pipAI.setBehavior('hold');
   game.pipAI.chase = null;
-  if (again && game.chapterStart) {
-    const c = game.chapterStart;
-    state.tally = { ...c.tally };
-    state.lastStyle = c.lastStyle;
-    state.history = c.history.slice();
-    state.answers = { ...c.answers };
-    state.arts = { ...c.arts };
-    state.flags = { ...c.flags };
-    state.register = {};
-    state.sits = {};
-    state.moments = {};
-    state.route = null;
-  } else {
-    if (id === 'spring') resetState();
-    else game.save.beginChapter(id);
-    game.chapterStart = { tally: { ...state.tally }, lastStyle: state.lastStyle, history: state.history.slice(), answers: { ...state.answers }, arts: { ...state.arts }, flags: { ...state.flags } };
-  }
+  game.save.beginChapter(id);
   game.ui.refreshBook();
   game.save.write(); // (the new chapter is now the current one: a reload resumes it at its start)
   chapter.start(0, { title, newChapter: true });
@@ -652,7 +639,6 @@ game.continueSaved = () => {
   game.ui.hideTitle();
   game.save.apply();
   game.ui.refreshBook();
-  game.chapterStart = { tally: { ...state.tally }, lastStyle: state.lastStyle, history: state.history.slice(), answers: { ...state.answers }, arts: { ...state.arts }, flags: { ...state.flags } };
   chapter.start(sv.beat, { title: false, resume: true });
   game.precompile();
   return true;
@@ -660,32 +646,7 @@ game.continueSaved = () => {
 
 /** Play again: full in-place reset, then the opening plays again (no title, no reload). */
 game.replay = () => {
-  if (game.chapterDef.id !== 'spring') return game.startChapter(game.chapterDef.id, { again: true });
-  game.ui.hideEndCard();
-  game.timers.length = 0;
-  game.watchers.length = 0;
-  game.tweens.length = 0;
-  resetState();
-  game.stage.reset();
-  game.props.reset();
-  game.moments.reset();
-  game.verbs.reset();
-  game.ui.toasts.clear();
-  game.ui.book.close();
-  game.ui.refreshBook();
-  game.birds.reset();
-  game.world.daff.flat.value.w = 0;
-  game.world.daff.flat2.value.w = 0;
-  game.world.daff.nod.value.w = 0;
-  game.pipAI.setBehavior('hold');
-  game.pipAI.chase = null;
-  game.input._cancel();
-  game.pet.reset();
-  game.gardenLife.reset();
-  game.daydream.reset();
-  game.tender.reset();
-  game.purrScripted = false;
-  chapter.start(0, { title: false });
+  game.startChapter(game.chapterDef.id);
 };
 game.ui.onReplay = game.replay;
 game.ui.onContinue = () => {
@@ -980,7 +941,7 @@ function update(dt) {
     // edge arrow toward the goal when it is off-screen
     const gp = game.goal.pos;
     let show = false;
-    if (gp && game.mode === 'play') {
+    if (gp && !game.goal.deferred && game.mode === 'play') {
       _av.set(gp.x, 0.3, gp.z).project(camera);
       const off = _av.z > 1 || Math.abs(_av.x) > 0.92 || _av.y < -0.9 || _av.y > 0.86;
       if (off) {
@@ -1030,6 +991,9 @@ function update(dt) {
 }
 
 // ---- looking around: the back-to-Phoebus button, the quiet edge markers and the one-time hint ----
+game.ui.hint.addEventListener('click', () => {
+  if (game.mode === 'play' && !game.ui.book.isOpen) game.goal.reveal();
+});
 game.ui.arrow.addEventListener('click', () => {
   if (game.mode !== 'play' || !game.goal.pos || !game.ui.arrowPos) return;
   if (game.tender && game.tender.tapGate()) return;
@@ -1051,7 +1015,7 @@ function updateLookUI(dt) {
   const cam = game.cam;
   const play = game.mode === 'play' && !ui.book.isOpen && !ui.dialogue.visible;
   // the beat hint is shown only while the player has control: any scene, conversation or moment takes it away until control is back
-  ui.gateHint((play || (game.mode === 'tap' && !ui.dialogue.visible)) && !game.stage.busy && !(game.moments && game.moments.busy) && !game.ui.endShown); // ('tap': one tap wanted, anywhere: Autumn's cat flap)
+  ui.gateHint((play || ((game.mode === 'tap' || game.mode === 'weave') && !ui.dialogue.visible)) && !game.stage.busy && !(game.moments && game.moments.busy) && !game.ui.endShown); // ('tap': one tap wanted, anywhere: Autumn's cat flap)
   const W = innerWidth;
   const H = innerHeight;
   // back to Phoebus: panned away and he is off the screen
@@ -1225,6 +1189,7 @@ if (debug) {
       game.cam.snap();
     },
     skipToBeat(n) {
+      game.toys.cancel?.();
       game.ui.hideEndCard();
       game.ui.hideTitle();
       game.timers.length = 0;
@@ -1270,10 +1235,6 @@ if (debug) {
             const byRe = window.__game.dir.choice ? opts.find((b) => new RegExp(window.__game.dir.choice, 'i').test(b.innerText)) : null;
             (byRe || opts[Math.max(0, want)] || opts[0]).click();
           } else if (dlg.visible && (dlg.state === 'typing' || dlg.state === 'waiting')) document.body.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, clientX: 200, clientY: 300 }));
-          if (game.mode === 'tree' && game.treeBeat && game.treeBeat.awaiting && game.treeBeat.dot) {
-            const d = game.treeBeat.dot;
-            game.input.tapWorld(d.x, d.z, d.y);
-          }
           await window.__game.stepAsync(0.2);
           t += 0.2;
         }

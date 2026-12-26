@@ -29,9 +29,9 @@ export const opening = [
 
 // After the player walks him into the allotment shed and taps the shelf.
 export const door = [
-  { who: 'action', text: 'He jumps onto the shelf, into the last square of sun, and sits.' },
+  { who: 'action', visual: true, text: 'He jumps onto the shelf, into the last square of sun, and sits.' },
   { who: 'thought', text: 'Mine.' },
-  { who: 'action', text: 'He turns round three times and goes to sleep.' },
+  { who: 'action', visual: true, text: 'He turns round three times and goes to sleep.' },
   { who: 'action', text: 'The wind gets up. The door swings shut. The latch drops.' },
 ];
 
@@ -75,9 +75,7 @@ export const hints = {
   shed: 'The other shed. Go to the door',
 };
 
-// His places, checked one by one. Each is a hotspot; Look plays these. They
-// can be visited in any order and none is required, but `heard` only triggers
-// once at least three have been checked.
+// Each of his places is an optional lead.
 export const search = {
   flagstone: [{ who: 'thought', text: 'The ten o\'clock. But it isn\'t ten o\'clock. It\'s nearly dark o\'clock, and the stone\'s gone cold.' }],
   bench: [{ who: 'thought', text: 'The bench. Warm from eleven until two, he says. It isn\'t two. It isn\'t warm. He isn\'t on it.' }],
@@ -97,7 +95,7 @@ export const search = {
   catmintPatch: [{ who: 'thought', text: 'It\'s gone all brown. I had a sniff. My feet didn\'t do anything.' }],
 };
 
-// When Pip is in the allotments and has checked three or more places.
+// At the door, or when Pip recognises a trace of him.
 export const heard = [
   { who: 'action', text: 'From the other shed, very faintly, and trying not to sound worried: mrrp.' },
   { who: 'thought', text: 'That\'s his little one.' },
@@ -111,7 +109,7 @@ export const shedDoor = [
   { who: 'pip', text: 'Is it cold in there?' },
   { who: 'phoebus', text: '...' },
   { who: 'phoebus', text: 'It is a little cold in here.' },
-  { who: 'action', text: 'She tries the door. She tries the latch. She jumps for it. She is not tall enough by a long way.' },
+  { who: 'action', visual: true, text: 'She tries the door. She tries the latch. She jumps for it. She is not tall enough by a long way.' },
   { who: 'pip', text: 'I\'m the wrong size for the latch.' },
   { who: 'phoebus', text: 'It doesn\'t matter. Go in. Go and get warm. Someone will come in the morning.' },
   { who: 'pip', text: 'No.' },
@@ -133,7 +131,7 @@ export const song = {
   full: [{ who: 'action', text: 'Three syllables. A wobble in the middle. It is small, and flat, and enormous.' }],
   answered: [
     { who: 'human', text: 'Pip? What on earth... you\'ve been fed. You\'ve BEEN fed.' },
-    { who: 'action', text: 'She sings it again, straight at their knees.' },
+    { who: 'action', visual: true, text: 'She sings it again, straight at their knees.' },
     { who: 'human', text: 'What is it? Where\'s Phoebus? Is he not with you?' },
   ],
 };
@@ -185,7 +183,7 @@ export const out = {
 
 // Back in the fluffy bed. Played as a quiet scene, no control.
 export const ending = [
-  { who: 'action', text: 'The fluffy bed. He washes the top of her head, hard, for some time.' },
+  { who: 'action', visual: true, text: 'The fluffy bed. He washes the top of her head, hard, for some time.' },
   { who: 'thought', text: 'She had shed on her. That is the only reason.' }, // Phoebus's thought
   { who: 'pip', text: 'You said if you\'re lost, sit down and make a noise, and someone will come.' },
   { who: 'phoebus', text: 'I did say that.' },
@@ -213,7 +211,7 @@ export const things = {
   leafPile: {
     name: 'The leaf pile',
     look: [[{ who: 'thought', text: 'Somebody has put all the leaves in one place. That can\'t be an accident.' }]],
-    sit: { warmth: 2, note: 'Crunchy. I went in further than I meant to.', lines: [{ who: 'action', text: 'She sits on the leaf pile and goes straight down until only her ears are showing.' }] },
+    sit: { warmth: 2, note: 'Crunchy. I went in further than I meant to.', lines: [{ who: 'action', visual: true, text: 'She sits on the leaf pile and goes straight down until only her ears are showing.' }] },
     kick: [[{ who: 'action', text: 'She jumps into the leaves and kicks them everywhere. Just the once. Even tonight. You have to.' }]],
   },
   catmintPatch: {
@@ -242,7 +240,7 @@ export const things = {
     name: 'A conker',
     look: [[{ who: 'thought', text: 'It\'s small and round and shut tight. I think there\'s something good inside. I\'m keeping it.' }]],
     knock: [[{ who: 'action', text: 'She bats the conker. It goes a long way for something so small. She fetches it back, in case.' }]],
-    sit: { warmth: 1, note: 'Sat on a conker. It\'s mine now. That\'s the law. I checked.', lines: [{ who: 'action', text: 'She sits on the conker, very carefully, the way he would. It is uncomfortable. She stays a full second.' }] },
+    sit: { warmth: 1, note: 'Sat on a conker. It\'s mine now. That\'s the law. I checked.', lines: [{ who: 'action', visual: true, text: 'She sits on the conker, very carefully, the way he would. It is uncomfortable. She stays a full second.' }] },
   },
   cobweb: {
     name: 'The cobweb',

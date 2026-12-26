@@ -47,7 +47,7 @@ export function eye(app, side) {
   group.rotation.set(-.068,side*.44,side*(k ? .081 : .17));
   const gaze = new THREE.Vector3(0,0,.55), aperture = {value:1};
   const u = { irisMap:{value:iris}, opening:aperture, gaze:{value:gaze},
-    side:{value:side}, kitten:{value:+k} };
+    side:{value:side}, kitten:{value:k ? 1 - .84*(app.age ?? 0) : 0} };
   for (const name of ['iris','irisLow','pupil','rim','highlight'])
     u[name] = {value:new THREE.Color(app.colors[name])};
   const mat = new THREE.ShaderMaterial({
@@ -114,12 +114,16 @@ export function eye(app, side) {
 
         // The canopy is reflected high on the cornea. Two small bright
         // sky openings stay in the same light as the cat turns its head.
-        vec2 l = p - lightAt*.66 + vec2(.093,.012);
+        // When an eye is only a few pixels wide the two reflected
+        // openings merge into one catchlight under the upper lid.
+        float distant = smoothstep(.026,.136,fwidth(p.x));
+        vec2 l = p - mix(lightAt*.66,clamp(lightAt*.57,vec2(-.48,.08),vec2(.48,.31)),distant)
+          + vec2(.093,.012);
         float sky = soft(length((l+vec2(-.14,.076))*vec2(.80,1.54))-.637,.087);
         float leaves = sin(14.*l.x+3.*sin(19.*l.y))+sin(l.y*24.+sin(12.*l.x));
         float strip = smoothstep(-.32,.06,l.y+.12*l.x+.047*leaves);
         colour += vec3(.054,.081,.116)*sky*strip*(.87+.13*leaves);
-        float spot = soft(length((l-vec2(-.06,.052))*vec2(1.,1.17))-.131,.021);
+        float spot = soft(length((l-vec2(-.06,.052))*vec2(1.,1.17))-.131-.051*distant,.021);
         spot += .92*soft(length(l-vec2(.109,-.064))-.049,.012);
         float reflected = soft(length((l-vec2(.42,-.672))*vec2(.58,1.42))-.116,.072);
         colour += vec3(.066,.048,.027)*reflected;

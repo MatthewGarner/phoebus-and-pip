@@ -90,7 +90,8 @@ export function createEvening(g, H) {
   function sitInBox(cat) {
     cat.cancelTask();
     cat.collide = false;
-    cat.setPos(BOX.x + 0.2, BOX.z + 0.68, 0); // (forward in the mouth and over toward the right wall: his tail goes out through the cut in it and lies along the ground outside)
+    // Leave room for his nose to turn toward Pip at the right flap.
+    cat.setPos(BOX.x + .12, BOX.z + .68, 0);
     cat.heading = 0;
     cat.faceTarget = 0;
     cat.mode = 'sit';
@@ -894,9 +895,9 @@ export function createEvening(g, H) {
     catSpheres(phoebus, b);
     let worst = -1e9; // (negative: the clearance, so a margin clear of it can be asked for)
     // (her body, and the root of her own tail, which sits on her rump: the rest of her tail bends clear by itself)
-    for (let i = 0; i < a.length; i++) {
-      const p = a[i];
-      if (p.kind !== 'body' && i !== 4) continue;
+    const root = a.find(p => p.kind === 'tail');
+    for (const p of a) {
+      if (p.kind !== 'body' && p !== root) continue;
       for (const q of b) if (q.kind === 'tail') worst = Math.max(worst, p.r + q.r - Math.hypot(p.x - q.x, p.y - q.y, p.z - q.z));
     }
     return worst;

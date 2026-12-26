@@ -8,6 +8,7 @@ export const phoebusAppearance = {
     legLen: 0.39,
     legR: 0.060,
     headR: 0.25,
+    noseZ: 1.592,
     headSquash: [.965, 1.03, .99],
     earW: 0.108,
     earH: 0.282,
@@ -70,6 +71,7 @@ export const pipAppearance = {
     legLen: 0.17,
     legR: 0.041,
     headR: 0.185,
+    noseZ: 1.637,
     headSquash: [1.033, 1, 1],
     earW: 0.09,
     earH: 0.192,
@@ -117,3 +119,28 @@ export const pipAppearance = {
     socks: [0.31, 0.35, 0.29, 0.26],
   },
 };
+
+// World lengths at the end of Winter. The skeleton grows much faster
+// than the skull and feet. Interpolate in world space, then convert
+// back to root units once so the same joints drive skin and contacts.
+const adult = {
+  bodyW: .25, bodyH: .278, bodyL: .475, legLen: .378, legR: .056,
+  headR: .246, earW: .112, earH: .286, eyeR: .053,
+  tailLen: .854, tailR: .048, stride: .941, shadowR: .56,
+};
+
+export function pipAtScale(scale) {
+  const age = Math.min(1, Math.max(0, (scale - 1) / .9));
+  const mix = (start, end) => start + (end - start) * age;
+  const { dims, shapes } = pipAppearance;
+  const d = { ...dims };
+  for (const [key, length] of Object.entries(adult)) d[key] = mix(dims[key], length) / scale;
+  d.headScale = mix(dims.headScale, .802);
+  d.headSquash = [mix(1.033, .972), mix(1, 1.02), 1];
+  d.neckLift = .34 * age;
+  d.elbowTuck = mix(dims.elbowTuck, .095);
+  d.fluff = mix(dims.fluff, .815);
+  return { ...pipAppearance, age, dims: d, shapes: { ...shapes,
+    eyeY: mix(shapes.eyeY, .099), eyeHeight: mix(shapes.eyeHeight, .885),
+  } };
+}

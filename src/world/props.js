@@ -496,20 +496,21 @@ export function createProps(game) {
         return bi;
       },
       height(x, z) {
-        let bd = 1e9;
+        let bd = 1e9, index = 0;
         for (let i = 4; i <= N; i += 1) {
           const dx = samples[i].x - x;
           if (dx > 0.3 || dx < -0.3) continue;
           const d = dx * dx + (samples[i].z - z) ** 2;
-          if (d < bd) bd = d;
+          if (d < bd) { bd = d; index = i; }
         }
         if (bd > 0.09) return 0;
-        const m = 1 + this._bulge * 1.0;
+        const m = 1 + this._bulge * Math.exp(-(((index - this.bulgeAt) / 7) ** 2));
         return 0.075 * m * (1 - sm(0.025, 0.2, Math.sqrt(bd)));
       },
       update(dt) {
         this._bulge = damp(this._bulge, this.bulge, 3.2, dt);
-        if (Math.abs(this._bulge - this._at) > 0.004) {
+        if (Math.abs(this._bulge - this._at) > 0.004 || (this._bulge > .01 && this._lastIndex !== this.bulgeAt)) {
+          this._lastIndex = this.bulgeAt;
           this._at = this._bulge;
           this._build();
         }

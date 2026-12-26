@@ -6,7 +6,7 @@ import { catSpheres, settleContact } from './volumes.js';
 import { tallyText } from './register.js';
 import { snd } from './sound.js';
 import { nextBuilt } from '../chapters/index.js';
-import { angDiff } from '../util/geo.js';
+import { angDiff, clamp } from '../util/geo.js';
 import { runWeave, WEAVE } from './weave.js';
 import { createTreeBeat } from './summerTreeBeat.js';
 import { createEvening } from './summerEvening.js';
@@ -35,10 +35,12 @@ export function createChapter(g) {
   const { phoebus, pip, ui, cam, world, goal, sprinkler, pipAI } = g;
   const dlg = ui.dialogue;
   let pending = [];
+  let objective;
 
   // ---------- helpers ----------
   function setBeat(name, hint, goalPos, label) {
     state.beat = name;
+    objective = { name, hint, goalPos, label, area: g.area };
     g.goalLabel = label || 'Go here';
     ui.setHint(hint);
     goal.set(goalPos ? goalPos.x : null, goalPos ? goalPos.z : 0);
@@ -125,6 +127,13 @@ export function createChapter(g) {
 
   async function playLines(W, lines, hooks = {}, sync = false) {
     for (let i = 0; i < lines.length; i++) {
+      // The lesson occupies the place of the demonstration. Keep the
+      // dialogue sheet out of the way of the player's finger.
+      if (lines[i].toy) {
+        dlg.hide();
+        await W(hooks[lines[i].toy]());
+        continue;
+      }
       if (sync) {
         // the staging for this line and the line itself finish together (the line is not done until the staging is)
         await W(Promise.all([dlg.show(lines[i]), hooks[i] ? Promise.resolve(hooks[i]()) : null]));
@@ -217,7 +226,6 @@ export function createChapter(g) {
     crossing = true;
     const dir = h.dir || (h.def && h.def.portal === 'allot' ? 'in' : 'out');
     const myRun = runId;
-    const wasFollowing = pipAI.enabled;
     g.setMode('convo');
     g.input.clear();
     ui.hideHint();
@@ -245,9 +253,11 @@ export function createChapter(g) {
       crossing = false;
       if (myRun === runId) {
         g.setMode('play');
-        if (wasFollowing || true) resumeFollow(leadingStyle());
+        resumeFollow(leadingStyle());
         phoebus.express('proud');
-        ui.setHint('');
+        // A voluntary detour never consumes the invitation to come back.
+        if (objective?.area === g.area) setBeat(objective.name, objective.hint, objective.goalPos, objective.label);
+        else ui.setHint(g.area === 'garden' ? story.hints.backToAllot : story.hints.backToGarden);
       }
     }
   }
@@ -463,6 +473,7 @@ export function createChapter(g) {
       resumeFollow(leadingStyle());
       g.chatterOk = true;
       setBeat('0 garden', story.hints.fence, { x: S.knotStand.x, z: S.knotStand.z }, 'The fence');
+      g.goal.defer(7);
       await W(g.waitFor(() => g.mode === 'play' && near(phoebus, S.knotStand.x, S.knotStand.z) < 1.15));
     } else if (startBeat === 1) {
       g.setMode('play');
@@ -617,16 +628,43 @@ export function createChapter(g) {
     g.save.beat(2);
     state.beat = '2 catmint';
     g.chatterOk = true;
-    const stalkAt = { x: C.x + 0.55, z: C.z - 1.35 };
+    // Leave room on the path for his whole head when he rolls over. A
+    // profile shot from the other side here goes through the greenhouse.
+    const stalkAt = { x: C.x + .55, z: C.z - 2.07 };
+    const kickShot = () => cam.setShot({
+      pos: [C.x + .58, 2.7, C.z + .3], look: [C.x - .22, .43, C.z - 2.34],
+      fit: [phoebus, pip], rate: 3,
+    });
     g.fx.stalkLay(stalkAt.x, stalkAt.z, 0.5);
     setBeat('2 catmint', story.hints.catmint, { x: C.x, z: C.z - 1.5 }, 'The catmint');
-    await W(g.waitFor(() => g.mode === 'play' && near(phoebus, C.x, C.z - 0.4) < 2.3));
-    const KICK_AT = { x: C.x - 0.15, z: C.z - 1.9 };
-    let kickDone = false;
-    const sfxKicks = () => {
-      // the thumps of the back feet, in step with the bursts (seconds into the first part)
-      for (const t0 of [1.75, 3.1, 4.3]) g.wait(t0).then(() => !kickDone && snd.sfx('kick', { pan: g.panOf ? g.panOf(phoebus.pos.x, 0.3, phoebus.pos.z) : 0 }));
-    };
+    await W(g.waitFor(() => g.mode === 'play' && near(phoebus, C.x, C.z - 0.4) < 2.3 &&
+      !g.input.order?.hotspot && !g.verbs.isOpen && !ui.book.isOpen && !g.stage.busy && !g.moments.busy));
+    const KICK_AT = { x: C.x - .15, z: C.z - 2.45 };
+    let lesson;
+    // One echo per tap, using the short Kick so Pip's first accidental
+    // kick to the chin is still a surprise on a return to the herb bed.
+    async function imitate(together = false) {
+      const beats = lesson.taps ? [...lesson.intervals, .35] : [.38, .36, .32];
+      const segment = (cat, u0, u1, dur) =>
+        cat.play('kick', { variant: 'short', leg: cat === pip ? 1 : 0, u0, u1, dur, hold: u1 < 1 });
+      async function copy(cat) {
+        await segment(cat, 0, .27, .64);
+        for (const beat of beats) {
+          if (cat === pip) snd.sfx('kick', { volume: .58, pitch: 1.25 });
+          const interval = clamp(beat, .22, .84);
+          const burst = Math.min(.4, interval);
+          await segment(cat, .27, .5, burst);
+          if (interval > burst) await g.wait(interval - burst);
+        }
+        await segment(cat, .84, 1, .46);
+      }
+      // She gets the rhythm right, but comes in a whisker late.
+      if (together) {
+        const lead = copy(phoebus);
+        await g.wait(.16);
+        await Promise.all([lead, copy(pip)]);
+      } else await copy(pip);
+    }
     const style = await converse(W, 'catmint', {
       sync: true,
       camDir: { x: 0.9, z: 0.7 },
@@ -660,7 +698,7 @@ export function createChapter(g) {
           await g.wait(1.6);
           phoebus.anim.dive = 0;
         },
-        3: async () => {
+        kick: async () => {
           // a pause; he seizes the stalk, rolls onto his back holding it with both front paws, and the back legs go
           phoebus.express('stunned');
           phoebus.anim.cross = 1;
@@ -672,27 +710,18 @@ export function createChapter(g) {
           phoebus.anim.dive = 1;
           await g.wait(0.55);
           phoebus.anim.dive = 0;
-          g.fx.holdInPaws(g.fx.stalk, [phoebus], 0.35);
-          phoebus.express('stunned');
-          sfxKicks();
           pip.express('startled');
           pip.lookAtPoint(phoebus.pos.x, phoebus.pos.z, 0.1);
-          await phoebus.play('kick', { dur: 5.4, u0: 0, u1: 0.77, hold: true });
+          lesson = await g.toys.kick({ hold: g.fx.stalk, shot: kickShot });
+          if (lesson.taps) {
+            const gaps = lesson.intervals;
+            const mean = gaps.length ? gaps.reduce((sum, dt) => sum + dt, 0) / gaps.length : Infinity;
+            g.habits.learn('kick', mean < .36 ? 'ahead' : mean > .85 ? 'pace' : 'beside');
+          }
+          cam.clearShot();
+          await g.fx.stalkFling(phoebus.pos.x + 1.4, phoebus.pos.z - 1.6, { height: 1, dur: .65 });
         },
-        4: async () => {
-          // the stalk, the air, his own head: the foot lands, he freezes, astonished
-          const t = g.wait(0.5);
-          snd.sfx('kick');
-          await t;
-          g.fx.holdInPaws(null);
-          const fl = g.fx.stalkFling(phoebus.pos.x + 1.4, phoebus.pos.z - 1.6, { height: 1.8, dur: 1.0 });
-          snd.sfx('thud', { volume: 0.6, pitch: 1.6 });
-          g.fx.burst(phoebus.pos.x, 0.6, phoebus.pos.z, 8, { speed: 1.4, size: 0.05 });
-          await phoebus.play('kick', { dur: 1.9, u0: 0.77, u1: 1.0 });
-          kickDone = true;
-          await fl;
-        },
-        5: () => {
+        4: () => {
           // 'Are you all right?': he shakes his head, and is quite himself
           phoebus.express('proud');
           phoebus.anim.cross = 0;
@@ -700,12 +729,12 @@ export function createChapter(g) {
           pip.express('worried');
           phoebus.play('shake', { dur: 1.0 });
         },
-        6: async () => {
+        5: async () => {
           phoebus.anim.slowBlink();
           phoebus.look(0.4, 0);
           await g.wait(0.6);
         },
-        7: () => {
+        6: () => {
           phoebus.look(0, 0);
           pip.express('happy');
           pip.play('hop', { dur: 0.5 });
@@ -737,32 +766,26 @@ export function createChapter(g) {
             g.fx.burst(pip.pos.x, 0.6, pip.pos.z, 10, { speed: 2, size: 0.055 });
             pip.play('hop', { dur: 0.5 });
             await g.wait(0.5);
-            await pip.play('tumble', { dur: 1.7 });
+            await imitate();
             pip.express('happy');
           },
         },
         beside: {
           0: async () => {
             // one stalk between them, kicked from both ends
-            const mid = { x: C.x - 0.15, z: C.z - 1.9 };
+            const mid = KICK_AT;
             phoebus.faceToward(mid.x + 1.0, mid.z);
             g.fx.stalkLay(mid.x + 0.5, mid.z, 1.57);
             await Promise.all([
-              phoebus.goTo(mid.x - 0.6, mid.z, { speed: 2, tol: 0.1, face: Math.PI / 2 }),
-              pip.goTo(mid.x + 1.7, mid.z, { speed: 3.4, tol: 0.12, face: -Math.PI / 2 }),
+              phoebus.goTo(mid.x - .44, mid.z, { speed: 2, tol: .07, face: Math.PI / 2 }),
+              pip.goTo(mid.x + 1.55, mid.z, { speed: 3.4, tol: .07, face: -Math.PI / 2 }),
             ]);
             phoebus.express('stunned');
             pip.express('stunned');
-            const a = phoebus.play('kick', { dur: 3.6, variant: 'short', leg: 0 });
-            await g.wait(0.2);
-            const b = pip.play('kick', { dur: 3.6, variant: 'short', leg: 1 });
-            for (let k = 0; k < 4; k++) {
-              g.wait(1.1 + k * 0.55).then(() => {
-                snd.sfx('kick', { volume: 0.7 });
-                g.fx.stalk.rotation.y += 0.3;
-              });
-            }
-            await Promise.all([a, b]);
+            g.fx.holdInPaws(g.fx.stalk, [phoebus, pip]);
+            await imitate(true);
+            g.fx.holdInPaws(null);
+            g.fx.stalkLay(mid.x + .5, mid.z, 1.57);
             g.fx.burst(g.fx.stalk.position.x, 0.4, g.fx.stalk.position.z, 14, { speed: 1.6, size: 0.05 });
             phoebus.express('proud');
             pip.express('happy');
@@ -776,6 +799,9 @@ export function createChapter(g) {
             pip.faceToward(g.fx.stalk.position.x + 1, g.fx.stalk.position.z - 4);
             g.fx.stalkLay(g.fx.stalk.position.x, g.fx.stalk.position.z, 0.2);
             pip.express('proud');
+            g.fx.holdInPaws(g.fx.stalk, [pip]);
+            await imitate();
+            g.fx.holdInPaws(null);
             await pip.play('leap', { dur: 0.6 });
             snd.sfx('kick', { volume: 0.8 });
             g.fx.stalkFling(-0.8, 15.5, { height: 4.2, dur: 1.8, spin: 11 });
@@ -793,7 +819,7 @@ export function createChapter(g) {
             await pip.goTo(KICK_AT.x - 1.25, KICK_AT.z - 0.9, { speed: 5, tol: 0.15 });
             pip.faceToward(phoebus.pos.x, phoebus.pos.z);
           },
-          3: () => {
+          2: () => {
             phoebus.look(0.5, 0);
             phoebus.express('worried');
             phoebus.anim.slowBlink();
@@ -806,20 +832,11 @@ export function createChapter(g) {
         },
       },
     });
-    kickDone = true;
     phoebus.anim.release();
     phoebus.anim.cross = 0;
     phoebus.anim.dive = 0;
     pip.anim.dive = 0;
     pip.anim.release();
-    // and now the player does it: the Kick toy (tap to kick; it ends by itself if nobody taps), with the stalk, Pip watching
-    {
-      g.fx.stalkLay(phoebus.pos.x + 0.45, phoebus.pos.z + 0.3, 0.6);
-      pip.faceToward(phoebus.pos.x, phoebus.pos.z);
-      pip.express('curious');
-      await W(g.toys.kick({ hold: g.fx.stalk }));
-      pip.express('happy');
-    }
     // The heap is off the main path. Give them a look across to it while they're
     // still together, so Pip can finish his sentence in Winter on every route.
     const heap = A.compost;
@@ -853,39 +870,36 @@ export function createChapter(g) {
   }
 
   // ====================================================================================================================
-  // BEAT 3: free roam. After a while (or once he has tried the Kick) a fork is tapped on a tin, far off: the Dinner Song.
+  // BEAT 3: free roam. The distant fork is an invitation, never a deadline.
   // ====================================================================================================================
   const SONG_SPOT = { x: 1.8, z: 21.2 };
   async function songBeat(W, startBeat) {
     g.save.beat(3);
     state.beat = '3 roam';
     g.chatterOk = true;
-    // (free to roam, but never stuck: the way on is marked from the start, the goal paw and its edge arrow at the crossing where the
-    // Song is taught; walking there ends the roam at once. Otherwise it ends by itself, as before)
-    setBeat('3 roam', story.hints.roam, SONG_SPOT, 'Go on');
+    setBeat('3 roam', story.hints.roam);
     if (startBeat === 3) {
       g.fx.stalkLay(A.catmint.x + 0.9, A.catmint.z - 1.3, 0.4);
     }
-    // time spent free to roam (not in a scene), and whether he has tried the Kick
+    // No goal over the cabbages while he is looking for something to kick.
+    // Neither the fork nor the lesson can take a tap from another scene.
+    const exploring = () => g.area === 'allot' && g.mode === 'play' && !g.stage.busy &&
+      !g.moments.busy && !dlg.visible && !ui.book.isOpen && !g.verbs.isOpen && !g.pet?.active;
     let roam = 0;
     let last = g.time;
-    state.flags.kickTried = !!state.flags.kickTried;
     await W(
       g.waitFor(() => {
         const dt = g.time - last;
         last = g.time;
-        if (g.mode === 'play' && !g.stage.busy && !g.moments.busy) roam += dt;
-        const there = near(phoebus, SONG_SPOT.x, SONG_SPOT.z) < 1.8 && !g.input.order && roam > 1; // (stopped there: passing through is still roaming)
-        return (there || roam > 50 || (state.flags.kickTried && roam > 14) || (g.autoFork && roam > 2)) && g.mode === 'play' && !g.stage.busy && !g.moments.busy && !dlg.visible && !g.ui.book.isOpen;
+        if (!exploring()) return false;
+        roam += dt;
+        return !!state.flags.kickTried || roam >= 8;
       })
     );
     // the fork, on the tin: a long way off
     g.chatterOk = false;
     snd.sfx('fork', { volume: 0.45, pan: -0.5 });
-    ui.setHint(story.hints.song);
-    state.beat = '3 song';
-    goal.set(SONG_SPOT.x, SONG_SPOT.z);
-    g.goalLabel = 'Teach her here';
+    setBeat('3 song', story.hints.song, SONG_SPOT, 'Teach her here');
     phoebus.look(-0.6, 0.15);
     phoebus.anim.listen = 1;
     pip.anim.listen = 1;
@@ -893,19 +907,9 @@ export function createChapter(g) {
     phoebus.look(0, 0);
     phoebus.anim.listen = 0;
     pip.anim.listen = 0;
-    // go to the spot (or, if he has better things to do, it happens where he is, after a while)
-    let wait = 0;
-    last = g.time;
-    await W(
-      g.waitFor(() => {
-        const dt = g.time - last;
-        last = g.time;
-        if (g.mode === 'play' && !g.stage.busy) wait += dt;
-        return g.mode === 'play' && !g.stage.busy && !g.moments.busy && !dlg.visible && ((near(phoebus, SONG_SPOT.x, SONG_SPOT.z) < 1.6 && !g.input.order) || wait > 40);
-      })
-    );
+    await W(g.waitFor(() => exploring() && !g.input.order && near(phoebus, SONG_SPOT.x, SONG_SPOT.z) < 1.6));
     const SP = SONG_SPOT; // (the open crossing of the two paths: room for the wind-up, nothing for the tail to catch on)
-    let forkDone = false;
+    let wobble = false;
     const scatterBirds = () => {
       for (const b of g.birds.birds) if (b.state !== 'dead') b.scare && b.scare(phoebus);
     };
@@ -947,18 +951,20 @@ export function createChapter(g) {
           phoebus.face(Math.PI - 0.55);
           phoebus.anim.slowBlink();
         },
-        4: async () => {
-          // THE SONG. Wind-up, head thrown back, the whole body in it, three syllables and a wobble in the middle; birds leave.
-          phoebus.express('proud');
-          const pl = phoebus.play('song', { dur: 2.9 });
-          snd.sfx('dinnerSong', { pan: g.panOf ? g.panOf(phoebus.pos.x, 0.5, phoebus.pos.z) : 0 });
-          pip.express('startled');
+        song: async () => {
+          // His one demonstration is the player's. Even a tiny breath is
+          // enough for Phoebus to make his full, ridiculous announcement.
           pip.lookAtPoint(phoebus.pos.x, phoebus.pos.z, 0.3);
-          g.stage.songPuffs(phoebus);
-          g.wait(1.0).then(scatterBirds);
-          g.wait(1.9).then(scatterBirds);
-          await pl;
-          phoebus.express('proud');
+          const r = await g.toys.song({ fullAt: 0, onSing(held, moved, pressed) {
+            wobble = moved;
+            if (pressed) g.habits.learn('song', moved ? 'ahead' : held < 1 ? 'pace' : 'beside');
+            pip.express('startled');
+            g.wait(.75).then(scatterBirds);
+          } });
+          cam.clearShot();
+          // Keep the neighbour's answer and the joke about the wobble.
+          // The player has just performed the first line themselves.
+          await playLines(W, r.lines.slice(1), {}, true);
           phoebus.anim.slowBlink();
         },
         5: () => {
@@ -974,11 +980,13 @@ export function createChapter(g) {
           // Pip opens her mouth. A very small squeak comes out.
           pip.faceToward(phoebus.pos.x, phoebus.pos.z);
           pip.express('happy');
+          if (wobble) pip.anim.wobble = .8;
           const sq = pip.play('squeak', { dur: 1.5 });
           await g.wait(0.45);
           snd.sfx('pipSqueak');
           g.stage.puffAt(pip, 0.18);
           await sq;
+          pip.anim.wobble = 0;
           phoebus.look(0.4, 0);
           phoebus.express('content');
         },
@@ -1040,18 +1048,8 @@ export function createChapter(g) {
         },
       },
     });
-    forkDone = true;
-    void forkDone;
     pip.anim.release();
     phoebus.anim.release();
-    // the player sings it: the Song toy (hold to sing; it ends by itself if nobody holds), and how far up the garden it was heard
-    {
-      phoebus.faceToward(phoebus.pos.x, phoebus.pos.z - 5); // (toward the house: where it is aimed)
-      pip.lookAtPoint(phoebus.pos.x, phoebus.pos.z, 0.2);
-      const r = await W(g.toys.song());
-      await playLines(W, r.lines, {}, true);
-      dlg.hide();
-    }
     g.chatterOk = false;
     // they go home: through the hole, with the camera turning (an authored move: the player has no control) to look up the garden at the house
     await W(
@@ -1082,10 +1080,9 @@ export function createChapter(g) {
     g.save.beat(4);
     state.beat = '4 weave';
     g.chatterOk = true;
-    const B = WEAVE.B;
     setBeat('4 weave', story.hints.weave, { x: -1.0, z: -0.3 }, 'The back door');
-    g.goalLabel = 'The back door';
-    await W(g.waitFor(() => g.mode === 'play' && phoebus.pos.z < 0.2 && !g.stage.busy));
+    await W(g.waitFor(() => g.mode === 'play' && phoebus.pos.z < 0.2 && !g.stage.busy &&
+      !g.verbs.isOpen && !g.pet?.active && !g.ui.book.isOpen && !g.input.order?.hotspot));
     g.chatterOk = false;
     // the legs come out
     g.setMode('convo');
@@ -1094,7 +1091,7 @@ export function createChapter(g) {
     goal.set(null);
     pipAI.enabled = false;
     phoebus.cancelTask();
-    const wv = await runWeave(g, { W, dlg });
+    const wv = runWeave(g, W);
     const emerge = wv.emerge();
     g.ui.dialogue.tailAt = () => {
       const v = new THREE.Vector3(g.human.pos.x, 1.2, g.human.pos.z).project(g.camera);
@@ -1121,7 +1118,7 @@ export function createChapter(g) {
     dlg.tailAt = null;
     cam.glance = null;
     await W(emerge);
-    // control: tap anywhere
+    // Get their attention at their feet, just as Pip will in Autumn.
     pip.mode = 'stand';
     // they come up the lawn to just short of the legs, Phoebus in front, Pip off to one side to watch
     await W(
@@ -1134,7 +1131,7 @@ export function createChapter(g) {
     pip.faceToward(g.human.pos.x, g.human.pos.z);
     pip.express('curious');
     g.setMode('weave');
-    ui.setHint('Tap in front of the legs');
+    ui.setHint(story.hints.feet);
     g.weaveStarted = g.time;
     await W(wv.play());
     ui.hideHint();

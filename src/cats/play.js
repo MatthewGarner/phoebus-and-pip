@@ -66,7 +66,7 @@ export function chaseSteps(r, p) {
     // Leave room for the inside paw as the outer one passes it.
     const width = .57 + .185 * ease(0, .8, p.track) + .14 * p.grab;
     const x = side * bodyW * (width + .06 * arc + (front ? .12 * p.grab : 0));
-    const z = bodyL * (front ? .62 + .079*r.age : -.62) + toe +
+    const z = bodyL * (front ? .62 : -.62) + toe +
       legLen * (front ? .54 * p.grab : -.13 * p.fold);
     const y = legLen * (.24 * arc + (front ? .16 : .34) * p.fold) - legR * .25;
     const s = Math.sin(bearing), c = Math.cos(bearing);

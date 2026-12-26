@@ -83,28 +83,31 @@ function skull(app, material, gape, expression, lids) {
   const sh = app.shapes;
   const gauss = (u, v) => Math.exp(-u * u - v * v);
   const kitten = app.name === 'pip';
+  // Keep the nose, cheek stripes and eye sockets in Pip's own facial
+  // coordinates as the brow flattens and the lower jaw fills out.
+  const maturity = kitten ? app.age ?? 0 : 1;
   const geo = sculpt(96, 64, (x, y, z) => {
     const ax = Math.abs(x * sx);
     const front = sm(0.1, 0.72, z);
     // A broad, low cranium. The face falls away below the cheekbones to a
     // short square muzzle, with the eyes set back under the brow.
-    const cheek = gauss((ax - 0.74) / 0.36, (y + 0.12) / 0.3) + (kitten ? 0 : 1.12 * gauss((ax - 0.58) / 0.3, (y + 0.5) / 0.24));
+    const cheek = gauss((ax - 0.74) / 0.36, (y + 0.12) / 0.3) + maturity * 1.12 * gauss((ax - 0.58) / 0.3, (y + 0.5) / 0.24);
     const socket = gauss((ax - sh.eyeX) / 0.23, (y - sh.eyeY) / 0.2);
     const brow = gauss((ax - sh.eyeX * 0.9) / 0.3, (y - sh.eyeY - 0.33) / 0.17);
     const pads = kitten ? gauss((ax - .193) / .246, (y + .376) / .183) : gauss((ax - .222) / .282, (y + .41) / .213);
     const bridge = kitten ? gauss(ax / 0.17, (y + 0.1) / 0.36) : gauss(ax / 0.19, (y + 0.22) / 0.27);
     const groove = gauss(ax / 0.054, (y + 0.42) / 0.12);
     const lip = gauss(ax / .31,(y+sh.lipY+.052*Math.sin(11.7*ax))/.048);
-    const chin = kitten ? gauss(ax / 0.27, (y + 0.68) / 0.2) : gauss(ax / 0.46, (y + 0.74) / 0.2);
+    const chin = gauss(ax / (.27 + .19*maturity), (y + .68 + .06*maturity) / .2);
     const temple = gauss((ax - 0.86) / 0.3, (y - 0.3) / 0.3);
     const tuck = sm(0.08, 0.95, -y);
-    const dx = 1 + .017*cheek - .039*temple - (kitten ? .45 : .35)*tuck*(.62+.38*front);
+    const dx = 1 + .017*cheek - .039*temple - (.45 - .1*maturity)*tuck*(.62+.38*front);
     const orbit = Math.hypot((ax-sh.eyeX)/.26,(y-sh.eyeY-.14*(ax-sh.eyeX))/.214);
     const lid = .048*Math.exp(-(((orbit-1.1)/.31)**2));
     const dz = .034*cheek - .109*socket + .083*brow + lid + (kitten ? .379 : .367)*pads + .214*bridge - .066*groove - .041*lip + (kitten ? .382 : .347)*chin
-      - (kitten ? 0.12 : 0.2) * sm(0.3, 0.95, y);
-    const crown = y > 0 ? y * (1 - (kitten ? 0.07 : 0.27) * sm(0.3, 1, y)) : y;
-    return [x * sx * dx * (1 - (kitten ? 0 : .06) * sm(.2, .8, z)), crown * sy + (kitten ? 0.1 : 0.08) * sm(0.48, 1, -y) - (kitten ? 0 : 0.112 * chin * front), sz * z + dz * front];
+      - (.12 + .08*maturity) * sm(0.3, 0.95, y);
+    const crown = y > 0 ? y * (1 - (.07 + .2*maturity) * sm(0.3, 1, y)) : y;
+    return [x * sx * dx * (1 - .06*maturity * sm(.2, .8, z)), crown * sy + (kitten ? 0.1 : 0.08) * sm(0.48, 1, -y) - maturity * .112 * chin * front, sz * z + dz * front];
   });
   const b = new GeoBatch();
   const dark = new THREE.Color(c.fur),
@@ -171,7 +174,7 @@ function ear(app, side, material) {
   const c = app.colors, kitten = app.name === 'pip';
   const pivot = new THREE.Group();
   pivot.position.set(side * (app.name === 'pip' ? .6 : .57) * r, (app.name === 'pip' ? .49 : .47) * r, 0.306 * r);
-  pivot.rotation.set(kitten ? -0.12 : 0.02, side * (kitten ? 0.27 : 0.34), -side * (kitten ? .25 : .42));
+  pivot.rotation.set(kitten ? -0.12 : 0.02, side * (kitten ? 0.27 : 0.34), -side * (kitten ? .25 + .125*(app.age ?? 0) : .42));
   // A cupped pinna. The folded lip and the pink lining share an edge.
   const lipAt = kitten ? .659 : .728;
   const bowl = (x,t) => 1-sm(lipAt-.072,lipAt+.122, Math.abs(x-side*.141*t*t) + .708*t + .31*Math.max(0,.26-t));
@@ -313,7 +316,7 @@ export function buildFace(app, material) {
     nose,
     (x, y, z, o) => o.setHex(c.nose).lerp(pink, sm(-.02,.83,y)*(.87-.2*x))
       .multiplyScalar(1-.48*sm(.09,0,Math.abs(x))),
-    [0, -.281*r, (kitten ? 1.637 : 1.592)*r],
+    [0, -.281*r, app.dims.noseZ*r],
     [0.15, 0, 0],
     [(kitten ? 0.127 : 0.116) * r, (kitten ? 0.081 : 0.095) * r, 0.069 * r]
   );
@@ -321,7 +324,7 @@ export function buildFace(app, material) {
     b.add(
       unit.sphereLo,
       kitten ? 0x53192a : 0x050309,
-      [side*.083*r,-.274*r,(kitten ? 1.675 : 1.63)*r],
+      [side*.083*r,-.274*r,(app.dims.noseZ+.038)*r],
       [.11,side*.55,side*.36],
       [.033*r,.016*r,.015*r]
     );
@@ -329,6 +332,7 @@ export function buildFace(app, material) {
   const leather = new THREE.MeshPhongMaterial({vertexColors:true, specular:0x463738, shininess:52});
   leather.color = material.color;
   const noseMesh = b.mesh(leather);
+  sphereShadow(noseMesh,48,24,12,6,r);
   headMesh.add(noseMesh);
   const eyes = [-1, 1].map((s) => eye(app, s));
   const ears = [-1, 1].map((s) => ear(app, s, material));
@@ -340,7 +344,9 @@ export function buildFace(app, material) {
       tuft(fur,[x,.85,.37],[x+.144,1.07+.04*f-.62*x*x,.39+.05*f],
         .035+.01*f,.044,.055,c.furLight,r);
     }
-    const lick = fur.mesh(material); comb(lick.geometry, (x,y) => [.1, 1, y/r, .04], () => {}); head.add(lick);
+    const lick = fur.mesh(material);
+    lick.scale.y = 1 - .19*(app.age ?? 0);
+    comb(lick.geometry, (x,y) => [.1, 1, y/r, .04], () => {}); head.add(lick);
   }
   const fans = whiskers(app);
   const tongue = makeTongue(app);

@@ -17,16 +17,30 @@ export class Sprinkler {
     this.z = S.z;
 
     const b = new GeoBatch();
-    b.add(cyl(0.46, 0.5, 0.1, 12), 0xe5894a, [0, 0.05, 0]);
+    // Enamel rim, rubber foot and recessed brass fitting.
+    b.add(cyl(.482,.491,.035,28),0x364450,[0,.018,0]);
+    b.add(cyl(.461,.493,.056,28),0xdc5732,[0,.061,0]);
+    b.add(cyl(.425,.461,.022,28),0xffad55,[0,.098,0]);
+    b.add(cyl(.37,.383,.017,28),0xe66e35,[0,.115,0]);
+    b.add(cyl(.146,.185,.034,14),0x9d402a,[0,.133,0]);
+    b.add(cyl(.123,.124,.04,14),0xe4ab58,[0,.161,0]);
+    for (let i=0;i<6;i++) {
+      const a = i*Math.PI/3;
+      b.add(unit.cyl6,0xfdd27b,[.326*Math.cos(a),.125,.326*Math.sin(a)],undefined,[.019,.012,.019]);
+    }
     this.base = b.mesh(lambert(), { cast: true });
     this.base.position.set(S.x, 0, S.z);
     scene.add(this.base);
 
     const hb = new GeoBatch();
     hb.add(cyl(0.05, 0.05, 0.3, 6), 0x555c66, [0, 0.15, 0]);
-    hb.add(cyl(0.12, 0.12, 0.12, 8), 0x3e8fc9, [0, 0.34, 0]);
-    hb.box(0.5, 0.07, 0.07, 0x3e8fc9, [0.22, 0.38, 0]);
-    hb.add(unit.sphereLo, 0xffffff, [0.48, 0.38, 0], [0, 0, 0], [0.06, 0.06, 0.06]);
+    hb.add(cyl(.112,.117,.14,14),0x257c91,[0,.34,0]);
+    hb.add(cyl(.093,.119,.04,14),0x75c6c1,[0,.43,0]);
+    hb.add(cyl(.049,.05,.013,8),0xeebe70,[0,.456,0]);
+    const along = [0,0,-Math.PI/2];
+    hb.add(cyl(.046,.059,.421,10),0x499aa2,[.231,.38,0],along);
+    for (const u of [.125,.41,.475]) hb.add(cyl(.061,.061,.032,10),0xf5c066,[u,.38,0],along);
+    hb.add(cyl(.035,.035,.015,10),0x28394e,[.49,.38,0],along);
     this.head = hb.mesh(lambert(), { cast: true });
     this.head.position.set(S.x, 0, S.z);
     scene.add(this.head);

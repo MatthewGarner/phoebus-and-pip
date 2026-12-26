@@ -58,10 +58,14 @@ export function createToys(g) {
     dz /= l;
     g.cam.setShot({ pos: [P.pos.x + dx * 2.2, 1.2, P.pos.z + dz * 2.2], look: [P.pos.x, 0.3, P.pos.z], rate: 2.0, fit: [P] });
   };
-  const T = { busy: false };
+  // A chapter restart clears the game clock's waits. An abandoned toy
+  // cannot reach its finally block, so remove its input layer explicitly.
+  let activeEnd;
+  const T = { busy: false, cancel: () => activeEnd?.() };
 
   /** run a toy: the layer takes the taps for as long as it is on */
   const session = (hint, handlers) => {
+    T.cancel();
     T.busy = true;
     hintEl.textContent = hint;
     setLine('');
@@ -77,7 +81,9 @@ export function createToys(g) {
       return () => layer.removeEventListener(type, h);
     };
     const offs = Object.entries(handlers).map(([k, fn]) => on(k, fn));
-    return () => {
+    const end = () => {
+      if (activeEnd !== end) return;
+      activeEnd = null;
       offs.forEach((f) => f());
       show(false);
       setLine('');
@@ -85,6 +91,8 @@ export function createToys(g) {
       holdEl.className = 'toy-hold';
       T.busy = false;
     };
+    activeEnd = end;
+    return end;
   };
 
   // ------------------------------------------------------------------------------------------------ the Kick
@@ -95,33 +103,34 @@ export function createToys(g) {
   const BURSTS = [[0.25, 0.4], [0.44, 0.58], [0.62, 0.765]];
   const KD = 6.0; // (the Kick action's whole length: a stretch u0..u1 of it is played in (u1 - u0) * KD seconds)
   const seg = (u0, u1, k = 1) => ({ dur: (u1 - u0) * KD * k, u0, u1 });
-  T.kick = async ({ hold = null, idleEnd = 7 } = {}) => {
+  T.kick = async ({ hold = null, idleEnd = 7, shot = closeShot } = {}) => {
     let taps = 0;
     let lastTap = g.time;
-    let queued = 0;
+    // Record actual finger timing. The player can drum faster than the
+    // animation queue, and it's their rhythm that Pip copies.
+    const beats = [];
+    const last = KICK_STEPS[KICK_STEPS.length - 1][0];
     let finishing = false;
     const t0 = g.time;
     // he seizes it and goes over onto his back, and waits there, feet ready
     if (hold) g.fx.holdInPaws(hold, [P], 0.35);
-    closeShot();
+    shot();
     P.express('stunned');
     await P.play('kick', { ...seg(0, 0.24), hold: true });
     const end = session(KICK.hint, {
       pointerdown: () => {
-        if (finishing) return;
-        queued++;
+        if (finishing || beats.length >= last) return;
+        beats.push(g.time);
         lastTap = g.time;
       },
     });
     // (the payoff on the sixth tap: the data's stages in order, re-spaced, with one skipped rather than rushed; each caption stays up
     // for as many bursts as it takes to read: "He kicks it." for taps 1-2, "He has entered a state." for 3-5, his own head on 6)
     const steps = KICK_STEPS.map(([tap, i]) => ({ taps: tap, text: KICK.stages[i].text }));
-    const last = steps[steps.length - 1].taps;
     try {
       while (true) {
         // a tap is a burst; taps that come quicker than the bursts are kept and played after, so none is lost
-        if (queued > 0 && !finishing) {
-          queued--;
+        if (taps < beats.length && !finishing) {
           taps++;
           const stage = [...steps].reverse().find((s) => taps >= s.taps);
           if (stage) setLine(stage.text);
@@ -135,7 +144,7 @@ export function createToys(g) {
         }
         // nobody tapping: after a while it ends by itself (it never holds the story up)
         const idle = g.time - lastTap;
-        if ((taps === 0 && g.time - t0 > idleEnd) || (taps > 0 && idle > 4) || g.time - t0 > 40) break;
+        if ((taps === 0 && g.time - t0 > idleEnd) || (taps > 0 && idle > 2.4)) break;
         await g.wait(1 / 30);
       }
       finishing = true;
@@ -171,7 +180,7 @@ export function createToys(g) {
       P.express('proud');
       await g.wait(0.5);
       P.anim.hindReach = null;
-      closeShot(); // (and back out, as he rolls back up)
+      shot(); // (and back out, as he rolls back up)
       await rest;
       await g.wait(0.6);
     } finally {
@@ -180,7 +189,7 @@ export function createToys(g) {
       if (hold) g.fx.holdInPaws(null);
       P.anim.release && P.anim.release();
     }
-    return { taps };
+    return { taps, intervals: beats.slice(1).map((t, i) => t - beats[i]) };
   };
 
   // ------------------------------------------------------------------------------------------------ the Song
@@ -190,7 +199,7 @@ export function createToys(g) {
    * The Song. `cat`: who sings (Phoebus by default; Autumn's Pip, whose song is small and flat). `fullAt`: how long a hold gives the
    * whole Song (three syllables). `shot`: false when the caller has framed it already. `idleEnd`: seconds before it sings by itself.
    */
-  T.song = async ({ cat = null, fullAt = 2.2, shot = true, idleEnd = 9, hint = null } = {}) => {
+  T.song = async ({ cat = null, fullAt = 2.2, shot = true, idleEnd = 9, hint = null, onSing = null } = {}) => {
     const C = cat || P;
     const isPip = C === g.pip;
     let down = null;
@@ -255,13 +264,14 @@ export function createToys(g) {
       C.look(0, 0);
       const wobble = moved > 30;
       const full = held >= fullAt;
+      if (onSing) onSing(held, wobble, down !== null);
       const res = [...SONG.results].reverse().find((r) => held >= r.atLeast) || SONG.results[0];
       // the voice, through the cat's own action (it asks for its sound: mouth and sound together)
       if (full) {
         const pl = C.play('song', isPip ? { variant: 'pip', dur: 2.6 } : { dur: 2.9 });
         snd.sfx(isPip ? 'dinnerSongPip' : 'dinnerSong', { pan: cpan() });
         g.stage.songPuffs(C, null, isPip ? .75 : 1);
-        if (wobble) C.anim.wobble = 0.6;
+        if (wobble || (isPip && g.habits.lesson('song') === 'ahead')) C.anim.wobble = .6;
         await pl;
         C.anim.wobble = 0;
       } else {

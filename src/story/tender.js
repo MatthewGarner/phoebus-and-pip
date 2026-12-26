@@ -22,7 +22,7 @@ export const blink = {
   spring: {
     // The first time the player uses Blink on Pip.
     first: [
-      { who: 'action', text: 'He looks at her, and closes his eyes, slowly, and opens them again.' },
+      { who: 'action', visual: true, text: 'He looks at her, and closes his eyes, slowly, and opens them again.' },
       { who: 'pip', text: 'Have you got something in your eye?' },
       { who: 'phoebus', text: 'No.' },
       { who: 'pip', text: 'You did it again.' },
@@ -275,15 +275,11 @@ export const always = [
 // watched. None can be failed. Each is a few taps long.
 // ---------------------------------------------------------------------------
 export const toys = {
-  // Spring, straight after the Bath conversation. Hint: "Show her. Use the
-  // Bath on yourself." Each time the player uses Bath on Phoebus, he washes
-  // one part, Pip copies it wrong, and the next round plays. Three rounds.
   bathLesson: {
-    hint: 'Show her how. Tap Phoebus and use the Bath.',
-    rounds: [
-      [{ who: 'action', text: 'He licks a paw. Pip licks a paw. It is the same side as his, which on her is the wrong one.' }],
-      [{ who: 'action', text: 'He washes an ear. Pip washes where she believes her ear to be. It is her eye.' }, { who: 'pip', text: 'Got it.' }],
-      [{ who: 'action', text: 'He washes his tail, with dignity. Pip goes for her tail. Her tail leaves. She follows it round twice and sits down, having washed nothing.' }, { who: 'phoebus', text: 'That will do.' }],
+    hint: 'Tap Phoebus to show Pip how to wash an ear.',
+    lines: [
+      { who: 'action', visual: true, text: 'He washes an ear. Pip washes where she believes her ear to be. It is her eye.' },
+      { who: 'pip', text: 'Got it.' },
     ],
   },
 

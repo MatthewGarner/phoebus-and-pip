@@ -1,3 +1,4 @@
+import { learning } from '../story/learning.js';
 import { createTouch } from '../cats/touch.js';
 import { createPortrait } from '../cats/portrait.js';
 import { createFeather } from '../cats/feather.js';
@@ -52,8 +53,15 @@ export function createPet(g) {
     ui.show(cat,available(other()),p.wide >= .5);
     if (p.playing) startToy();
   }
+  let echo = null;
+  function share(name, style) {
+    if (available(g.pip) && available(g.phoebus) && g.pipAI.enabled && g.habits.learn(name, style)) echo = name;
+  }
   function startToy() {
-    p.feather ||= createFeather(portrait.scene,portrait.camera,ui.beat);
+    p.feather ||= createFeather(portrait.scene,portrait.camera,key => {
+      ui.beat(key);
+      if (key === 'catch' && pointers.size) share('feather','ahead');
+    });
     portrait.setView(0,0,true,true);
     p.feather.start(model,portrait.height,reduced.matches);
     p.feather.update(0);
@@ -90,12 +98,20 @@ export function createPet(g) {
     p.wide = 0;
     comfort.clear();
     g.cam.touch();
+    if (echo && free()) {
+      g.habits.say(learning[echo]);
+      g.pip.anim.tailFlick = .9;
+      if (echo === 'purr') g.pip.anim.slowBlink();
+      else if (!g.pip.anim.busy) g.pip.play('wiggle', {dur: .65});
+    }
+    echo = null;
   }
-  p.reset = close;
+  p.reset = () => { echo = null; close(); };
   p.update = dt => {
     if (!model) return;
     portrait.setView(p.playing ? 0 : p.wide,dt,reduced.matches,p.playing);
     p.touch.update(model,portrait.camera,dt);
+    if (!p.playing && p.touch.purring && p.touch.comfort > .4 && !g.habits.lesson('purr')) share('purr','pace');
     if (p.playing) p.feather.update(dt);
     portrait.pose(dt);
     if (p.playing) p.feather.pose(dt);

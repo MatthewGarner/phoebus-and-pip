@@ -1,3 +1,4 @@
+import { learning } from '../story/learning.js';
 import { LAYOUT as L } from '../world/layout.js';
 import { SOLIDS } from './volumes.js';
 import { state } from './state.js';
@@ -269,8 +270,10 @@ export function buildAutumnScripts({ g, P, props, world, cam, stage }) {
       AG().burst.at(t.x, 0.3, t.z, 22, 2.4, 3.4);
       lp.group.scale.set(1.12, 0.62, 1.12);
       P.express('stunned');
-      const kk = P.play('kick', { variant: 'short', dur: 3.0 });
-      for (const t0 of [0.7, 1.3, 1.9]) {
+      const tempo = g.habits.lesson('kick') || g.habits.lesson('feather');
+      const rate = tempo === 'ahead' ? .78 : tempo === 'pace' ? 1.16 : 1;
+      const kk = P.play('kick', { variant: 'short', dur: 3 * rate });
+      for (const t0 of [.7 * rate, 1.3 * rate, 1.9 * rate]) {
         c.wait(t0)
           .then(() => {
             sfx('crunchLeaves', { volume: 0.8 });
@@ -282,6 +285,7 @@ export function buildAutumnScripts({ g, P, props, world, cam, stage }) {
       P.express('happy');
     });
     moment('leaves');
+    if (g.habits.lesson('kick')) c.lines = [...c.lines, learning.kick];
     await c.rest(1);
     const back = c.standOff(t.x, t.z, 1.3, c.start);
     await c.hop(back.x, back.z, null, { dur: 0.7, arc: 0.4 });
@@ -645,6 +649,17 @@ export function buildAutumnScripts({ g, P, props, world, cam, stage }) {
   const place = (id, fn) =>
     def(id, 'look', async (c) => {
       await fn(c);
+      if (!state.flags.heard && g.habits.visits(id) && !state.flags.searched?.[id]) {
+        c.lines = [g.area === 'garden' ? learning.hair : learning.trail];
+        await c.line(0, async () => {
+          const next = g.area === 'garden' ? L.hole : A.shedDoor;
+          P.lookAtPoint(next.x, next.z, -.12);
+          P.anim.listen = 1;
+          await c.wait(1.2);
+          P.anim.listen = 0;
+          P.lookTarget = null;
+        });
+      }
       searched(id);
       P.look(0, 0);
     });

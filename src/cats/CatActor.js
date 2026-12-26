@@ -1,6 +1,9 @@
 import * as THREE from 'three';
 import { solveLimbs } from './limbs.js';
+import { pipAtScale } from './appearance.js';
 import { buildCat } from './buildCat.js';
+import { gardenGroom } from './groom.js';
+import { Footing } from './footing.js';
 import { CatAnimator } from './animate.js';
 import { angDiff, clamp, damp, getBlobTexture } from '../util/geo.js';
 import { stepAgent } from '../game/nav.js';
@@ -119,12 +122,14 @@ export class CatActor {
     this._tailT = 0;
     this._tailCurl = 0;
     this.soles = [0, 0, 0, 0];
+    this.footing = new Footing();
 
     if (portraitOf) {
       this.blob = portraitOf.blob;
       return;
     }
 
+    gardenGroom(this.rig);
     // One draw for the body shadow and four smaller contact shadows.
     const blob = new THREE.InstancedMesh(
       new THREE.PlaneGeometry(1, 1).rotateX(-Math.PI / 2),
@@ -154,33 +159,39 @@ export class CatActor {
   get dims() {
     const k = this.bodyScale;
     if (!this._dimsK || this._dimsK.k !== k) {
-      const d = {};
-      for (const key of Object.keys(this.rig.dims)) d[key] = typeof this.rig.dims[key] === 'number' ? this.rig.dims[key] * k : this.rig.dims[key];
-      d.k = k;
-      d.headR *= this.rig.head.scale.x;
-      d.bodyW *= 1 - .093 * this.rig.age;
-      d.bodyL *= 1 + .056 * this.rig.age;
-      d.legLen *= 1 + .126 * this.rig.age;
+      const d = { ...this.rig.dims, k };
+      for (const key of ['bodyW', 'bodyH', 'bodyL', 'legLen', 'legR', 'tailLen', 'tailR', 'stride', 'shadowR']) d[key] *= k;
+      for (const key of ['headR', 'eyeR', 'earW', 'earH']) d[key] *= k * this.rig.head.scale.x;
       this._dimsK = d;
     }
     return this._dimsK;
   }
 
   setGrowth(k) {
+    if (this.bodyScale === k) return;
+    // Growth happens between chapters. Keep the scene root and contact
+    // shadow stable, and only ever hold one season's skin on the GPU.
+    const rig = buildCat(pipAtScale(k));
+    gardenGroom(rig);
+    this.root.remove(this.rig.tilt);
+    for (const resource of this.rig.resources) resource.dispose();
+    this.root.add(rig.tilt);
+    rig.root = this.root;
+    this.rig = rig;
+    const anim = new CatAnimator(rig);
+    anim.onPlay = this.anim.onPlay;
+    this.anim = anim;
+    this.footing.reset();
+    this._tailReset = true;
     this.bodyScale = k;
-    const rig = this.rig;
-    const age = rig.age = Math.max(0, Math.min(1, (k - 1) / .9));
-    // From round kitten to gangly adolescent. Geometry stays in the same
-    // head coordinate system for the mouth, markings and carried objects.
-    rig.head.scale.set(1 - .204 * age, 1 - .213 * age, 1 - .167 * age).multiplyScalar(rig.dims.headScale ?? 1);
-    for (const ear of rig.ears) ear.scale.setScalar(1 - .096 * age);
     this._dimsK = null;
     this.radius = 0.18 * k;
-    this.anim.eyeSize = 1 - .126 * age;
     this.root.scale.setScalar(k);
   }
 
   setPos(x, z, heading) {
+    this.footing.reset();
+    this.anim.pivot = this.anim.tailLag = 0;
     this.pos.x = x;
     this.pos.z = z;
     this.vel.x = this.vel.z = 0;
@@ -294,8 +305,10 @@ export class CatActor {
     // (and either cat once it is still: settled after a step, lying down, looking at something, a head or a flank can be well past the
     // footprint)
     const big = this.navKey === 'pip' && this.bodyScale >= 1.6;
-    const settled = this.fwd < 0.25;
-    if ((!big && !settled) || this.crossing || this.supportY !== null || this.rigY !== null) return 0;
+    // While following, the rump can sweep into a raised bed on a turn
+    // even when the navigation circle clears its edge.
+    const roaming = this.game.mode === 'play' && this.collide && !this.task;
+    if ((!big && !roaming && this.fwd >= .25) || this.crossing || this.supportY !== null || this.rigY !== null) return 0;
     if (this.visibleScale <= 0.9 || !this.root.visible || this.tp) return 0;
     if (this.pos.z < -11.4 && Math.abs(this.pos.x) < 0.45) return 0; // (in the cat flap's doorway)
     const moved = bodyPushOut(this);
@@ -523,7 +536,9 @@ export class CatActor {
         this.reachRim(distance);
       }
     }
-    this.anim.update(dt, this.fwd);
+    const freeTurn = this.mode==='stand' && !this.anim.busy && this.rigY===null && !this.airY;
+    this.anim.update(dt, this.fwd, freeTurn ? turn : 0);
+    this.footing.begin(this);
     // The forepaws land half a stride apart at a walk, but close together
     // in a bound. Use each actual gait offset and schedule for audio latency.
     const rate = dt > 0 ? Math.max(0, (this.anim.phase - (this._phPrev ?? this.anim.phase)) / dt) : 0;
@@ -532,12 +547,10 @@ export class CatActor {
     // Gait phase continues through the braking glide as the paw returns
     // under the shoulder. That settling motion has no fresh footfall.
     const settling = this.fwd < this.speed && this.remaining < this.radius * .7;
-    const braking = clamp((this.speed - this.fwd) / .75, 0, 1);
     for (let i = 0; i < 2; i++) {
-      // In a bound the toes reach full extension just before the
-      // shoulder passes over the paw.
-      const extension = (.21 + .48 * braking) * this.anim.run;
-      const phi = this.anim.phase + this.anim.offs[i] + extension + Math.min(1.2, rate * lead);
+      // The limbs extend before touchdown. Time sound to the start
+      // of the ground hold, even when the cat is braking or bounding.
+      const phi = this.anim.phase + this.anim.offs[i] + Math.min(1.2, rate * lead);
       const stride = Math.floor((phi - Math.PI*.5)/(Math.PI*2));
       const last = this._strikes[i];
       this._strikes[i] = stride;
@@ -570,7 +583,19 @@ export class CatActor {
       this.root.position.y = this.lift + this.airY;
       this.groundY = this.supportY !== null ? this.supportY : world.heightAt(this.pos.x, this.pos.z);
     }
-    if (this.root.visible && this.visibleScale > .001) solveLimbs(this);
+    if (this.root.visible && this.visibleScale > .001) {
+      solveLimbs(this);
+      // Contact was solved with the root at zero. Project the head
+      // into the same world space the GPU sees after applying the lift.
+      const { head, headMesh, body, limbs, material } = this.rig;
+      _v.set(0,0,.38*this.rig.dims.headR).applyMatrix4(head.matrixWorld);
+      _v.y += this.root.position.y;
+      const inv = 1/this.dims.headR;
+      for (const m of [material,body.material,limbs.material,headMesh.material]) {
+        m.userData.gardenShade.value.set(_v.x,_v.y,_v.z,inv);
+        m.userData.floorY.value = this.groundY;
+      }
+    }
   }
 
   _contact(world) {
@@ -580,20 +605,25 @@ export class CatActor {
     const legs = this.rig.legs;
     // Stand starts before the wrists are down. Terrain correction would
     // otherwise stretch both raised forelegs to reach the grass.
-    const planted = !this.anim.pet && this.anim.rim < .02 && this.fwd < 0.5 && !this.anim.busy && (this.anim.mode === 'stand' || this.anim.mode === 'sit');
+    const walking = this.footing.active;
+    const planted = !walking && !this.anim.pet && this.anim.rim < .02 && this.fwd < 0.5 && !this.anim.busy && (this.anim.mode === 'stand' || this.anim.mode === 'sit');
+    const base = walking ? -.25*d.legR*this.root.scale.y-hAt(this.pos.x,this.pos.z) : 0;
     let lowest = 1e9;
     for (let pass = 0; pass < 2; pass++) {
       lowest = 1e9;
-      for (let i = 0; i < 4; i++) {
-        const leg = legs[i], paw = leg.userData.paw;
+      for (const leg of legs) {
         leg.userData.foot.position.setScalar(0);
-        paw.scale.y = 1 / Math.max(.05, leg.scale.y);
-        paw.updateMatrixWorld(true);
-        _v.setFromMatrixPosition(paw.matrixWorld);
+        leg.userData.paw.scale.y = 1 / Math.max(.05, leg.scale.y);
+        leg.userData.paw.updateMatrixWorld(true);
+      }
+      if (walking) this.footing.solve(this);
+      for (let i = 0; i < 4; i++) {
+        const leg = legs[i];
         const { digits, foot } = leg.userData;
+        _v.setFromMatrixPosition(foot.matrixWorld);
         const c = digits[0] || digits[1] ? clearance(foot.children[0],hAt) : heelHeight(leg)-hAt(_v.x,_v.z);
-        this.soles[i] = c;
-        if (c < lowest) lowest = c;
+        this.soles[i] = walking ? this.footing.ground(this,i,c,base) : c;
+        lowest = Math.min(lowest,this.soles[i]);
       }
       if (!planted || pass === 1) break;
       // uneven ground (a step edge): reach each planted paw down to the ground beneath it
@@ -611,6 +641,9 @@ export class CatActor {
       if (!moved) break;
       this.root.updateMatrixWorld(true);
     }
+    // In the short suspension phase of a trot, let all four paws
+    // clear the ground. Pinning the lowest one cancels the spring.
+    if (walking) lowest = Math.min(lowest,base);
     const a = this.anim;
     const low = a.lie + a.flop + a.curl + a.pose.kick > .01 || (a.busy && this.airY === 0);
     const body = this.rig.body;
@@ -661,10 +694,11 @@ export class CatActor {
     this.blob.setMatrixAt(0, _shadow.makeScale(1.86*shadow, 1, 2.6*shadow).setPosition(0, (floor+.006)/k, 0));
     for (let i = 0; i < legs.length; i++) {
       const leg = legs[i];
-      _v.set(0, -d.legLen - .25*d.legR, .55*d.legR).applyMatrix4(leg.matrixWorld).applyMatrix4(_toRoot);
+      const at = leg.userData.foot.matrixWorld;
+      _v.setFromMatrixPosition(at).applyMatrix4(_toRoot);
       const gap = this.soles[i] - lowest + flight;
       const size = d.legR * 5.9 * clamp(1 - gap / (.14*k),0,1);
-      const y = (hAt(leg.userData.paw.matrixWorld.elements[12],leg.userData.paw.matrixWorld.elements[14]) - this.lift + .003)/k;
+      const y = (hAt(at.elements[12],at.elements[14]) - this.lift + .003)/k;
       _shadow.makeScale(size,1,size*1.35).setPosition(_v.x,y,_v.z);
       this.blob.setMatrixAt(i+1, _shadow);
     }

@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { LAYOUT as L } from '../world/layout.js';
 import { SOLIDS } from './volumes.js';
 import { state } from './state.js';
+import { learning } from '../story/learning.js';
 import { foundMoment } from './register.js';
 import { angDiff, clamp, lerp } from '../util/geo.js';
 import { snd } from './sound.js';
@@ -230,6 +231,46 @@ export function buildScripts(stage, g) {
     P.supportY = null;
   };
 
+  // On the first demonstration Pip claims the exact warm spot as soon
+  // as Phoebus vacates it. Leave a separate landing lane for each cat.
+  function watchSeat(c, x, z, options) {
+    const seat = c.pipOn && g.habits.springSeat(c.id);
+    if (!seat) return pipWatch(c, x, z, options);
+    c.copySeat = seat;
+    c.bg(c.pipTo(...seat.wait, { speed: 3.6, face: seat.at, expr: 'curious' }));
+  }
+
+  async function copySeat(c, x, z, y, face) {
+    if (!c.copySeat || !c.sharedSeat || pip.task) return;
+    const [sx, sz] = c.copySeat.wait;
+    if (Math.hypot(pip.pos.x - sx, pip.pos.z - sz) > .4) return;
+    c.cleanup(() => { pip.collide = true; pip.airY = 0; pip.supportY = null; });
+    const box = c.id === 'box';
+    c.dlg.hide();
+    if (box) cam.setShot({ pos: [x - 2.6, 2.7, z - .64], look: [x, .46, z + .58], rate: 3.8, fit: true });
+    P.faceToward(x, z);
+    pip.mode = 'stand';
+    pip.faceToward(x, z);
+    await c.wait(.16);
+    const jump = { cat: pip, dur: .66, arc: box ? .88 : .28 };
+    await c.hop(x, z, y, jump);
+    if (box) props.box.wob.kick(1.4);
+    pip.face(face);
+    pip.mode = 'sit';
+    pip.express('proud');
+    P.lookAtPoint(x, z, box ? .19 : -.16);
+    g.habits.say(learning.first);
+    c.sharedSeat = false;
+    await c.wait(.65);
+    P.anim.slowBlink();
+    pip.anim.slowBlink();
+    await c.wait(.65);
+    pip.mode = 'stand';
+    pip.faceToward(sx, sz);
+    await c.wait(.36);
+    await c.hop(sx, sz, null, jump);
+  }
+
   // =========================================================================================== things at the door
   def('doorstep', 'sit', async (c) => {
     const D = L.doorstep;
@@ -243,7 +284,7 @@ export function buildScripts(stage, g) {
     const front = { x: B.x, z: B.z + 1.12 };
     await c.go(front.x, front.z, { speed: 1.6 });
     await c.turn(Math.PI);
-    pipWatch(c, B.x, B.z, { dist: 1.3, look: { x: B.x, z: B.z, pitch: -0.2 } });
+    watchSeat(c, B.x, B.z, { dist: 1.3, look: { x: B.x, z: B.z, pitch: -0.2 } });
     await c.line(0, async () => {
       await c.hop(B.x, B.z, box.seatY, { dur: 0.82, arc: 0.55, face: FACE_CAM });
       box.wob.kick(3.5);
@@ -258,11 +299,13 @@ export function buildScripts(stage, g) {
     await c.stand();
     await c.hop(front.x, front.z, null, { dur: 0.8, arc: 0.55, face: Math.PI });
     box.wob.kick(2);
+    await copySeat(c, B.x, B.z, box.seatY, -Math.PI * .64);
   });
 
   def('box', 'knock', async (c) => {
     const B = L.box;
-    await c.closeTo(B.x, B.z, 1.3);
+    // Clear the moving rim with the muzzle at the forward end of the swipe.
+    await c.closeTo(B.x, B.z, 1.39);
     await c.line(0, () =>
       c.swipe(
         async () => {
@@ -363,7 +406,7 @@ export function buildScripts(stage, g) {
     const base = { x: Bn.x + 1.15, z: Bn.z };
     await c.go(base.x, base.z, { speed: 1.5 });
     await c.turn(-Math.PI / 2);
-    pipWatch(c, Bn.x + 0.9, Bn.z, { dist: 1.2, look: { x: Bn.x, z: Bn.z, pitch: -0.9 } });
+    watchSeat(c, Bn.x + 0.9, Bn.z, { dist: 1.2, look: { x: Bn.x, z: Bn.z, pitch: -0.9 } });
     await c.line(0, async () => {
       await c.hop(Bn.x + 0.07, Bn.z, seatY, { dur: 0.75, arc: 0.4, face: -Math.PI / 2 });
       await c.turn(Math.PI, 0.1, 1.2);
@@ -373,6 +416,7 @@ export function buildScripts(stage, g) {
     await c.rest(1);
     await c.stand();
     await c.hop(base.x, base.z, null, { dur: 0.8, arc: 0.4, face: Math.PI / 2 });
+    await copySeat(c, Bn.x + .07, Bn.z, seatY, Math.PI);
   });
 
   def('bench', 'knock', async (c) => {

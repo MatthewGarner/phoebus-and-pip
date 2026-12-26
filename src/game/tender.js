@@ -30,6 +30,7 @@ import { angDiff, clamp } from '../util/geo.js';
  */
 const TOGETHER_IDLE = 25;
 const LOOKBACK_FAR = 3.5;
+const direct = promise => promise;
 const _v = new THREE.Vector3();
 const _w = new THREE.Vector3();
 
@@ -48,8 +49,7 @@ export function createTender(g) {
     return !!m && m.chapter === active.id;
   };
   T.found = (id, opts) => (T.counts(id) ? foundMoment(g, id, opts) : false);
-  /** is the Bath lesson on (the Bath taught, rounds left)? the ring on Phoebus then holds the Bath (see scriptsTender.js) */
-  T.bathLessonOn = () => !!(state.flags.bathLesson && (state.flags.bathRound || 0) < tenderStory.toys.bathLesson.rounds.length && active.id === 'spring');
+  T.bathLessonOn = () => state.flags.bathLesson && active.id === 'spring';
 
   // ------------------------------------------------------------------------------------------------ ties (per-frame bindings)
   /** run fn(dt) every frame until untied; returns the untie function */
@@ -80,7 +80,7 @@ export function createTender(g) {
    * the nearer end of him (his head or his tail end, a body-length out), and only the last little way is a ghost move (the one that
    * may brush his fur as she settles). She stands to walk (never slides along sitting).
    */
-  T.comeTo = async (x, z, { speed = 1.6, tol = 0.05, face = undefined } = {}) => {
+  T.comeTo = async (x, z, { speed = 1.6, tol = 0.05, face = undefined, wait = direct } = {}) => {
     pip.mode = 'stand';
     // (round him on an oval that keeps her body clear of his, from where she joins it to where she leaves it for her spot: the shorter way
     // round. Straight to it when the straight line does not go through him. From right behind him, round an end of him was still through him)
@@ -120,7 +120,7 @@ export function createTender(g) {
       const mid = Math.hypot(a.u + du * t, a.v + dv * t);
       if (mid < Math.min(Math.hypot(a.u, a.v), Math.hypot(b.u, b.v)) - 0.08) {
         const r = Math.max(Math.hypot(sq.u, sq.v), 0.05);
-        await pip.goTo(cx0 + (fx * sq.u * A + lx * sq.v * Bw) * (1.04 / r), cz0 + (fz * sq.u * A + lz * sq.v * Bw) * (1.04 / r), { speed, tol: 0.12, ghost: true, arrive: 99 });
+        await wait(pip.goTo(cx0 + (fx * sq.u * A + lx * sq.v * Bw) * (1.04 / r), cz0 + (fz * sq.u * A + lz * sq.v * Bw) * (1.04 / r), { speed, tol: 0.12, ghost: true, arrive: 99 }));
         sq = loc(pip.pos.x, pip.pos.z);
       }
     }
@@ -142,14 +142,14 @@ export function createTender(g) {
       const n = step > 0 ? d : N - d;
       for (let k = 0; k <= n; k++) {
         const w = at(i0 + k * step);
-        await pip.goTo(w.x, w.z, { speed, tol: 0.18, arrive: 99 });
+        await wait(pip.goTo(w.x, w.z, { speed, tol: 0.18, arrive: 99 }));
         if (!through(pip.pos.x, pip.pos.z, ex, ez)) break;
       }
     }
     // (the last steps in: she stops where she touches him, not inside him; the scene settles the contact once she has turned)
     const inTo = pip.goTo(x, z, { speed, tol, ghost: true, face });
     // (stopped a frame's step short, so that the frame she would have gone in on never comes)
-    await Promise.race([inTo, g.waitFor(() => !pip.task || gap() < 0.006 + speed / 30)]);
+    await wait(Promise.race([inTo, g.waitFor(() => !pip.task || gap() < 0.006 + speed / 30)]));
     if (pip.task) {
       pip.cancelTask();
       if (face !== undefined) pip.face(face);
@@ -235,13 +235,24 @@ export function createTender(g) {
         for (let i = 0; i < NT; i++) {
           const k = k0 + dk * i;
           const yaw = h + s * (Math.PI - k);
-          const pit = i === 0 ? -Math.min(0.9, Math.max(0.05, (y - 0.06) / segLen) * 0.9) : -0.05;
+          // Lay the actual chain on the surface. Clamping only the
+          // predicted height left the animated tip inside the flagstone
+          // where the ground solve would kick it up through Pip.
+          const sx = Math.sin(yaw), sz = Math.cos(yaw);
+          const floor = g.world.heightAt(x + sx * segLen, z + sz * segLen) + tr + .009;
+          const pit = Math.asin(clamp((floor - y) / segLen, -.78, .78));
           yaws.push(yaw);
           pits.push(pit);
-          x += Math.sin(yaw) * Math.cos(pit) * segLen;
-          y = Math.max(tr + 0.01, y + Math.sin(pit) * segLen);
-          z += Math.cos(yaw) * Math.cos(pit) * segLen;
-          for (const b of body) clear = Math.min(clear, Math.hypot(x - b.x, y - b.y, z - b.z) - b.r - tr);
+          const run = Math.cos(pit) * segLen;
+          const dx = sx * run, dy = Math.sin(pit) * segLen, dz = sz * run;
+          for (const b of body) {
+            const bx = b.x - x, by = b.y - y, bz = b.z - z;
+            const u = clamp((bx * dx + by * dy + bz * dz) / (segLen * segLen), 0, 1);
+            clear = Math.min(clear, Math.hypot(bx - u * dx, by - u * dy, bz - u * dz) - b.r - tr);
+          }
+          x += dx;
+          y += dy;
+          z += dz;
         }
         // how far round her the tip has come (forward along her flank is the goal)
         wrap = (x - pip.pos.x) * Math.sin(h) + (z - pip.pos.z) * Math.cos(h);
@@ -335,7 +346,7 @@ export function createTender(g) {
           // Press below her chin, on the lower curve of his flank. A
           // target at mid-height puts her wrist inside her cheek.
           const z = .572 * d.bodyL + (i ? side : -side) * .51 * pip.dims.bodyW;
-          targets[i].set(side * (.95 * d.bodyW + .33 * pip.dims.legR), .132 * d.bodyH, z);
+          targets[i].set(side * (.86 * d.bodyW + .33 * pip.dims.legR), .22 * d.bodyH, z);
           P.rig.body.localToWorld(targets[i]);
         }
         pip.anim.kneadTargets = targets;
@@ -350,7 +361,7 @@ export function createTender(g) {
 
   // ------------------------------------------------------------------------------------------------ hiding between his legs
   /** frightened: she bolts in between his front legs and looks out from there; his stance widens to make room */
-  T.hide = async (speed = 5) => {
+  T.hide = async (speed = 5, wait = direct) => {
     const h = P.heading;
     const fw = { x: Math.sin(h), z: Math.cos(h) };
     P.anim.stanceWide = 1;
@@ -359,19 +370,19 @@ export function createTender(g) {
     const d = P.dims.bodyL * 0.95;
     pip.mode = 'stand';
     // (round him to in front of him, not through him, wherever she starts)
-    await T.comeTo(P.pos.x + fw.x * (d + 0.5), P.pos.z + fw.z * (d + 0.5), { speed, tol: 0.1 });
+    await wait(T.comeTo(P.pos.x + fw.x * (d + 0.5), P.pos.z + fw.z * (d + 0.5), { speed, wait, tol: 0.1 }));
     g.noSeparate = true; // (she ducks in under him: the bodies are kept apart by the pose, not by pushing)
     pip.face(h);
     pip.mode = 'lie';
     pip.express('worried');
-    await g.wait(0.25);
+    await wait(g.wait(0.25));
     // (in toward him, and no further than touching: she is stopped by his chest, not slid inside it and pushed out again)
     const inTo = pip.goTo(P.pos.x + fw.x * d, P.pos.z + fw.z * d, { ghost: true, speed: 0.8, tol: 0.03 });
-    await Promise.race([inTo, g.waitFor(() => !pip.task || gap() < 0.012)]);
+    await wait(Promise.race([inTo, g.waitFor(() => !pip.task || gap() < 0.012)]));
     pip.cancelTask();
     pip.face(h);
     pip.anim.listen = 1;
-    await g.wait(0.5);
+    await wait(g.wait(0.5));
     // forward until nothing of her is inside him, then back in until she is pressed against him
     for (let k = 0; k < 30 && T.gap() < 0; k++) {
       pip.pos.x += fw.x * 0.02;
@@ -394,14 +405,14 @@ export function createTender(g) {
       }
     );
   };
-  T.unhide = async (side = 1, speed = 1.6) => {
+  T.unhide = async (side = 1, speed = 1.6, wait = direct) => {
     untie('hide');
     // out forward first (she is under him), then round to his side
     const h = P.heading;
     pip.mode = 'stand';
-    await pip.goTo(pip.pos.x + Math.sin(h) * 0.35, pip.pos.z + Math.cos(h) * 0.35, { ghost: true, speed, tol: 0.08 });
+    await wait(pip.goTo(pip.pos.x + Math.sin(h) * 0.35, pip.pos.z + Math.cos(h) * 0.35, { ghost: true, speed, tol: 0.08 }));
     const sp = T.besideSpot(side, 0.02);
-    await T.comeTo(sp.x, sp.z, { speed, tol: 0.05 }); // (round the front of him to his side, not across his chest)
+    await wait(T.comeTo(sp.x, sp.z, { speed, wait, tol: 0.05 })); // (round the front of him to his side, not across his chest)
     pip.face(P.heading);
   };
 
@@ -601,13 +612,21 @@ export function createTender(g) {
       (async () => {
         // he looks at the camera, then at her, and stays where he is
         const camYaw = Math.atan2(g.camera.position.x - P.pos.x, g.camera.position.z - P.pos.z);
-        P.look(clamp(angDiff(P.heading, camYaw), -1.2, 1.2), -0.1);
+        // Lift clear of the ground (and low garden props) before the
+        // sideways sweep. The paws stay planted through this first tap.
+        P.look(0, -.58);
         P.express('stunned');
-        await g.wait(1.1);
+        await g.wait(.23);
         if (T.sleep !== sl) return;
-        P.lookAtPoint(pip.pos.x, pip.pos.z, 0.55);
+        P.look(clamp(angDiff(P.heading, camYaw), -1.2, 1.2), -.58);
+        await g.wait(.87);
+        if (T.sleep !== sl) return;
+        P.lookAtPoint(pip.pos.x, pip.pos.z, -.58);
         P.express('fond');
-        await g.wait(0.6);
+        await g.wait(.27);
+        if (T.sleep !== sl) return;
+        P.lookAtPoint(pip.pos.x, pip.pos.z, .55);
+        await g.wait(.33);
         if (T.sleep === sl) P.anim.perform('slowBlink', { side: sideOf(P, pip) });
       })();
       return true;
@@ -838,6 +857,8 @@ export function createTender(g) {
   /** stage.js: a verb scene is starting; Pip (taken off her brain for it) copies it, unless the scene stages her itself */
   T.copyFor = (c, verb, fn) => {
     if (!COPY.has(verb) || !c.pipOn || g.player !== P) return;
+    // These scenes stage the entire jump, even in a minified build.
+    if (verb === 'sit' && (c.id === 'bench' || c.id === 'box')) return;
     if (fn && /pip\.|pipWatch|pipTo|pplay|pipSpot|pipFace/.test(String(fn))) return;
     if (c.id === 'pip' || c.id === 'phoebus') return;
     const d = Math.hypot(pip.pos.x - P.pos.x, pip.pos.z - P.pos.z);

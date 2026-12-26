@@ -4,12 +4,11 @@ import * as tenderStory from '../story/tender.js';
 import { state, recordChoice, leadingStyle } from './state.js';
 import { LAYOUT as L } from '../world/layout.js';
 import { snd } from './sound.js';
-import { angDiff, clamp } from '../util/geo.js';
+import { angDiff, clamp, GeoBatch, lambert, cyl } from '../util/geo.js';
 import { SOLIDS, catSpheres, settleContact, separate3D } from './volumes.js';
 import { CHAPTERS } from '../chapters/index.js';
 import { foundTitles } from './register.js';
 import { createLastPage, createFinalCard } from '../ui/lastPage.js';
-import * as tender from '../story/tender.js';
 import { wintrise } from '../world/winterGarden.js';
 
 const PI = Math.PI;
@@ -166,19 +165,48 @@ export function createWinterB(g, api) {
       cat.mode = then;
     }
   }
+  function pipSong(dur, volume = .9) {
+    pip.express('proud');
+    const singing = pip.play('song', { variant: 'pip', dur });
+    snd.sfx('dinnerSongPip', { volume, pan: g.panOf ? g.panOf(pip.pos.x, 0.5, pip.pos.z) : 0 });
+    g.stage.songPuffs(pip, null, .75);
+    return singing;
+  }
+
+  // Summer's lesson comes back in the way Pip takes over. Even a little
+  // mew from Phoebus (or no touch at all) is enough to get her started.
+  async function startDuet(W0) {
+    const learned = g.habits.lesson('song');
+    let answer;
+    async function join(held, wobble) {
+      const full = held >= 1;
+      const delay = learned === 'ahead' ? .15 : learned === 'pace' ? (full ? 1.35 : .7) : .5;
+      pip.anim.listen = 1;
+      lookPart(pip, phoebus, .45);
+      await W0(g.wait(delay));
+      pip.anim.listen = 0;
+      pip.look(0, -.1);
+      pip.anim.wobble = learned === 'ahead' || wobble ? .6 : 0;
+      await W0(pipSong(3.15, learned === 'pace' ? .72 : .9));
+      pip.anim.wobble = 0;
+    }
+    await W0(g.toys.song({
+      hint: story.hints.duet, shot: false, fullAt: 1, idleEnd: 8,
+      onSing(held, wobble) { answer = join(held, wobble); },
+    }));
+    lookPart(phoebus, pip, .45);
+    phoebus.express('fond');
+    await W0(answer);
+    phoebus.look(0, -.1);
+  }
+
   /** both voices, the Dinner Song, through the cue system (mouth and sound together) */
   function duetOnce(dur = 2.9) {
     phoebus.express('proud');
-    pip.express('proud');
     const a = phoebus.play('song', { dur });
     snd.sfx('dinnerSong', { pan: g.panOf ? g.panOf(phoebus.pos.x, 0.5, phoebus.pos.z) : 0 });
-    const b = pip.play('song', { variant: 'pip', dur: dur + 0.25 });
-    snd.sfx('dinnerSongPip', { volume: 0.9, pan: g.panOf ? g.panOf(pip.pos.x, 0.5, pip.pos.z) : 0 });
-    for (const [t0, s1, s2] of [[0.85, 0.5, 0.36], [1.5, 0.6, 0.44], [2.2, 0.68, 0.5]]) {
-      g.stage.puffAt(phoebus, s1, null, t0);
-      g.stage.puffAt(pip, s2, null, t0);
-    }
-    return Promise.all([a, b]);
+    g.stage.songPuffs(phoebus);
+    return Promise.all([a, pipSong(dur + .25)]);
   }
 
   // ------------------------------------------------------------------------------------------------ the light of the day
@@ -209,7 +237,8 @@ export function createWinterB(g, api) {
     s.hemi.copy(D0.hemi).lerp(new THREE.Color(0x8fa2d8), k);
     s.fog.copy(D0.fog).lerp(new THREE.Color(0x8e98c4), k);
     Lt.warm(s.k);
-    const top = new THREE.Color(0x9fb8da).lerp(new THREE.Color(0x3e5a94), k);
+    Lt.cloudTint.setHex(0xf2f2f6).lerp(new THREE.Color(0xe8acad), k);
+    const top = new THREE.Color(0x7ea6d1).lerp(new THREE.Color(0x3e5a94), k);
     const hor = new THREE.Color(0xf4e8e0).lerp(new THREE.Color(0xe8a890), k);
     Lt.setSky(hor.getHex(), top.getHex());
     g.houseLights && g.houseLights(Math.min(1, k * 1.3));
@@ -261,21 +290,31 @@ export function createWinterB(g, api) {
     // its windows: two on the garden side, upstairs and down; the upstairs one is the one that lights
     const glassOff = new THREE.Color(0x2a3248);
     const glassOn = new THREE.Color(0xffd894);
+    const casing = new GeoBatch();
+    const chimney = x0+1.48;
+    casing.box(.92,1.66,.82,0xb36043,[chimney,5.46,-8.68]);
+    casing.box(1.04,.14,.94,0xf2ece4,[chimney,6.31,-8.68]);
+    for(const z of [-8.89,-8.47])
+      casing.add(cyl(.14,.16,.4,9),0x984c35,[chimney,6.55,z]);
+    casing.box(.2,.2,6.67,0x414856,[x0-.06,4.34,-7.6]);
+    casing.box(.29,.08,6.79,0xf1f2ff,[x0-.085,4.47,-7.6]);
+    casing.box(.108,4.38,.12,0x515464,[x0-.06,2.19,-4.81]);
     const winMats = [];
     for (const [y, z] of [[3.1, -6.3], [1.3, -6.3], [3.1, -9.0]]) {
-      const fr = new THREE.Mesh(new THREE.BoxGeometry(0.06, 1.0, 0.86), new THREE.MeshLambertMaterial({ color: 0xf0ece4 }));
-      fr.position.set(x0 - 0.03, y, z);
-      root.add(fr);
+      casing.box(.06,1,.86,0xf0ece4,[x0-.03,y,z]);
+      casing.box(.18,.1,1.04,0xf8f3ed,[x0-.09,y-.54,z]);
+      for (let k=-3;k<=3;k++)
+        casing.box(.09,.15,.134,0xc08265,[x0-.05,y+.58,z+k*.14],[k*.047,0,0]);
       const m = new THREE.MeshBasicMaterial({ color: glassOff.clone() });
       const gl = new THREE.Mesh(new THREE.PlaneGeometry(0.72, 0.86), m);
       gl.rotation.y = -PI / 2;
       gl.position.set(x0 - 0.065, y, z);
       root.add(gl);
-      const bar = new THREE.Mesh(new THREE.BoxGeometry(0.02, 0.86, 0.03), new THREE.MeshLambertMaterial({ color: 0xf0ece4 }));
-      bar.position.set(x0 - 0.07, y, z);
-      root.add(bar);
+      casing.box(.02,.86,.03,0xf0ece4,[x0-.07,y,z]);
+      casing.box(.025,.04,.72,0xf0ece4,[x0-.07,y+.046,z]);
       winMats.push(m);
     }
+    root.add(casing.mesh(lambert(),{receive:true}));
     const glowTex = (() => {
       const c = document.createElement('canvas');
       c.width = c.height = 64;
@@ -304,7 +343,7 @@ export function createWinterB(g, api) {
   B.nextDoor = nextDoor;
 
   // ------------------------------------------------------------------------------------------------ the blanket's set-ups
-  const gardenGround = (x, z) => g.world.heightAt(x, z) + (z < 12 ? 0.067 : 0.008);
+  const gardenGround = (x, z) => g.world.heightAt(x, z) + (z < 12 ? 0.002 : 0.008);
   const catCols = () => {
     const out = [];
     const sp = [];
@@ -1049,7 +1088,7 @@ export function createWinterB(g, api) {
     ui.fade(0, 1000);
     await W0(g.wait(1.4));
     const lines = story.duet;
-    await S.playLines(W0, lines, {
+    await S.playLines(W0, [lines[0]], {
       0: async () => {
         // a fork on a tin, a long way off (up at the house): ears up, both heads come round; they look at each other
         for (let i = 0; i < 3; i++) {
@@ -1077,22 +1116,24 @@ export function createWinterB(g, api) {
         pip.express('happy');
         await g.wait(0.6);
       },
-      1: async () => {
-        // ---- they sing it together, all the way up the garden ----
-        // (i) here, by the nest: up they get, they turn to the house, and the first one
-        phoebus.mode = 'stand';
-        pip.mode = 'stand';
-        phoebus.lookTarget = null;
-        pip.lookTarget = null;
-        // (a step apart, side by side, and round to the house, which is where we are)
-        await Promise.race([Promise.all([phoebus.goTo(NEST.x + 1.05, NEST.z + 0.62, { ghost: true, speed: 0.9, tol: 0.05 }), pip.goTo(NEST.x + 0.02, NEST.z + 0.52, { ghost: true, speed: 0.9, tol: 0.05 })]), g.wait(2)]);
-        phoebus.face(Math.atan2(camN.x - phoebus.pos.x, camN.z - phoebus.pos.z) + 0.25);
-        pip.face(Math.atan2(camN.x - pip.pos.x, camN.z - pip.pos.z) - 0.25);
-        await g.wait(0.6);
-        phoebus.look(0, -0.1);
-        pip.look(0, -0.1);
-        await duetOnce(2.9);
-        await g.wait(0.3);
+    });
+    dlg.hide();
+    // Side by side at the nest, facing the house. Clear the caption and
+    // its tap target before the player can take a breath for the Song.
+    for (const cat of cats()) {
+      cat.mode = 'stand';
+      cat.lookTarget = null;
+    }
+    await W0(Promise.race([Promise.all([phoebus.goTo(NEST.x + 1.05, NEST.z + 0.62, { ghost: true, speed: 0.9, tol: 0.05 }), pip.goTo(NEST.x + 0.02, NEST.z + 0.52, { ghost: true, speed: 0.9, tol: 0.05 })]), g.wait(2)]));
+    phoebus.face(Math.atan2(camN.x - phoebus.pos.x, camN.z - phoebus.pos.z) + 0.25);
+    pip.face(Math.atan2(camN.x - pip.pos.x, camN.z - pip.pos.z) - 0.25);
+    await W0(g.wait(0.6));
+    phoebus.look(0, -0.1);
+    pip.look(0, -0.1);
+    await startDuet(W0);
+    await W0(g.wait(0.3));
+    await S.playLines(W0, lines.slice(1), {
+      0: async () => {
         // (ii) the garden: up the lawn from the hole, singing, side by side, toward us; two trails of prints behind them
         state.beat = '6 duet: garden';
         g.setArea('garden');
@@ -1147,13 +1188,15 @@ export function createWinterB(g, api) {
         for (const zz of legs) {
           const a = phoebus.goTo(PX, zz, { ghost: true, speed: 1.35, tol: 0.08 });
           const b2 = pip.goTo(QX, zz + 0.1, { ghost: true, speed: 1.35, tol: 0.08 });
-          await Promise.race([Promise.all([a, b2]), g.wait(4)]);
-          if (n % 2 === 0 || zz === zEnd) {
+          // cancelTask resolves a walk. Check the run before this old pair
+          // can start another verse over a restarted duet.
+          await W0(Promise.race([Promise.all([a, b2]), g.wait(4)]));
+          if (n === 0 || zz === zEnd) {
             // (each turns a little out, away from the other: a V toward us, the two heads apart, both faces ours)
             phoebus.face(PI - 0.3);
             pip.face(PI + 0.3);
             await g.wait(0.25);
-            await duetOnce(2.7);
+            await W0(duetOnce(2.7));
           }
           n++;
           if (n === 3) {
@@ -1169,7 +1212,7 @@ export function createWinterB(g, api) {
             await g.wait(1.4);
             snd.sfx('latch', { volume: 0.25, pitch: 1.8 });
             await run(0.35, (u) => nextDoor.lit(u));
-            await p;
+            await W0(p);
             await g.wait(0.6);
             following = true;
             state.beat = '6 duet: garden';
@@ -1180,7 +1223,7 @@ export function createWinterB(g, api) {
         }
         following = false;
       },
-      2: async () => {
+      1: async () => {
         // ---- All right! ALL RIGHT. Both of you. Honestly. The back door; the hall light; the legs ----
         state.beat = '6 duet: door';
         const sx = 0.15;
@@ -1210,8 +1253,8 @@ export function createWinterB(g, api) {
           B.tinTap = 1;
           await g.wait(0.35);
         }
-        // both of them, one more (small) one
-        await duetOnce(2.4);
+        // He considers the matter settled. She gets the last word.
+        await W0(pipSong(2.4, .72));
         phoebus.express('proud');
         pip.express('happy');
         await g.wait(0.4);
@@ -1484,10 +1527,13 @@ export function createWinterB(g, api) {
     });
     on(/box is still by the back door/, async () => {
       // (his thought, while she sleeps: on the two of them, and his eyes go to the door)
-      phoebus.lookAtPoint(H.door.x, H.door.z, -0.2);
+      // After Pip settles against him, a full turn to the door puts
+      // his muzzle through the near ear. Lift his chin for the glance.
+      const door = Math.atan2(H.door.x - phoebus.pos.x, H.door.z - phoebus.pos.z);
+      phoebus.look(clamp(angDiff(phoebus.heading, door), -.48, .48), -.32);
       phoebus.express('content');
       await g.wait(2.4);
-      lookPart(phoebus, pip, 0.5, -0.3);
+      lookPart(phoebus, pip, .36, -.26);
       await g.wait(1.4);
       // (and he puts his head down, and his eyes shut: lying, not curled, so his face is still there to be kicked)
       phoebus.lookTarget = null;
@@ -1563,6 +1609,8 @@ export function createWinterB(g, api) {
       settleContact(pip, phoebus, phoebus.pos.x - pip.pos.x, phoebus.pos.z - pip.pos.z, 0.03);
       kickShot();
       await g.wait(1.3);
+      const rhythm = g.habits.lesson('kick');
+      const gap = rhythm === 'ahead' ? .1 : rhythm === 'pace' ? .48 : .24;
       for (let k = 0; k < 3; k++) {
         pip.anim.hindReach = { ...faceSpot(0.3), w: 1 };
         await g.wait(0.08);
@@ -1575,7 +1623,7 @@ export function createWinterB(g, api) {
         }
         await g.wait(0.16);
         pip.anim.hindReach = { ...faceSpot(0.48), w: 0.45 };
-        await g.wait(0.24);
+        await g.wait(gap);
       }
       // (and her feet come to rest against his chest, under his chin: touching him, clear of his face)
       pip.anim.hindReach = { ...faceSpot(0.34, 0.2), w: 0.85 };
@@ -1999,28 +2047,20 @@ export function createWinterB(g, api) {
     void W0;
     void startBeat;
   }
-  /** across all four chapters: things sat on, moments found, the Register's entries (the two on the last page among them) */
+  /** Across all four chapters, including the two entries on the last page. */
   function totals() {
     const sv = (g.save.data && g.save.data.chapters) || {};
     let sat = 0;
     let satT = 0;
-    let mom = 0;
-    let momT = 0;
     for (const c of CHAPTERS) {
       if (!c.built) continue;
       const play = c.story.play;
       const sitIds = Object.entries(play.things || {}).filter(([, t]) => t && t.sit).map(([id]) => id);
-      const momIds = [...Object.keys(play.moments || {}), ...Object.keys(tender.moments).filter((k) => tender.moments[k].chapter === c.id), ...(c.id === 'spring' ? ['hopscotch'] : [])];
       const cur = c.id === g.chapterDef.id;
       const reg = cur ? state.register : (sv[c.id] && sv[c.id].register) || {};
-      const mo = cur ? state.moments : (sv[c.id] && sv[c.id].moments) || {};
       sat += sitIds.filter((id) => reg[id]).length;
       satT += sitIds.length;
-      mom += momIds.filter((id) => mo[id]).length;
-      momT += momIds.length;
     }
-    void mom;
-    void momT;
     // (moments are not counted: the keepsake list below the totals names the ones this player was there for)
     return [
       { k: 'Things sat on', v: `${sat} of ${satT}` },
@@ -2033,7 +2073,8 @@ export function createWinterB(g, api) {
     const sv = (g.save.data && g.save.data.chapters) || {};
     return CHAPTERS.filter((c) => c.built).map((c) => {
       const cur = c.id === g.chapterDef.id;
-      const mo = cur ? state.moments : (sv[c.id] && sv[c.id].moments) || {};
+      const archived = sv[c.id]?.keepsakes || sv[c.id]?.moments || {};
+      const mo = cur ? { ...archived, ...state.moments } : archived;
       return { season: c.season, titles: foundTitles(c.id, mo, c.story.play) };
     });
   }

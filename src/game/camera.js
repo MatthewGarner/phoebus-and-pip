@@ -9,6 +9,7 @@ const _p = new THREE.Vector3();
 const _c = new THREE.Vector3();
 const _d = new THREE.Vector3();
 const _q = new THREE.Vector3();
+const CLOSE = -.72;
 
 /**
  * Camera staging per beat (data, so later chapters can author their own).
@@ -71,8 +72,8 @@ export class CameraRig {
     for (let i = 0; i < 18; i++) this.pts.push(new THREE.Vector3());
     this.authored = null; // an authored shot: a fixed position and aim for the length of a scene (see setShot())
     this._fit = 0;
-    // look-around: the player's pan (an offset of the view from the tracking position, world metres) and zoom (0 = the staged
-    // view, 1 = the overview). Only the play camera uses them; anything scripted eases them away (see _look()).
+    // Negative zoom lowers the camera to the cats. Zero is the usual
+    // walking view, one the overview. Scripts ease both gestures away.
     this.pan = { x: 0, z: 0 };
     this.panV = { x: 0, z: 0 };
     this.ret = null; // {t, from:{x,z}}: the glide back to the tracking position
@@ -99,6 +100,7 @@ export class CameraRig {
 
   /** the focus point the camera looks at: the tracking focus plus the player's pan, kept inside the area (the zone shrinks toward its middle as the view zooms out) */
   viewBounds(zoom = this.zoomE) {
+    zoom = Math.max(0,zoom);
     const b = this.stage.bounds;
     const vx = this.stage.view || b.x; // (the view stays a little inside the fence line, where the camera is not squeezed against it)
     const ax = (vx[0] + vx[1]) / 2;
@@ -143,7 +145,7 @@ export class CameraRig {
   }
 
   setZoom(z) {
-    this.zoomT = clamp(z, 0, 1);
+    this.zoomT = clamp(z, CLOSE, 1);
     this.idle = 0;
   }
 
@@ -519,7 +521,7 @@ export class CameraRig {
       lookRate = a.rate * 1.2;
     } else if (this.mode === 'follow') {
       // translate-only tracking with a dead zone, leading slightly toward the destination
-      const leadTo = this.dest || (g.goal.pos ? g.goal.pos : null);
+      const leadTo = this.dest || (!g.goal.deferred && g.goal.pos);
       this.focusT.set(P.x, g.player.supportY !== null ? g.player.supportY * 0.85 : 0, P.z);
       if (this.glanceFn) {
         this.glanceFn(this._g);
@@ -558,8 +560,11 @@ export class CameraRig {
         const d = _p.length();
         if (d > st.deadZone) {
           _p.multiplyScalar((d - st.deadZone) / d);
-          this.focus.x = damp(this.focus.x, this.focus.x + _p.x, 4.6, dt);
-          this.focus.z = damp(this.focus.z, this.focus.z + _p.z, 4.6, dt);
+          // At a full bound the walking lag plus the dead zone can
+          // push the leading cat's nose past a portrait screen edge.
+          const rate = 4.6 + 4*clamp((g.player.speed-2.8)/1.7,0,1);
+          this.focus.x = damp(this.focus.x, this.focus.x + _p.x, rate, dt);
+          this.focus.z = damp(this.focus.z, this.focus.z + _p.z, rate, dt);
         }
       }
       this._look(dt);
@@ -576,6 +581,51 @@ export class CameraRig {
       let yaw = st.yaw;
       let pitch = st.pitch;
       let dist0 = st.dist * (portrait ? 1 : st.land) * this.sizeK;
+      // Keep the authored yaw and the usual overview. Lower the eye
+      // line for ordinary play, with a further push in on a spread.
+      // Leave the doorway and directed story shots on their own marks.
+      const roaming = this.canLook() && st.ovW && !this.glance ? 1 : 0;
+      this.roam = this.snapNext ? roaming : damp(this.roam || 0,roaming,5,dt);
+      const z = clamp(this.zoomE/CLOSE,0,1);
+      const close = z*z*(3-2*z)*this.roam;
+      const walk = this.roam*(1-Math.max(0,this.zoomE));
+      pitch += (.51-pitch)*walk - .324*close;
+      dist0 *= 1-.127*walk-.31*close;
+      ndc += ((portrait ? -.29 : -.19)-ndc)*walk + (portrait ? .072 : -.043)*close;
+      if (close > .001) {
+        // Shorten the tracking lag at this magnification. When Pip
+        // is alongside, share the frame without chasing a distant cat.
+        const pal = g.player===g.pip ? g.phoebus : g.pip;
+        const together = pal.root.visible && pal.area===g.player.area
+          ? .42*clamp((3.5-pal.distTo(P.x,P.z))/1.5,0,1)*pal.visibleScale : 0;
+        const x = P.x + together*(pal.pos.x-P.x) + this.pan.x;
+        const z = P.z + together*(pal.pos.z-P.z) + this.pan.z;
+        const b = this.viewBounds();
+        F.x += (clamp(x,b.x0,b.x1)-F.x)*.72*close;
+        F.z += (clamp(z,b.z0,b.z1)-F.z)*.72*close;
+        // Protect the leading paw on very narrow screens.
+        const span = Math.tan(vf/2)*cam.aspect;
+        dist0 = Math.max(dist0,(1.29+g.player.dims.bodyL)/span*close);
+      }
+      // The two seats are to the right of the doorstep on a portrait screen.
+      // Share the frame during the invitation and Pip's return. Give it back
+      // smoothly as soon as the player moves, pans or pinches.
+      const seat = g.goal.deferred?.seat;
+      const show = seat && !this.dragging && !this.panned && !this.zoomT &&
+        !g.input.order && !this.glance && this.mode === 'follow' && g.mode === 'play';
+      const mix = this.seatMix = this.snapNext ? +!!show : damp(this.seatMix || 0, show ? 1 : 0, 4.6, dt);
+      if (show) {
+        this.seatX = (P.x + seat.x) * .5 + .34;
+        this.seatZ = (P.z + seat.z) * .5;
+        const width = Math.abs(P.x - seat.x) + 2.45;
+        this.seatDist = Math.max(dist0, width / (2 * Math.tan(vf / 2) * cam.aspect));
+      }
+      if (mix > .001) {
+        F.x += (this.seatX - F.x) * mix;
+        F.z += (this.seatZ - F.z) * mix;
+        dist0 += (this.seatDist - dist0) * mix;
+        ndc += (-.39 - ndc) * mix;
+      }
       posRate = this.dragging ? 30 : 14;
       lookRate = this.dragging ? 30 : 14;
       const xf = this.xf;
@@ -615,6 +665,13 @@ export class CameraRig {
       const fx = Math.sin(yaw);
       const fz = Math.cos(yaw);
       const dist = dist0 * (1 - 0.32 * this._push);
+      if (close>.001) {
+        // A landscape screen has a narrower vertical field. Stay
+        // above the washing line and low props even at full zoom.
+        const safe = Math.asin(clamp((1.85-F.y)/dist,0,.98));
+        pitch += Math.max(0,safe-pr);
+        pr = Math.max(pr,safe);
+      }
       // the camera never goes behind the house or past the fence line: when the room behind the cat runs out, keep the
       // yaw and distance, and rise / steepen instead (smoothly, because the reach limit varies continuously with position)
       {
@@ -646,7 +703,7 @@ export class CameraRig {
             let done = false;
             for (const sgn of [1, -1]) {
               const q = pr + sgn * k * 0.03;
-              if (q > 1.5 || q < 0.5 || Math.cos(q) * dist > L + 1e-6) continue;
+              if (q > 1.5 || q < 0.5 || Math.cos(q) * dist > L + 1e-6 || Math.sin(q)*dist+F.y<1.8) continue;
               if (!this._blocked(at(q))) {
                 pitch += q - pr;
                 pr = q;

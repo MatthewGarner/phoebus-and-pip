@@ -3,6 +3,7 @@
 // Story data only, same shapes as spring.js. Lines are { who, text } with
 // who: 'phoebus' | 'pip' | 'human' | 'thought' | 'action'.
 // A conversation is { intro, options: [{ style, text, outcome }], after? }.
+// A { toy } in the introduction hands the action to the player.
 // `after` plays for every player once the chosen outcome has finished.
 //
 // Setting: high summer. The back garden again, in full leaf, and through the
@@ -26,10 +27,12 @@ export const opening = [
 export const hints = {
   fence: 'Take Pip through the hole in the far fence',
   catmint: 'Something in the herb bed smells important',
-  song: 'A fork on a tin. Find somewhere to teach her',
-  roam: 'Have a look round. Try the new Art on something.',
-  weave: 'Get under their feet. Steer the legs to the bowls.',
-  tree: 'Pip has gone up the pear tree',
+  song: 'A fork on a tin. Meet Pip on the path when you’re ready.',
+  roam: 'What else can you kick? Pip’s watching.',
+  weave: 'Show Pip how to steer a human. Head for the back door.',
+  feet: 'Tap their feet to get them moving again',
+  backToGarden: 'Back to the garden through the hole in the fence',
+  backToAllot: 'Back to the allotments through the hole in the fence',
   lap: 'Evening. Go and see who is on the doorstep',
   box: 'Pip is looking at the box',
 };
@@ -45,7 +48,7 @@ export const conversations = {
     ],
     options: [
       { style: 'ahead', text: 'Last one through is a cabbage.', outcome: [
-        { who: 'action', text: 'Pip is through the fence before he has finished saying it.' },
+        { who: 'action', visual: true, text: 'Pip is through the fence before he has finished saying it.' },
         { who: 'pip', text: 'You\'re the cabbage!' },
         { who: 'thought', text: 'I let her win. I want that recorded.' },
       ] },
@@ -53,7 +56,7 @@ export const conversations = {
         { who: 'action', text: 'They go through together. It is a tight fit for two. He does not say whose fault that is.' },
       ] },
       { style: 'pace', text: 'Have a good look first. It\'ll still be there.', outcome: [
-        { who: 'action', text: 'Pip looks through the hole for some time. Then she puts one paw through, as if testing water.' },
+        { who: 'action', visual: true, text: 'Pip looks through the hole for some time. Then she puts one paw through, as if testing water.' },
         { who: 'pip', text: 'It\'s the same ground as our ground.' },
         { who: 'phoebus', text: 'It usually is.' },
       ] },
@@ -63,18 +66,17 @@ export const conversations = {
   // The Second Art. In the allotment herb bed. Unlocks the Kick verb.
   catmint: {
     intro: [
-      { who: 'action', text: 'Phoebus stops dead in front of a grey-green plant.' },
+      { who: 'action', visual: true, text: 'Phoebus stops dead in front of a grey-green plant.' },
       { who: 'pip', text: 'What is it? Is it dangerous?' },
       { who: 'phoebus', text: 'It is catmint. It is the opposite of dangerous. I am going to smell it in a calm and adult manner.' },
-      { who: 'action', text: 'He smells it. A pause. He seizes a fallen stalk, rolls onto his back, and kicks it with both back feet at tremendous speed.' },
-      { who: 'action', text: 'He kicks the stalk. He kicks the air. He kicks his own head.' },
+      { toy: 'kick' },
       { who: 'pip', text: 'Are you all right?' },
       { who: 'phoebus', text: 'I have never been better. Tell no one.' },
       { who: 'pip', text: 'Can I?' },
     ],
     options: [
       { style: 'pace', text: 'Smell it first. Kick when the kicking arrives.', outcome: [
-        { who: 'action', text: 'Pip smells it. Nothing. She smells it again. Her eyes go very round.' },
+        { who: 'action', visual: true, text: 'Pip smells it. Nothing. She smells it again. Her eyes go very round.' },
         { who: 'pip', text: 'IT ARRIVED.' },
       ] },
       { style: 'beside', text: 'Hold that end. I\'ll hold this one.', outcome: [
@@ -99,7 +101,7 @@ export const conversations = {
       { who: 'phoebus', text: 'Ah. Now. This is important. When you are hungry, how do they know?' },
       { who: 'pip', text: 'I wait?' },
       { who: 'phoebus', text: 'You wait. No. You tell them. Listen carefully. I will do it once.' },
-      { who: 'action', text: 'He produces the most desperate, pleading, ridiculous sound a cat has ever made. It has three syllables and a wobble in the middle. Birds leave.' },
+      { toy: 'song' },
       { who: 'pip', text: 'Are you dying?' },
       { who: 'phoebus', text: 'I am informing. It is not begging. It is information, delivered with feeling. That is the Third Art: the Dinner Song. You try.' },
       { who: 'action', text: 'Pip opens her mouth. A very small squeak comes out.' },
@@ -164,7 +166,7 @@ export const conversations = {
       { who: 'pip', text: 'Where I was before. I came in the box. So when it goes back...' },
       { who: 'thought', text: 'All this time I thought she was looking at the box because it\'s an excellent box.' },
       { who: 'phoebus', text: 'You\'re staying, Pip.' },
-      { who: 'action', text: 'He looks down at the box.' },
+      { who: 'action', visual: true, text: 'He looks down at the box.' },
       { who: 'phoebus', text: 'So\'s this. I\'ve sat in it.' },
       { who: 'pip', text: 'So?' },
       { who: 'phoebus', text: 'The Law of Sitting. Anything I\'ve sat on is mine. And what\'s mine stays. The bed. The lap. This box. That jumper.' },
@@ -212,7 +214,7 @@ export const warmHeap = [
 // These lines are barks from the human during the mini-game, and the pay-off.
 export const weave = {
   start: [
-    { who: 'action', text: 'The back door opens. Two legs come out, holding a tin.' },
+    { who: 'action', visual: true, text: 'The back door opens. Two legs come out, holding a tin.' },
     { who: 'phoebus', text: 'Watch closely. This takes years.' },
   ],
   barks: [
@@ -224,7 +226,7 @@ export const weave = {
   arrive: [
     { who: 'human', text: 'There. Happy?' },
     { who: 'thought', text: 'I am never happy. I am fed. It\'s different.' },
-    { who: 'action', text: 'A second, smaller bowl is put down next to his.' },
+    { who: 'action', visual: true, text: 'A second, smaller bowl is put down next to his.' },
     { who: 'pip', text: 'Is this one mine?' },
     { who: 'phoebus', text: 'Is it in front of you?' },
     { who: 'pip', text: 'Yes.' },
@@ -237,7 +239,7 @@ export const weave = {
 // The pear tree. A magpie takes something shiny and goes up; Pip follows.
 export const tree = {
   intro: [
-    { who: 'action', text: 'A magpie drops onto the path, takes something shiny, and goes up into the pear tree. Pip goes after it before anyone can say anything.' },
+    { who: 'action', visual: true, text: 'A magpie drops onto the path, takes something shiny, and goes up into the pear tree. Pip goes after it before anyone can say anything.' },
     { who: 'action', text: 'The magpie leaves. Pip does not.' },
     { who: 'pip', text: 'Phoebus. I\'m up.' },
     { who: 'phoebus', text: 'I can see that.' },
@@ -248,8 +250,7 @@ export const tree = {
     { style: 'ahead', text: 'You got up there in four jumps. I say you can do down in three.' },
     { style: 'pace', text: 'Just the next branch. Don\'t look at the others. Just that one.' },
   ],
-  // Three branches. For each, the lines for the chosen style. The player taps
-  // the next branch (a hotspot) to bring her down to it.
+  // Pip works her way down according to the advice she was just given.
   branches: {
     beside: [
       [{ who: 'action', text: 'He climbs. It is less elegant than he would like.' }, { who: 'pip', text: 'Which foot do I use?' }, { who: 'phoebus', text: 'The one I\'m using. Watch. ...Don\'t watch that.' }],

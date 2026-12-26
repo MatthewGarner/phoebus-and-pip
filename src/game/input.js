@@ -75,16 +75,6 @@ export class Input {
       this.override(this._ground(wx, wy), wx, wy);
       return;
     }
-    if (g.mode === 'tree') {
-      // the tree beat: the only thing to tap is the next branch (a generous target); anything else just gets a tap sound
-      e.preventDefault();
-      const [tx, ty] = this._local(e);
-      snd.sfx('tap', { volume: 0.5 });
-      g.hotspots.pressNear(tx, ty);
-      const th = g.hotspots.pick(tx, ty);
-      if (th && th.def.tapOnly && g.onTreeTap) g.onTreeTap(th);
-      return;
-    }
     if (g.mode !== 'play') return;
     e.preventDefault();
     const [px, py] = this._local(e);

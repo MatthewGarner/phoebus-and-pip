@@ -397,9 +397,12 @@ export class PipFollower {
             return null;
           }
         }
-        // (the gentle one walks carefully, but when he comes up behind her she keeps ahead of him: his pace, a little more; she is
-        // leading him, and he is not to overtake her by walking)
-        if (st === 'pace' && dist < C.ahead + 0.5) speed = Math.max(speed, pSpeed * 1.12);
+        // Match a long tap across the lawn. Keep the steadier walking
+        // pace between allotment beds so her tail clears the glasshouse turn.
+        if (pip.area === 'garden' && st !== 'ahead' && hisToT - toT < C.ahead + .5)
+          speed = Math.max(speed, Math.min(5.55, pSpeed * 1.13 + .25));
+        else if (st === 'pace' && dist < C.ahead + .5)
+          speed = Math.max(speed, pSpeed * 1.12);
         // (not too far ahead of him: she slows as the gap opens, so the pace is his)
         const gap = Math.max(0, dist - C.ahead);
         speed = Math.max(0.6, speed - gap * 0.35);

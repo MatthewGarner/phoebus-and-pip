@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { LAYOUT as L } from '../world/layout.js';
 import { SOLIDS } from './volumes.js';
 import { angDiff, clamp, lerp } from '../util/geo.js';
+import { learning } from '../story/learning.js';
 import { state } from './state.js';
 import { enterRegister } from './register.js';
 import { buildScripts } from './scripts.js';
@@ -94,7 +95,10 @@ export function createStage(g) {
     // Contact scenes use the nose. A voice starts lower, at the open lip.
     head.updateWorldMatrix(true, false);
     if (lip) outP.set(0, -r * (.499 + .062 * gape.value), r * 1.45);
-    else outP.set(0, -r * .25, r * 1.25);
+    else {
+      const { nose } = cat.rig;
+      outP.set(0, -r * .281, r * dims.noseZ).add(nose.position);
+    }
     outD.set(0, 0, 1).transformDirection(head.matrixWorld);
     return outP.applyMatrix4(head.matrixWorld);
   };
@@ -189,40 +193,41 @@ export function createStage(g) {
        * A jump to (x,z) at support height y (null = the ground there). Arcs `arc` above the higher end.
        * Leaves collision off (a jump goes through the thing's own solid) until the scene ends.
        */
-      hop: async (x, z, y, { dur = 0.72, arc = 0.4, face = null } = {}) => {
-        // (down to the ground: never onto Pip, watching from close by. The landing is moved off her, a cat's length clear)
-        if (y === null && c.pipOn && pip.root.visible) {
-          const clear = P.dims.bodyL * 1.1 + pip.dims.bodyL * 1.1 + 0.1;
-          const dx = x - pip.pos.x;
-          const dz = z - pip.pos.z;
+      hop: async (x, z, y, { dur = 0.72, arc = 0.4, face = null, cat = P } = {}) => {
+        // On the way down, leave room for the cat watching.
+        const other = cat === P ? pip : P;
+        if (y === null && c.pipOn && other.root.visible) {
+          const clear = cat.dims.bodyL * 1.1 + other.dims.bodyL * 1.1 + 0.1;
+          const dx = x - other.pos.x;
+          const dz = z - other.pos.z;
           const l = Math.hypot(dx, dz);
           if (l < clear) {
-            const ux = l > 1e-3 ? dx / l : Math.sin(P.heading);
-            const uz = l > 1e-3 ? dz / l : Math.cos(P.heading);
-            x = pip.pos.x + ux * clear;
-            z = pip.pos.z + uz * clear;
+            const ux = l > 1e-3 ? dx / l : Math.sin(cat.heading);
+            const uz = l > 1e-3 ? dz / l : Math.cos(cat.heading);
+            x = other.pos.x + ux * clear;
+            z = other.pos.z + uz * clear;
           }
         }
-        const cur = P.supportY !== null ? P.supportY : world.heightAt(P.pos.x, P.pos.z);
+        const cur = cat.supportY !== null ? cat.supportY : world.heightAt(cat.pos.x, cat.pos.z);
         const y1 = y === null ? world.heightAt(x, z) : y;
-        const x0 = P.pos.x;
-        const z0 = P.pos.z;
-        P.collide = false;
-        P.cancelTask();
-        if (face !== null) P.face(face);
+        const x0 = cat.pos.x;
+        const z0 = cat.pos.z;
+        cat.collide = false;
+        cat.cancelTask();
+        if (face !== null) cat.face(face);
         const up = y1 >= cur;
         snd.sfx('jump');
-        const jump = P.play('jump', { dur: dur });
-        P.supportY = cur;
+        const jump = cat.play('jump', { dur: dur });
+        cat.supportY = cur;
         await c.run(dur, (u) => {
           const e = sm(0, 1, u);
-          P.pos.x = lerp(x0, x, e);
-          P.pos.z = lerp(z0, z, e);
-          P.supportY = up ? lerp(cur, y1, sm(0, 0.55, u)) : lerp(cur, y1, sm(0.45, 1, u));
-          P.airY = Math.sin(Math.PI * u) * arc;
+          cat.pos.x = lerp(x0, x, e);
+          cat.pos.z = lerp(z0, z, e);
+          cat.supportY = up ? lerp(cur, y1, sm(0, 0.55, u)) : lerp(cur, y1, sm(0.45, 1, u));
+          cat.airY = Math.sin(Math.PI * u) * arc;
         });
-        P.airY = 0;
-        P.supportY = y === null ? null : y1;
+        cat.airY = 0;
+        cat.supportY = y === null ? null : y1;
         snd.sfx('land');
         await A(jump);
       },
@@ -398,7 +403,8 @@ export function createStage(g) {
     stage.busy = true;
     g.setMode('convo');
     g.examining = true;
-    ui.hideHint();
+    ui.bubbles.clear();
+    ui.gateHint(false);
     g.input.clear();
     P.cancelTask();
     cam.push = P.pos.z < -9.3 ? 0 : 0.2; // by the house the camera is already high and steep
@@ -455,9 +461,24 @@ export function createStage(g) {
   /** run a verb scene (called with the hotspot copy and verb once Phoebus has walked to the stand point and faced the thing) */
   stage.run = async (h, verb) => {
     if (g.mode !== 'play') return null;
+    if (verb === state.newArt) state.newArt = null;
     const my = ++sceneId;
     scripts ||= buildScripts(stage, g);
-    const { lines, kind } = stage.pickLines(h.id, verb);
+    const response = stage.pickLines(h.id, verb);
+    const kind = response.kind;
+    const repeat = verb === 'sit' && state.sits[h.id] && ['bench', 'box'].includes(h.id) && g.pipAI.enabled;
+    const lines = repeat ? [{ who: 'pip', text: learning.together }] : response.lines;
+    // A passing thought leaves the player free to issue the next order.
+    // Authored scenes (including Pip's search) keep their staging.
+    const table = scripts.byChapter?.[active.id] || scripts;
+    if (verb === 'look' && !table[h.id]?.look && !active.main.search?.[h.id] &&
+        lines.length === 1 && lines[0].who === 'thought' && !g.winterHunt && h.id !== 'pip') {
+      const cat = g.player;
+      cat.anim.slowBlink();
+      ui.bubbles.show(cat, lines[0].text, { kind: 'thought', who: cat === g.pip ? 'pip' : 'phoebus' });
+      stage.lastCtx = null;
+      return stage.last = { id: h.id, verb, aside: lines[0].text, lines: 1, error: null, t0: g.time, t1: g.time };
+    }
     const c = sceneApi(my, h, verb, lines, {});
     c.kind = kind;
     stage.current = c;
@@ -485,7 +506,10 @@ export function createStage(g) {
       } else return rec;
     }
     rec.t1 = g.time;
-    if (my === sceneId) await end(c);
+    if (my === sceneId) {
+      await end(c);
+      if (c.sharedSeat) g.habits.say(learning.first);
+    }
     return rec;
   };
 
@@ -497,7 +521,8 @@ export function createStage(g) {
     stage.busy = true;
     g.setMode('convo');
     g.examining = true;
-    ui.hideHint();
+    ui.bubbles.clear();
+    ui.gateHint(false);
     g.input.clear();
     P.cancelTask();
     if (!unprompted) cam.push = 1;

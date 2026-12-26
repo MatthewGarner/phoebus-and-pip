@@ -204,7 +204,7 @@ export function createPortrait() {
   scene.add(quilt, sun, sun.target, rim, new THREE.HemisphereLight(0xd3e6ff, 0xdeb4ad, 1.04));
 
   const local = { scene, world: {heightAt:floor} };
-  const models = new Map();
+  const models = new WeakMap();
   // A few pollen grains in the sunbeam. Depth-test against the actual
   // portrait so a drifting fleck never passes over either cat's eyes.
   const particles = new THREE.BufferGeometry();
@@ -329,10 +329,9 @@ export function createPortrait() {
     }
     source = cat;
     owner = cat.root.parent;
-    if (!models.has(cat)) models.set(cat,new CatActor(local,null,{navKey:cat.navKey,portraitOf:cat}));
-    actor = models.get(cat);
+    if (!models.has(cat.rig)) models.set(cat.rig,new CatActor(local,null,{navKey:cat.navKey,portraitOf:cat}));
+    actor = models.get(cat.rig);
     actor.bodyScale = cat.bodyScale;
-    actor.anim.eyeSize = cat.anim.eyeSize;
     scene.add(actor.root);
     showGroom(actor.rig,true);
     actor.anim.reset();
@@ -357,4 +356,3 @@ export function createPortrait() {
   }
   return { scene, camera, pose, setView, leave, seat, get height(){return centre.y;} };
 }
-

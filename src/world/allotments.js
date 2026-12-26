@@ -77,6 +77,27 @@ function groundTexture() {
     bed(A.herb.x, A.herb.z, A.herb.hw, A.herb.hd, 'rgb(96,70,48)');
     bed(A.compost.x, A.compost.z, A.compost.hw + 0.4, A.compost.hd + 0.4, 'rgb(74,54,38)');
     bed(A.strawberry.x, A.strawberry.z, A.strawberry.hw, A.strawberry.hd, 'rgb(84,60,42)');
+    // Bake the worn track, furrows and soft contact under the planting.
+    // The ground map is shared by the view through the garden gate.
+    const pool = (x,z,w,d,colour) => {
+      g.save();
+      g.translate(X(x),Z(z));
+      g.scale(w*sx,d*sz);
+      const wash = g.createRadialGradient(0,0,.22,0,0,1);
+      wash.addColorStop(0,colour);
+      wash.addColorStop(1,'transparent');
+      g.fillStyle = wash;
+      g.fillRect(-1,-1,2,2);
+      g.restore();
+    };
+    for (const row of A.cabbageRows)
+      for (let z=row.z0;z<=row.z1;z+=.49) pool(row.x,z,.56,.44,'#1b2226bc');
+    for (const p of [...A.beans,A.shed,A.greenhouse,A.strawberry,A.tank,A.henHouse,A.beehive])
+      pool(p.x,p.z,(p.hw||.6)*1.82,(p.hd||.6)*1.83,'#221e2494');
+    for (let z=13;z<37;z+=1.3) {
+      pool(1.8+.17*Math.sin(z),z,.96,1.86,'#f0c7895a');
+      for (const s of [-1,1]) pool(s*6.94,z,1.57,2.16,'#143d3777');
+    }
     // wear: footprints of pebbles, tufts of grass at the path edges, scratches in the hen run
     for (let i = 0; i < 700; i++) {
       const p = A.paths[Math.floor(r() * A.paths.length)];
@@ -233,6 +254,14 @@ export function buildAllotments(scene, game, portrait) {
   ground.position.set(0, 0, 24.2);
   ground.receiveShadow = true;
   add(ground);
+  // Looking through the gateway from the lawn, keep the horizon and
+  // landmarks when the detailed plots (including hens and bees) sleep.
+  const far = out.distant = new THREE.Group();
+  far.visible = false;
+  far.name = 'decor';
+  scene.add(far);
+  far.add(ground.clone());
+  far.add(distantPlots());
 
   // ---------- the cabbage plot: 39 in three rows, plus one rogue by the path ----------
   const cabbages = [];
@@ -995,14 +1024,24 @@ function buildShed(root, occluders, updaters, out) {
   for (const x of [dl, dr]) b.box(0.07, 1.78, 0.09, 0xefe6cf, [x, 0.99, z0 - 0.01]);
   b.rbox(1.3, 0.1, 0.5, 0xb7ad98, [D.x, 0.05, z0 - 0.38], undefined, undefined, 0.03);
   // the pent roof: a sheet of corrugated tin, higher at the back (north), overhanging at the front
-  const roofTilt = 0.16;
+  const roofTilt = -.1;
   const rl = S.hd * 2 + 0.5;
-  b.box(S.hw * 2 + 0.34, 0.06, rl, 0x8d9aa5, [S.x, h + 0.06, S.z - 0.02], [roofTilt, 0, 0]);
+  b.box(S.hw * 2 + 0.34, 0.06, rl, 0x8d9aa5, [S.x, h + .164, S.z - 0.02], [roofTilt, 0, 0]);
   for (let i = 0; i < 14; i++) {
     const x = x0 - 0.12 + (i / 13) * (S.hw * 2 + 0.24);
-    b.box(0.045, 0.045, rl, 0xa6b3bd, [x, h + 0.1, S.z - 0.02], [roofTilt, 0, 0]);
+    b.box(0.045, 0.045, rl, 0xa6b3bd, [x, h + .205, S.z - 0.02], [roofTilt, 0, 0]);
   }
-  b.box(S.hw * 2 + 0.36, 0.08, 0.06, 0x6f4f33, [S.x, h - 0.02, z0 - 0.28]); // fascia
+  // Follow the roof pitch so there is no daylight between tin and walls.
+  b.box(S.hw*2+.36,.13,.075,0x543c31,[S.x,h+.037,z0-.265]);
+  for (const x of [x0,x1]) b.box(.07,.213,2*1.03,0x755238,[x,h+.008,S.z],[-.1,0,0]);
+  b.box(S.hw*2+.1,.067,.083,0xc08253,[S.x,h-.01,z0-.041]);
+  b.box(x1-dr,.059,.18,0xebc68d,[wx,.957,z0-.06]);
+  b.box(.031,.55,.04,0xf3dab1,[wx,1.3,z0-.039]);
+  b.box(x1-dr,.036,.04,0xf3dab1,[wx,1.3,z0-.041]);
+  for (let j=0;j<5;j++) {
+    const x=x0+.14+j*.51;
+    b.add(unit.sphereTiny,0xbe915c,[x,h+.034,z0-.306],undefined,[.018,.018,.01]);
+  }
   // the interior: floor boards, a back shelf, things on it
   b.box(S.hw * 2 - 0.1, 0.06, S.hd * 2 - 0.1, 0xc4a06c, [S.x, 0.1, S.z]);
   b.box(S.hw * 2 - 0.12, 1.9, 0.04, 0x7c5a3a, [S.x, 1.05, z1 - 0.08]); // dark inner back wall
@@ -1083,6 +1122,34 @@ function buildShed(root, occluders, updaters, out) {
 }
 
 // ---------------------------------------------------------------------------------------------------------------
+function distantPlots() {
+  const b = new GeoBatch();
+  const g = A.greenhouse, s = A.shed;
+  const leaf = new THREE.IcosahedronGeometry(1,0);
+  for (const row of A.cabbageRows)
+    for(let z=row.z0; z<=row.z1; z+=.52)
+      b.add(leaf,0x75a657,[row.x,.22,z],undefined,[.4,.32,.38]);
+  for (const {x,z} of A.beans) {
+    for (const n of [-1,1]) b.box(.044,2.11,.044,0xc7925a,[x+n*.22,.99,z],[0,0,n*.25]);
+    for (let j=0;j<7;j++) b.add(leaf,0x6a9b56,[x+.19*Math.sin(j*3),.3+j*.22,z],undefined,[.29,.22,.29]);
+  }
+  b.box(2*g.hw,g.h,2*g.hd,0x80a8ad,[g.x,g.h/2,g.z]);
+  for(const i of [-1,1]) {
+    b.box(2.59,.072,2*g.hd+.2,0xb0c8bc,[g.x+i*g.hw/2,g.h+.47,g.z],[0,0,-i*.42]);
+    b.box(2.39,.96,.04,0x88aaa9,[g.x+i*g.hw/2,g.h+.16,g.z-g.hd+.04],[0,0,-i*.36]);
+  }
+  for (let j=-3;j<=3;j++) b.box(.06,g.h,.05,0xe0e2bd,[g.x+j*.71,g.h/2,g.z-g.hd-.02]);
+  b.box(g.hw*2,.1,.1,0xe0e2bd,[g.x,g.h,g.z-g.hd-.02]);
+  b.box(2*s.hw,s.h,2*s.hd,0xa47c50,[s.x,s.h/2,s.z]);
+  b.box(2*s.hw+.34,.08,2*s.hd+.5,0x738291,[s.x,s.h+.164,s.z],[-.1,0,0]);
+  for (let j=0;j<24;j++) {
+    const x = j%2 ? -8.48 : 8.48;
+    b.add(unit.sphereLo,0x53835a,[x,.84,13+j],undefined,[1.49,1.14,1.43]);
+  }
+  const mesh = meshOf(b,lambert(),{name:'decor',cast:false});
+  return mesh;
+}
+
 function buildEdges(root, out) {
   const mat = lambert();
   const b = new GeoBatch();

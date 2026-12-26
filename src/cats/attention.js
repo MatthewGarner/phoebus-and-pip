@@ -17,6 +17,7 @@ export class Attention {
     this.lineAt = -100;
     this.question = this.saying = this.hearing = false;
     this.dest = null;
+    this.travel = 0;
   }
 
   line(cat, line, cps, time) {
@@ -183,6 +184,27 @@ export class Attention {
       ear = side * beat(u, 1.22, 1.39, 1.53, 2.15);
       tail = -side * beat(u, 1.78, 2.25, 2.43, 3.28);
       focus = 0.48 * peek;
+    }
+    // On a shared walk Pip checks his face, then looks ahead again.
+    // The nearer ear leads the glance. Phoebus listens back for her
+    // without twisting his neck round when she is well behind him.
+    const walking = available && free && !cat.lookTarget && !a.daydream &&
+      !cat.supportY && cat.speed>.65 && cat.mode==='stand';
+    this.travel = walking ? this.travel+dt : 0;
+    if (walking) {
+      const hurry = smoothstep(2.8,4.4,cat.speed);
+      const u = this.travel % (pip ? 3.7 : 5.3);
+      const angle = angDiff(cat.heading,Math.atan2(dx,dz));
+      const nearby = together ? smoothstep(2.7,1.25,Math.hypot(dx,dz)) : 0;
+      const glance = nearby*beat(u,.38,.65,.86,1.23)*(1-.72*hurry);
+      const visible = 1-smoothstep(1.62,2.23,Math.abs(angle));
+      const interest = glance*visible*(pip ? 1 : .42);
+      turn += clamp(angle,-.78,.78)*interest;
+      roll -= .094*side*interest;
+      pitch += (pip ? -.26 : .14)*interest - (pip ? .093 : .047);
+      lift += .105*interest;
+      ear += .72*side*nearby*beat(u,.19,.34,.57,.94);
+      focus += .31+.32*interest;
     }
     const dream = a.daydream;
     if (dream) {

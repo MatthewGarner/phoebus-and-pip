@@ -1,7 +1,6 @@
 import * as THREE from 'three';
 import * as story from '../story/winter.js';
 import * as tenderStory from '../story/tender.js';
-import * as summerPlay from '../story/summerPlay.js';
 import { state, leadingStyle } from './state.js';
 import { LAYOUT as L } from '../world/layout.js';
 import { snd } from './sound.js';
@@ -9,7 +8,6 @@ import { angDiff } from '../util/geo.js';
 import { foundMoment, tallyText } from './register.js';
 import { SOLIDS } from './volumes.js';
 import { SPOT_IDS } from './hotspotsWinter.js';
-import { testedCount } from './scriptsWinter.js';
 import { createWinterB } from './winterB.js';
 
 const hold = () => new Promise(() => {});
@@ -24,7 +22,8 @@ export const SPOT_AT = {
   underShed: { x: W.underShed.x + 0.55, z: L.shed.z - L.shed.hd - 1.25, area: 'garden' },
   behindButt: { x: W.behindButt.x - 2.0, z: W.behindButt.z + 1.5, area: 'garden' },
   greenhouse: { x: A.ghDoor.x + 1.6, z: A.ghDoor.z - 1.3, area: 'allot' },
-  compostHeap: { x: C.x + C.hw + 1.7, z: C.z - 1.6, area: 'allot' },
+  // Close enough for the thawed patch and steam to enter a portrait view.
+  compostHeap: { x: C.x + C.hw + .72, z: C.z - .86, area: 'allot' },
 };
 /** the claim at the heap: where everyone is (stage B starts from here) */
 export const HEAP = {
@@ -979,14 +978,18 @@ export function createChapter(g) {
     state.beat = '3 spots';
     takeControl();
     if (startBeat === 3) await W0(g.wait(0.6));
-    g.tender.twoShot({ dist: 2.3, up: 0.3, snap: true });
-    cam.insertHold = g.time + 0.12;
+    // Both cats are alongside the bench. Looking over the garden fence
+    // puts the lens inside its hedge and the bench between their faces.
+    const x = (phoebus.pos.x + pip.pos.x)*.5, z = (phoebus.pos.z + pip.pos.z)*.5;
+    shot([x+3.55,1.86,z+.68], [x,.76,z], () => [phoebus,pip]);
     await playLines(W0, story.spots.intro, {
       0: async () => {
-        pip.faceToward(phoebus.pos.x, phoebus.pos.z);
+        // Open their shoulders toward the lawn. A full turn makes their
+        // muzzles overlap in projection before she finishes her question.
+        pip.face(.9);
         pip.lookAtPoint(phoebus.pos.x, phoebus.pos.z, -0.15);
         pip.express('proud');
-        phoebus.faceToward(pip.pos.x, pip.pos.z);
+        phoebus.face(PI-.9);
         await g.wait(0.6);
       },
       1: async () => {
@@ -998,13 +1001,19 @@ export function createChapter(g) {
       },
     });
     dlg.hide();
-    // (the clue, the Register open at the compost heap, waits until he has tried somewhere that is not it: see below)
     giveControl();
     g.winterHunt = true;
     state.beat = '3 hunt';
-    hintFor(story.hints.spots, null, '');
     g.chatterOk = true;
-    // she leads toward the nearest place he has not tried yet (in whichever part of the map it is)
+    // The archive can outlive a replay. Pip only leads from memory if she
+    // actually watched him sit there on this trip through Summer.
+    const summer = g.save.data?.chapters.summer;
+    const note = summer?.register?.compostHeap;
+    const remembers = !!summer?.sits?.compostHeap;
+    state.flags.warmTrail = false;
+    g.allot.steam.level = 1.15;
+    const prompt = note ? story.hints.register : story.hints.spots;
+    hintFor(prompt, null, '');
     const nextSpot = () => {
       let best = null;
       let bd = 1e9;
@@ -1019,48 +1028,22 @@ export function createChapter(g) {
       }
       return best;
     };
-    // the first place tested that is not the heap: the Register opens by itself, to the summer, to the page he once wrote about a
-    // compost heap (the heap highlighted). A player who goes straight to the heap never needs it, and never sees it.
     g.huntWrong = SPOT_IDS.filter((id) => id !== 'compostHeap' && (state.flags.searched || {})[id]).length;
-    let clueShown = false;
-    for (;;) {
-      await whenFree(W0, () => {
-        leadToward(nextSpot());
-        return !!state.flags.claimed || (!clueShown && g.huntWrong > 0);
-      });
-      if (state.flags.claimed) break;
-      clueShown = true;
-      takeControl();
-      await W0(g.wait(0.4));
-      // (his thought first: he keeps records; then the book opens by itself at the heap's row)
-      if (story.spots.clue) {
-        await playLines(W0, story.spots.clue, {
-          0: async () => {
-            phoebus.express('stunned');
-            phoebus.look(0, -0.3);
-            await g.wait(0.9);
-            phoebus.express('proud');
-          },
-        });
-        dlg.hide();
-        phoebus.look(0, 0);
-      }
-      await W0(registerClue());
-      giveControl();
-      restoreHint();
-    }
+    // Meow at Pip to ask for help, or pause and she'll start looking too.
+    // Neither a cold sit nor stopping to read should interrupt the hunt.
+    pipAI.idleT = 0;
+    await whenFree(W0, () => {
+      if (state.flags.claimed) return true;
+      if (g.huntWrong || (!g.input.order && !g.verbs.isOpen && pipAI.idleT > 10)) state.flags.warmTrail = true;
+      const guide = remembers || state.flags.warmTrail;
+      leadToward(guide ? SPOT_AT.compostHeap : nextSpot());
+      const hint = guide && g.area === 'allot' ? story.hints.steam
+        : state.flags.warmTrail ? story.hints.fence : prompt;
+      if (currentHint.hint !== hint) hintFor(hint, null, '');
+      else ui.setHint(hint);
+      return false;
+    });
     g.winterHunt = false;
-  }
-
-  /** the Register's own clue: Volume Two, Summer, the compost heap, written in his own paw */
-  async function registerClue() {
-    const book = ui.book;
-    const saved = g.save.data && g.save.data.chapters && g.save.data.chapters.summer;
-    const found = { ...((saved && saved.register) || {}), compostHeap: true };
-    book.showOther({ register: summerPlay.register, things: summerPlay.things, registerRemarks: summerPlay.registerRemarks }, found, 'compostHeap');
-    await g.wait(4.2);
-    book.close();
-    await g.wait(0.5);
   }
 
   // ====================================================================================================================

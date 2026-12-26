@@ -1,3 +1,4 @@
+import { learning } from '../story/learning.js';
 import * as story from '../story/spring.js';
 import { state, recordChoice, leadingStyle } from './state.js';
 import { LAYOUT as L } from '../world/layout.js';
@@ -80,7 +81,7 @@ export function createChapter(g) {
       pip.root.updateMatrixWorld(true);
       catSpheres(phoebus, sp1);
       catSpheres(pip, sp2);
-      const h1 = sp1.find((s) => s.kind === 'head');
+      const h1 = sp1.find((s) => s.kind === 'muzzle');
       const h2 = sp2.find((s) => s.kind === 'head');
       const dx = h2.x - h1.x;
       const dz = h2.z - h1.z;
@@ -118,6 +119,7 @@ export function createChapter(g) {
     for (let i = 0; i < lines.length; i++) {
       if (hooks[i]) pending.push(Promise.resolve(hooks[i]()));
       await W(dlg.show(lines[i]));
+      if (lines[i].visual) await settle(W);
     }
   }
 
@@ -309,13 +311,18 @@ export function createChapter(g) {
           g.ui.refreshBook();
           return run(sv.beat, { title: false, resume: true });
         }
-        if (choice === 'new') g.save.clear();
+        if (choice === 'new') {
+          g.save.clear();
+          state.register = {};
+          ui.refreshBook();
+        }
         else if (choice && choice.chapter) {
           if (choice.chapter !== 'spring') {
             g.startChapter(choice.chapter); // (picked from the chapter list: that chapter's own script runs, with the saved tally)
             return;
           }
-          g.openChapter(choice.chapter);
+          g.startChapter('spring');
+          return;
         }
       } else ui.fade(0, 1400);
       state.beat = 'opening';
@@ -417,7 +424,9 @@ export function createChapter(g) {
     // ---- 2. water butt ----
     if (startBeat <= 2) {
       g.save.beat(2);
-      setBeat('2 waterbutt', 'Go to the water butt', L.troughMark, 'Water');
+      const invite = !g.habits.lesson('seat');
+      setBeat('2 waterbutt', invite ? learning.seat : 'Go to the water butt', L.troughMark, 'Water');
+      if (invite) goal.defer(10, 'Go to the water butt', () => g.habits.lesson('seat'), L.bench);
       await W(g.waitFor(() => g.mode === 'play' && near(phoebus, L.troughMark.x, L.troughMark.z) < 1.4));
       const T = L.trough;
       await converse(W, 'waterbutt', {
@@ -523,7 +532,10 @@ export function createChapter(g) {
           phoebus.anim.listen = 1;
           // frightened, she bolts in between his front legs and looks out from there
           await W(g.wait(0.5));
-          await T().hide(5.5);
+          // Cancelling a walk resolves goTo. Guard the approach too,
+          // so a previous sprinkler scene cannot take back the camera
+          // after the player restarts a chapter mid-stride.
+          await W(T().hide(5.5,W));
           pip.express('startled');
           // close and low, from in front of him: her face looking out from under his chin
           {
@@ -545,7 +557,7 @@ export function createChapter(g) {
             pip.express('worried');
             // she comes out, beside him
             cam.clearShot();
-            await T().unhide(-1, 1.4);
+            await W(T().unhide(-1,1.4,W));
             pip.anim.listen = 0;
           },
         },
@@ -573,10 +585,31 @@ export function createChapter(g) {
       const route = state.route;
       let hoseSeen = false;
       setBeat('3b sprinkler-' + route, ROUTE_HINT[route], route === 'around' ? L.aroundPath[0] : L.farMark, route === 'around' ? 'This way' : 'Across');
+      // Pip follows the pulse with his eyes. The player's chosen route
+      // remains available, including the long way round.
+      goal.defer(8);
+      const hose = g.props.hose;
+      const started = g.time;
+      let noticed = false;
       let wp = 0;
       let stuckSince = 0;
       await W(
         g.waitFor(() => {
+          if (g.mode === 'play' && sprinkler.on && !hoseSeen && !ui.book.isOpen) {
+            const phase = ((g.time - started) % 2.8) / 2.8;
+            hose.bulgeAt = Math.round(54 + phase * (hose.N - 54));
+            hose.bulge = .72 * Math.sin(phase * Math.PI);
+            if (!noticed && phase > .4 && !g.input.order && !g.verbs.isOpen) {
+              noticed = true;
+              const q = hose.samples[hose.nearest(pip.pos.x, pip.pos.z)];
+              pip.lookAtPoint(q.x, q.z, .42);
+              pip.anim.tailFlick = .75;
+              if (Math.hypot(pip.pos.x - q.x, pip.pos.z - q.z) < .85 && !pip.anim.busy) pip.play('pat', { dur: .7 });
+              g.habits.say(learning.hose);
+              const target = pip.lookTarget;
+              g.wait(1.35).then(() => { if (pip.lookTarget === target && g.mode === 'play') pip.look(); });
+            }
+          }
           if (state.route === 'hose' && !hoseSeen) {
             // the player sat on the hose: the sprinkler has stopped, everyone crosses freely
             hoseSeen = true;
@@ -604,6 +637,7 @@ export function createChapter(g) {
           return done;
         })
       );
+      hose.bulge = 0;
       sprinkler.stop();
       ui.hideHint();
       goal.set(null);
@@ -699,20 +733,20 @@ export function createChapter(g) {
       });
       pip.mode = 'stand';
       g.learnArt('bath');
-      // the Bath lesson: the player shows her, with the Bath on himself (three rounds; never required)
-      state.flags.bathLesson = true;
-      state.flags.bathRound = state.flags.bathRound || 0;
+
       exitConvo();
       resumeFollow(leadingStyle());
     }
 
     // ---- 5. sunbeam ----
     if (startBeat <= 5) {
+      state.flags.bathLesson = !!state.arts.bath && !g.habits.lesson('bath');
       g.save.beat(5);
       const F = L.flagstone;
       const lessonHint = tender.toys.bathLesson.hint;
       const lessonOn = () => g.tender.bathLessonOn && g.tender.bathLessonOn();
       setBeat('5 sunbeam', lessonOn() ? lessonHint : 'The sunbeam is by the shed', L.sunMark, 'Sunbeam');
+      if (lessonOn()) goal.defer(8, 'The sunbeam is by the shed', () => !lessonOn());
       let hinted = lessonOn();
       await W(
         g.waitFor(() => {

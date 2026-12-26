@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { lambert, mulberry } from '../util/geo.js';
-import { shadowGrid } from './shadow.js';
+import { projectedRadius, shadowGrid } from './shadow.js';
 
 // Each hair lies along +v: low at its root, high at its tip, with later hairs
 // overlapping earlier ones like shingles. r = height, g = per-hair tone,
@@ -59,6 +59,8 @@ export function coatMaterial(radius = 0.25, part = 'limb', turns = 4, pale = fal
   mat.userData.coat = true;
   mat.userData.radius = radius;
   mat.userData.headShade = { value: new THREE.Vector4(0,0,0,0) };
+  mat.userData.gardenShade = { value: new THREE.Vector4() };
+  mat.userData.floorY = { value: 0 };
   if (part === 'body' || part === 'face')
     mat.userData.touch = { centre: { value: new THREE.Vector4() }, brush: { value: new THREE.Vector3() } };
   if (part === 'body') mat.userData.comb = { value: new THREE.Vector2() };
@@ -66,13 +68,16 @@ export function coatMaterial(radius = 0.25, part = 'limb', turns = 4, pale = fal
   mat.onBeforeCompile = (sh) => {
     Object.assign(sh.uniforms, { furMap: { value: tile }, radius: { value: radius }, turns: { value: turns }, layers: { value: 0 } });
     sh.uniforms.headShade = mat.userData.headShade;
+    sh.uniforms.gardenShade = mat.userData.gardenShade;
+    sh.uniforms.floorY = mat.userData.floorY;
     if (ink) { sh.uniforms.black = { value: ink[0] }; sh.uniforms.white = { value: ink[1] }; }
     if (touch) { sh.uniforms.contact = touch.centre; sh.uniforms.drag = touch.brush; }
     if (part === 'body') sh.uniforms.combAt = mat.userData.comb;
     sh.vertexShader = `invariant gl_Position; attribute vec4 furAt; uniform float radius, layers; varying vec4 vFur; varying float vLayer, vStroke;
       attribute vec3 flowAt; varying vec3 vFlow; ${part === 'body' ? 'attribute vec3 flowSit;' : ''}
       varying vec2 vAmbient;
-      uniform vec4 headShade;
+      uniform vec4 headShade, gardenShade;
+      uniform float floorY;
       ${part === 'shaft' ? 'attribute vec4 mantleAt; varying vec4 vMantle;' : ''}
       ${touch ? 'uniform vec4 contact; uniform vec3 drag;' : ''} ${part === 'body' ? 'uniform vec2 combAt;' : ''}
     ` + sh.vertexShader
@@ -103,6 +108,17 @@ export function coatMaterial(radius = 0.25, part = 'limb', turns = 4, pale = fal
           vAmbient.x *= .55+.45*smoothstep(.03,.94,world.y*headShade.w);
           // Amber grazing light above cool, open shade.
           vAmbient.y = smoothstep(-1.27,1.13,delta.y+.37*delta.x);
+        } else if (gardenShade.w>0.) {
+          // The lawn occludes the underside of the coat. Carry a
+          // smaller moving shadow under the chin, even in open shade.
+          vec3 world = (modelMatrix*vec4(transformed,1.)).xyz;
+          vec3 delta = (world-gardenShade.xyz)*gardenShade.w;
+          float above = (world.y-floorY)*gardenShade.w;
+          vAmbient.x = .5+.5*smoothstep(.01,.83,above);
+          ${part==='body' || part==='shaft' ? `
+          float jaw = 1.-smoothstep(.81,1.84,length(delta));
+          vAmbient.x *= 1.-.52*jaw;` : ''}
+          vAmbient.y = .74*smoothstep(-1.8,.56,delta.y)*smoothstep(0.,.92,above);
         }
         ${touch ? `if (drag.z > .001) {
           vec2 delta = (gl_Position.xy/gl_Position.w - contact.xy)*contact.zw;
@@ -190,7 +206,11 @@ export function coatMaterial(radius = 0.25, part = 'limb', turns = 4, pale = fal
           #ifdef STRAND
           scatter += vec3(.039,.041,.045)*(.48+.88*hair.g);
           #endif
-          outgoingLight += furry*(glint*sheen*facing*depth + sun*scatter*through*reach);
+          // Soft sky reflection on the guard hairs defines a dark
+          // shoulder even when the cat walks away from the light.
+          float silver = pow(1.-clamp(dot(normal,eye),0.,1.), 3.) * (.32+.68*facing);
+          outgoingLight += furry*(glint*sheen*facing*depth + sun*scatter*through*reach
+            + vec3(.016,.021,.03)*glint*silver*(1.-pale)*reach);
         }
         #endif
         outgoingLight *= vAmbient.x;
@@ -236,7 +256,54 @@ export const coat = {
   },
 };
 
-const place = new THREE.Vector3(), view = new THREE.Vector2();
+// Decimating two grids independently leaves dark crescents around
+// shoulders and haunches. Keep every edge of the sewn ring, fanning
+// the coarser interior triangles out to meet it on either side.
+function sewnGrid(grid, step) {
+  const { rows, cols, at, opening, cuts, legs } = grid;
+  const axis = (n, breaks=[]) => {
+    const marks = [...new Set([0,...breaks,n])].sort((a,b)=>a-b);
+    const points = [0];
+    for (let i=1;i<marks.length;i++) {
+      const span = marks[i]-marks[i-1], count = Math.max(1,Math.round(span/step));
+      for (let t=1;t<=count;t++) points.push(marks[i-1]+Math.round(span*t/count));
+    }
+    return points;
+  };
+  const u=axis(rows,cuts?.[0]), v=axis(cols,cuts?.[1]);
+  const out=[];
+  for (let k=0;k<(legs??1);k++) {
+    const point=(x,y)=>at(x,y%cols,k);
+    for (let i=1;i<u.length;i++) for (let j=1;j<v.length;j++) {
+      const a=u[i-1], b=u[i], c=v[j-1], d=v[j];
+      const x=(a+b)/2, y=(c+d)/2;
+      if (opening?.(x,y)) continue;
+      const ac=point(a,c), ad=point(a,d), bc=point(b,c), bd=point(b,d);
+      if (legs) {
+        out.push(ac,ad,bc);
+        if (b===rows) for (let t=c;t<d;t++) out.push(ad,point(b,t+1),point(b,t));
+        else out.push(ad,bd,bc);
+      } else if (opening(a-.5,y) || opening(b+.5,y)) {
+        const left = opening(a-.5,y);
+        for (let t=c;t<d;t++) {
+          if (left) out.push(point(a,t),bc,point(a,t+1));
+          else out.push(ad,point(b,t),point(b,t+1));
+        }
+        if (left) out.push(ad,bc,bd);
+        else out.push(ac,bc,ad);
+      } else if (opening(x,c-.5) || opening(x,d+.5)) {
+        const low = opening(x,c-.5);
+        for (let t=a;t<b;t++) {
+          if (low) out.push(point(t,c),point(t+1,c),ad);
+          else out.push(point(t,d),bc,point(t+1,d));
+        }
+        if (low) out.push(ad,bc,bd);
+        else out.push(ac,bc,ad);
+      } else out.push(ac,bc,ad,ad,bc,bd);
+    }
+  }
+  return out;
+}
 
 /**
  * Concentric copies of the skin in one instanced draw, outermost first so the tips hide the roots before those are shaded.
@@ -251,13 +318,17 @@ export function grow(mesh, vertices, grid, most) {
   for (const [k, a] of Object.entries(src.attributes)) g.setAttribute(k, a.count===vertices ? a : cut(a));
   for (const [k, list] of Object.entries(src.morphAttributes)) g.morphAttributes[k] = list.map(cut);
   const lattice = (n) => {
+    if (n>1 && grid.anchor) return sewnGrid(grid,n);
     const out = [];
     for (let k = 0; k < (grid.legs ?? 1); k++)
       shadowGrid(grid.rows, grid.cols, Math.max(6, Math.round(grid.rows / n)), Math.max(8, Math.round(grid.cols / n)), (i, j) => grid.at(i, j, k), grid.reverse, out, grid.opening);
     return out;
   };
-  const near = lattice(grid.fine ?? 2), far = lattice(4);
-  g.setIndex([...near, ...far]);
+  // The full sleeve and mantle have 15,000 triangles between them.
+  // Repeating that surface in both passes at walking distance cost
+  // more than the garden itself. Reserve it for a true close-up.
+  const near = lattice(grid.fine ?? 2), mid = lattice(3), far = lattice(4);
+  g.setIndex([...far, ...mid, ...near]);
   g.boundingSphere = src.boundingSphere;
   let deepest = 0;
   const len = g.attributes.furAt;
@@ -297,14 +368,21 @@ export function grow(mesh, vertices, grid, most) {
   shade.renderOrder = -1;
   shell.add(shade);
   const { radius } = base.userData;
+  let detail = 0;
   shell.onBeforeRender = (renderer, scene, camera) => {
-    const e = shell.matrixWorld.elements;
-    const away = place.setFromMatrixPosition(shell.matrixWorld).applyMatrix4(camera.matrixWorldInverse).z;
-    const pixels = .5 * renderer.getDrawingBufferSize(view).y * camera.projectionMatrix.elements[5] * Math.hypot(e[4], e[5], e[6]) * radius /
-      (camera.isPerspectiveCamera ? Math.max(.1, -away) : 1);
-    const close = pixels > 70;
-    g.instanceCount = layers.value = Math.round(Math.max(3, Math.min(most, deepest * pixels * .5) * coat.quality));
-    g.setDrawRange(close ? 0 : near.length, close ? near.length : far.length);
+    const pixels = projectedRadius(grid.anchor??shell,radius,renderer,camera);
+    const size = pixels * Math.sqrt(coat.quality);
+    // Overlap the thresholds so breathing does not toggle tessellation.
+    const full = grid.fine === 1 ? 215 : 144;
+    const portrait = base.userData.headShade.value.w>0;
+    detail = portrait || size > full*(detail===2 ? .86 : 1) ? 2 : size > (detail ? 79 : 92) ? 1 : 0;
+    const limit = detail===2 ? most : detail ? 8 : 6;
+    const depth = grid.anchor ? .33 : deepest;
+    g.instanceCount = layers.value = portrait ? Math.round(Math.max(3,Math.min(most,deepest*pixels*.5)*coat.quality)) :
+      Math.round(Math.max(2,Math.min(limit,depth*pixels*.48)*coat.quality));
+    if (detail===2) g.setDrawRange(far.length+mid.length,near.length);
+    else if (detail) g.setDrawRange(far.length,mid.length);
+    else g.setDrawRange(0,far.length);
     shell.material.uniformsNeedUpdate = shade.material.uniformsNeedUpdate = true;
   };
   return shell;

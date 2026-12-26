@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { lambert, mulberry, smoothstep } from '../util/geo.js';
 import { coat } from './fur.js';
+import { projectedRadius } from './shadow.js';
 
 // A close-up layer of fine, curved guard hairs. A single five-vertex
 // ribbon is instanced over the skin. Each root stores barycentric samples
@@ -89,6 +90,7 @@ function plant(mesh, count, face) {
 
 const inputs = `
   uniform vec4 shape;
+  uniform float strandWidth;
   attribute vec3 rootAt, variation;
   attribute vec4 bend0, bend1, bend2, tilt0, tilt1, tilt2;
   vec3 deform(vec4 a,vec4 b,vec4 c) {
@@ -118,19 +120,24 @@ const project = `
   vec2 axis = dir.xy + dir.z*mvPosition.xy/max(.01,-mvPosition.z);
   axis += vStroke*drag.xy*unit*.61;
   vec2 across = normalize(vec2(axis.y,-axis.x)+vec2(.000001));
-  mvPosition.xy += unit*radius*(.0014+.0019*variation.z)*position.x*across;
+  mvPosition.xy += unit*radius*strandWidth*(.0014+.0019*variation.z)*position.x*across;
   gl_Position = projectionMatrix*mvPosition;
 `;
 
-function makeGroom(mesh, face) {
+function makeGroom(mesh, face, garden = false) {
   const base = mesh.material, shape = new THREE.Vector4();
-  const count = face ? 28000 : 30000;
+  const strandWidth = {value:1};
+  const count = garden ? (face ? 3200 : 5888) : (face ? 28000 : 30000);
   const g = plant(mesh,count,face);
   const mat = lambert();
+  // Keep the garden's paint pass off the ribbons. Both shaders
+  // define their own pigment and the strand already follows the coat.
+  mat.userData.coat = true;
   mat.color = base.color;
   mat.onBeforeCompile = (sh,renderer) => {
     base.onBeforeCompile(sh,renderer);
     sh.uniforms.shape = {value:shape};
+    sh.uniforms.strandWidth = strandWidth;
     sh.vertexShader = '#define STRAND\n'+inputs+sh.vertexShader
       .replace('#include <beginnormal_vertex>',`#include <beginnormal_vertex>
         objectNormal += deform(tilt0,tilt1,tilt2);`)
@@ -147,21 +154,52 @@ function makeGroom(mesh, face) {
   const layer = new THREE.Mesh(g,mat);
   layer.name = 'groom';
   layer.raycast = ()=>{};
-  layer.frustumCulled = false;
+  layer.frustumCulled = garden;
+  if (garden) g.boundingSphere = new THREE.Sphere(new THREE.Vector3(),base.userData.radius*(face ? 2 : 6));
   layer.receiveShadow = true;
   layer.renderOrder = 1;
-  layer.onBeforeRender = () => {
+  layer.onBeforeRender = (renderer,scene,camera) => {
     shape.fromArray(mesh.morphTargetInfluences);
-    g.instanceCount = 4*Math.floor(count*coat.quality/4);
+    let density = coat.quality;
+    if (garden) {
+      // A stable prefix of the same seeded clusters: new hairs appear
+      // between existing ones as the cat approaches, never in their place.
+      const px = projectedRadius(mesh,base.userData.radius,renderer,camera);
+      const area = Math.min(1,px*px/9409);
+      density *= area*smoothstep(14,36,px)*smoothstep(.32,.81,coat.quality);
+      strandWidth.value = 1+1.45*smoothstep(150,35,px);
+    }
+    g.instanceCount = 4*Math.floor(count*density/4);
   };
   mesh.add(layer);
   return layer;
 }
 
-// Generate only for cats the player has actually visited in portrait.
+// The roaming actors own a small, bounded set of guard hairs. Allocate
+// the full portrait buffers only when the player visits that cat.
+export function gardenGroom(rig) {
+  for (const mesh of [rig.headMesh,rig.body])
+    mesh.userData.outdoor = makeGroom(mesh,mesh===rig.headMesh,true);
+
+  // Record ownership before story props are attached to the face.
+  // The cornea grid is shared by both cats, as are the shader textures.
+  rig.resources = new Set();
+  rig.tilt.traverse(o => {
+    if (!o.isMesh) return;
+    if (!rig.eyes.some(eye => eye.ball === o)) rig.resources.add(o.geometry);
+    rig.resources.add(o.material);
+    if (o.skeleton) rig.resources.add(o.skeleton);
+  });
+}
+
 export function showGroom(rig,visible) {
   for(const mesh of [rig.headMesh,rig.body]) {
-    if (visible && !mesh.userData.groom) mesh.userData.groom = makeGroom(mesh,mesh===rig.headMesh);
+    if (mesh.userData.outdoor) mesh.userData.outdoor.visible = !visible;
+    if (visible && !mesh.userData.groom) {
+      const groom = mesh.userData.groom = makeGroom(mesh,mesh===rig.headMesh);
+      rig.resources.add(groom.geometry);
+      rig.resources.add(groom.material);
+    }
     if (mesh.userData.groom) mesh.userData.groom.visible = visible;
   }
 }

@@ -1,3 +1,4 @@
+import { emblem } from './illustrations.js';
 import { Dialogue } from './dialogue.js';
 import { chapter, endCard as springEndCard } from '../story/spring.js';
 import { Toasts, pawSvg } from './overlays.js';
@@ -8,8 +9,15 @@ export function createUI(parent, { debug }) {
   top.className = 'hud-top';
   const pill = document.createElement('div');
   pill.className = 'pill';
-  pill.textContent = `${chapter.season} · ${chapter.title}`;
-  const hint = document.createElement('div');
+  const setHeading = (season, title) => {
+    pill.innerHTML = emblem(season) + '<span class="season"></span><span class="chapter"></span>';
+    pill.querySelector('.season').textContent = season;
+    pill.querySelector('.chapter').textContent = title;
+  };
+  setHeading(chapter.season, chapter.title);
+  const hint = document.createElement('button');
+  hint.type = 'button';
+  hint.disabled = true;
   hint.className = 'hint';
   top.append(pill, hint);
   parent.appendChild(top);
@@ -90,7 +98,7 @@ export function createUI(parent, { debug }) {
 
   const titleEl = document.createElement('div');
   titleEl.className = 'title';
-  titleEl.innerHTML = '<div class="t1">Phoebus <em>&amp;</em> Pip</div><div class="t2">Spring</div><div class="t3">Tap to begin</div><div class="t-menu"></div>';
+  titleEl.innerHTML = '<h1 class="t1">Phoebus &amp; Pip</h1><div class="t2">Spring</div><div class="t3">'+pawSvg(true)+'Tap to begin</div><div class="t-menu"></div>';
   parent.appendChild(titleEl);
 
   const arrow = document.createElement('button');
@@ -123,7 +131,7 @@ export function createUI(parent, { debug }) {
     },
     /** the chapter being played: the pill at the top, the title screen's season, the end card's text */
     setChapter({ season, title, endCard }) {
-      pill.textContent = `${season} · ${title}`;
+      setHeading(season,title);
       titleEl.querySelector('.t2').textContent = season;
       endCardText = endCard || springEndCard;
     },
@@ -141,7 +149,7 @@ export function createUI(parent, { debug }) {
     backBtn,
     lookHint,
     finds,
-    bookBtn,
+    bookBtn, hint,
     muteBtn,
     arrow,
     setArrow(show, x, y, deg) {
@@ -183,9 +191,10 @@ export function createUI(parent, { debug }) {
         };
         const main = () => {
           menu.innerHTML = '';
-          btn('Continue', () => finish('continue'), 'primary');
+          if (save) btn('Continue', () => finish('continue'), 'primary');
+          else btn('Choose chapter', pick, 'primary');
           btn('Start again', confirm, '');
-          if (chapters.length > 1) btn('Chapters', pick, '');
+          if (save && chapters.length > 1) btn('Chapters', pick, '');
         };
         const confirm = () => {
           menu.innerHTML = '<div class="t-ask">Start again? This clears your saved game.</div>';
@@ -194,19 +203,21 @@ export function createUI(parent, { debug }) {
         };
         const pick = () => {
           menu.innerHTML = '<div class="t-ask">Chapters</div>';
-          for (const c of chapters) btn(`${c.numeral}. ${c.season}`, () => finish({ chapter: c.id }), '');
+          for (const c of chapters) {
+            const b = btn(`${c.numeral}. ${c.season}`, () => finish({ chapter: c.id }), 'volume');
+            b.insertAdjacentHTML('afterbegin',emblem(c.season));
+          }
           btn('Back', main, '');
         };
         const go = (e) => {
           if (e.type === 'keydown' && !['Space', 'Enter'].includes(e.code)) return;
           finish('new');
         };
-        if (save) {
+        if (save || chapters.length > 1) {
           tap.style.display = 'none';
           main();
         } else {
           tap.style.display = '';
-          if (chapters.length > 1) btn('Chapters', pick, '');
           setTimeout(() => {
             document.addEventListener('pointerdown', go);
             window.addEventListener('keydown', go);

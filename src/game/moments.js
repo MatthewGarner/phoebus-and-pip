@@ -344,31 +344,28 @@ export function createMoments(g, stage) {
     });
 
   // ----------------------------------------------------------------------------------------- the sock ("The great escape")
-  M.sockFall = () =>
-    play('sockFall', async (c, lines) => {
-      const sk = props.sock;
-      const ln = props.line;
-      const A = ln.sockA;
-      c.look(A.g.position.x, A.g.position.z, 0.5);
-      await c.line(0, async () => {
-        await c.wait(0.5);
-        const from = { x: A.g.position.x, y: A.g.position.y - 0.15, z: A.g.position.z };
-        const to = { x: 4.9, z: -2.3 };
-        ln.sockGone = true;
-        A.sw.kick(2.4);
-        sk.group.visible = true;
-        sk.active = false;
-        await c.run(2.4, (u) => {
-          const k = u * u;
-          sk.group.position.set(lerp(from.x, to.x, u) + Math.sin(u * 9) * 0.1, lerp(from.y, 0.05, k), lerp(from.z, to.z, u));
-          sk.group.rotation.set(Math.sin(u * 7) * 0.7, u * 6, Math.cos(u * 5) * 0.6);
-        });
-        sk.place(to.x, to.z, 0.7);
-        await c.wait(0.9);
-        P.look(0, 0);
-      });
-      await c.rest(1);
-    });
+  M.sockFall = () => {
+    // A gust belongs to the garden. Never interrupt the sprinkler crossing.
+    if (state.moments.sockFall) return;
+    const sk = props.sock;
+    const ln = props.line;
+    const A = ln.sockA;
+    const from = A.g.position.clone();
+    ln.sockGone = true;
+    A.sw.kick(2.4);
+    sk.group.visible = true;
+    sk.active = false;
+    foundMoment(g, 'sockFall', {quiet: true});
+    g.tween(u => {
+      sk.group.position.set(lerp(from.x, 4.9, u) + Math.sin(u * 9) * .1, lerp(from.y - .15, .05, u * u), lerp(from.z, -2.3, u));
+      sk.group.rotation.set(Math.sin(u * 7) * .7, u * 6, Math.cos(u * 5) * .6);
+      if (u === 1) {
+        sk.place(4.9, -2.3, .7);
+        if (g.mode === 'play' && !g.verbs.isOpen)
+          ui.bubbles.show(sk.group.position, momentDef('sockFall').lines[0].text, {kind: 'caption'});
+      }
+    }, 2.4);
+  };
 
   // ----------------------------------------------------------------------------------------- the pigeon arrives
   M.pigeonLanding = () =>
