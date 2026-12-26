@@ -3,6 +3,28 @@ import * as story from '../story/summer.js';
 import { snd } from './sound.js';
 import { clamp } from '../util/geo.js';
 
+// Aim just beyond the toes to cut in front, out to the side to take
+// the wide way round, or straight at the shoes to brush past them.
+// A tap high on a shin can project yards behind the feet on the lawn.
+function entry(human, p) {
+  const dx = p.x - human.x, dz = p.z - human.z;
+  const s = Math.sin(human.heading), c = Math.cos(human.heading);
+  if (Math.hypot(dx, dz) >= 2) return 'beside';
+  if (dx*s + dz*c > .92) return 'ahead';
+  return Math.abs(dx*c - dz*s) > .83 ? 'pace' : 'beside';
+}
+
+// Both ages pass the same way. Ease the shoulder in on the approach,
+// lifting the chin at the knee, then let the tail follow through.
+export function brushPast(cat, human) {
+  const dx = human.x - cat.pos.x, dz = human.z - cat.pos.z;
+  const side = dx * Math.cos(cat.heading) - dz * Math.sin(cat.heading);
+  const weight = clamp((1.36 - Math.hypot(dx, dz)) / .52, 0, 1);
+  cat.anim.lean = 1.12 * weight * clamp(side / .35, -1, 1);
+  if (weight > 0) cat.lookAtPoint(human.x, human.z, -.29 * weight);
+  else cat.look();
+}
+
 // The Weave. A tap near the human gets their attention, just as it will
 // for Pip at the rescue. The first pass is Phoebus's. Pip tries the other
 // foot, trips on her own and gets a much bigger response.
@@ -153,11 +175,13 @@ export function runWeave(g, W) {
       st.taps++;
       if (nearLegs(p, px, py)) {
         tap = p ? { x: p.x, z: p.z } : { x: H.pos.x, z: H.pos.z };
-        st.lesson = st.wandered ? 'ahead' : st.idle > 3 ? 'pace' : 'beside';
+        st.lesson = entry(H.pos, tap);
+        phoebus.anim.tailFlick = .65;
+        pip.anim.listen = .85;
+        pip.lookAtPoint(phoebus.pos.x, phoebus.pos.z, -.1);
         return;
       }
       if (!p) return;
-      st.wandered = true;
       const dx = p.x - H.pos.x, dz = p.z - H.pos.z;
       const scale = Math.min(1, 3.6 / Math.hypot(dx, dz));
       phoebus.goTo(H.pos.x + dx * scale, H.pos.z + dz * scale, { speed: 3.5, tol: .18 });
@@ -180,7 +204,6 @@ export function runWeave(g, W) {
     st.waiting = false;
     g.input.override = null;
     g.weaveTap = null;
-    pip.look(0, 0);
     phoebus.cancelTask();
     if (!tap) st.auto = 1;
     return tap;
@@ -215,53 +238,54 @@ export function runWeave(g, W) {
     st.lastSign = sg;
     // how far in front of the pelvis the legs reach (knees, shins, clogs): the pass goes just clear of that
     const fw = legReach(Fx, Fz) + 0.27; // (a body's half-width, and a little air)
+    const tempo = st.lesson === 'ahead' ? 1.22 : st.lesson === 'pace' ? .88 : 1;
+    const bend = st.lesson === 'pace' ? .35 : 0;
     const A = [
-      P(sg * 1.5, fw + 0.9), P(sg * 1.4, fw + 0.4), P(sg * 0.95, fw + 0.05), P(sg * 0.4, fw), P(0, fw), P(-sg * 0.4, fw), P(-sg * 0.95, fw + 0.06),
+      P(sg * (1.5 + bend), fw + 0.9), P(sg * (1.4 + bend), fw + 0.4), P(sg * 0.95, fw + 0.05), P(sg * 0.4, fw), P(0, fw), P(-sg * 0.4, fw), P(-sg * 0.95, fw + 0.06),
       P(-sg * 1.45, fw + 0.4), P(-sg * 1.1, fw + 0.9), P(-sg * 0.5, fw + 0.6), P(0, fw + 0.5), P(sg * 0.5, fw + 0.52), P(sg * 1.1, fw + 0.7), P(sg * 1.5, fw + 1.1),
     ];
     // run up to the staging point (round the legs), at a trot
     phoebus.express('happy');
-    phoebus.look(0, 0);
+    phoebus.lookAtPoint(hx, hz, -.12);
+    let watching = true;
+    g.waitFor(() => {
+      if (!watching) return true;
+      pip.lookAtPoint(phoebus.pos.x, phoebus.pos.z, -.08);
+      if (st.at === 'cross') brushPast(phoebus, H.pos);
+      return false;
+    });
     const route = around(phoebus.pos, A[0]);
-    for (const q of route) await W(drive(phoebus, [q], 3.6));
+    for (const q of route) await W(drive(phoebus, [q], 3.6 * tempo));
     phoebus.face(Math.atan2(A[1].x - A[0].x, A[1].z - A[0].z));
     // the pass
+    if (st.lesson === 'pace') await W(g.wait(.24));
+    st.at = 'cross';
     phoebus.express('weave');
-    let rubbing = 0;
+    pip.anim.listen = 0;
     const reactAt = 4;
-    const catRight = () => {
-      const h = phoebus.heading;
-      return (H.pos.x - phoebus.pos.x) * Math.cos(h) - (H.pos.z - phoebus.pos.z) * Math.sin(h) >= 0 ? 1 : -1;
-    };
-    const lean = g.watchers; // (the lean is set every frame while he is close to the legs)
-    const leanW = {
-      fn: () => {
-        const d = Math.hypot(H.pos.x - phoebus.pos.x, H.pos.z - phoebus.pos.z);
-        const close = d < 1.15 ? 1 : 0;
-        phoebus.anim.lean = close * 1.35 * catRight();
-        if (close) phoebus.lookAtPoint(H.pos.x, H.pos.z, 0.25);
-        else phoebus.lookTarget = null;
-        return !st.busy || rubbing < 0;
-      },
-      res: () => {},
-    };
-    lean.push(leanW);
     let reacted = false;
     await W(
-      drive(phoebus, A.slice(1), 1.85, (i) => {
+      drive(phoebus, A.slice(1), 2.08 * tempo, (i) => {
         // i is the index of the point just reached (within A.slice(1)): A[i + 1]
         if (i + 1 === reactAt && !reacted) {
           reacted = true;
           react(sg);
         }
-        if (i + 1 === 10) snd.sfx('meowShort', { volume: 0.5 });
+        if (i + 1 === 10) {
+          phoebus.play('meow', { variant: 'short', silent: true, dur: .56 });
+          snd.sfx('meowShort', { volume: 0.5 });
+          pip.anim.tailFlick = .7;
+          pip.express('happy');
+        }
       })
     );
     if (!reacted) {
       reacted = true;
       react(sg);
     }
-    rubbing = -1;
+    watching = false;
+    pip.lookAtPoint(hx, hz, .08);
+    pip.anim.headLean = 0;
     phoebus.anim.lean = 0;
     phoebus.lookTarget = null;
     phoebus.look(0, 0);
@@ -270,10 +294,11 @@ export function runWeave(g, W) {
 
   function react(sg) {
     st.hits++;
+    pip.anim.headLean = -.21 * sg;
+    pip.express('stunned');
     const contact = { x: (phoebus.pos.x + H.pos.x) / 2, z: (phoebus.pos.z + H.pos.z) / 2 };
-    g.fx.burst(contact.x, 0.55, contact.z, 12, { speed: 2.2, size: 0.06, up: 1.4 });
-    g.fx.burst(H.pos.x, 0.9, H.pos.z, 6, { speed: 1.6, size: 0.05, up: 1.8 });
-    snd.sfx('boing', { volume: 0.4, pitch: 1.4 });
+    g.fx.burst(contact.x, .46, contact.z, 6, { speed: 1.4, size: .045, up: .92 });
+    snd.sfx('boing', { volume: .26, pitch: 1.27 });
     if (st.lesson === 'ahead') H.hop();
     else if (st.lesson === 'pace') H.stopShort();
     else H.stumble(sg);
@@ -294,23 +319,36 @@ export function runWeave(g, W) {
     const hz = H.pos.z;
     const P = (lat, fwd) => ({ x: hx + Rx * lat + Fx * fwd, z: hz + Rz * lat + Fz * fwd });
     const fwp = legReach(Fx, Fz) + 0.3;
-    pip.express('happy');
+    pip.express('weave');
+    pip.look();
     pip.mode = 'stand';
+    const speed = st.lesson === 'ahead' ? 2.6 : st.lesson === 'pace' ? 1.75 : 2.08;
+    if (st.lesson === 'pace') await W(g.wait(.24));
     st.at = 'pip route';
     const route = around(pip.pos, P(sg * 1.5, fwp + 0.9));
     for (const q of route) await W(drive(pip, [q], 4.6, null, 0.3));
     st.at = 'pip pass';
     const pts = [P(sg * 1.3, fwp + 0.4), P(sg * 0.7, fwp + 0.08), P(sg * 0.2, fwp)];
-    await W(drive(pip, pts, 2.0, null, 0.4));
+    await W(drive(pip, pts, speed, () => brushPast(pip, H.pos), .34));
+    pip.anim.lean = 0;
+    pip.look();
     st.at = 'pip tumble';
     // she trips on her own paws in front of the shins: the legs hop, and say so
-    pip.play('tumble', { dur: 1.7 });
+    pip.express('stunned');
+    const tumble = pip.play('tumble', { dur: 1.45 });
     snd.sfx('squeak', { volume: 0.6 });
-    bark(3);
     H.hop();
-    g.fx.burst(pip.pos.x, 0.5, pip.pos.z, 12, { speed: 2, size: 0.06 });
-    g.fx.burst(H.pos.x, 1.0, H.pos.z, 6, { speed: 1.6, size: 0.05, up: 1.8 });
-    await W(g.wait(1.9));
+    phoebus.lookAtPoint(pip.pos.x, pip.pos.z, .22);
+    g.fx.burst(pip.pos.x, .36, pip.pos.z, 8, { speed: 1.6, size: .05 });
+    await W(g.wait(.35));
+    bark(3);
+    await W(tumble);
+    pip.lookAtPoint(phoebus.pos.x, phoebus.pos.z, -.14);
+    phoebus.express('fond');
+    phoebus.anim.slowBlink();
+    await W(g.wait(.36));
+    phoebus.look();
+    pip.look();
     st.at = 'pip leave';
     pip.express('happy');
     pip.play('hop', { dur: 0.5 });

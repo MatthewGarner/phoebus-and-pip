@@ -60,9 +60,9 @@ export function addTenderScripts(env) {
     cheat(P, pip, 0.68); // (both faces have to be read: most of each to the camera)
     cheat(pip, P, 0.78);
     c.pipStaged = true; // (she stays turned as placed: a line of hers must not square her up to him, her back to us)
-    await c.wait(0.9);
+    await c.wait(.62);
     T().twoShot({ dist: 1.4, up: 0.24, rate: 2.0, look: -0.05 });
-    await c.wait(0.6);
+    await c.wait(.36);
   };
 
   const herSide = () => T().sideOf(P, pip);
@@ -165,8 +165,6 @@ export function addTenderScripts(env) {
     const B = tender.blink[ch] || (proper ? {} : tender.blink.spring);
     const flags = (state.flags.blinks ||= {});
     const n = flags[ch] || 0;
-    flags[ch] = n + 1;
-    if (!proper) g.habits.learn('blink', 'pace');
     let lines;
     let kind;
     if (n === 0 && B.first) [lines, kind] = [B.first, 'first'];
@@ -262,6 +260,8 @@ export function addTenderScripts(env) {
     await c.wait(0.5);
     pip.anim.headLean = 0;
     P.anim.headLean = 0;
+    flags[ch] = n + 1;
+    if (proper || !g.habits.learn('blink', 'pace')) g.save.write();
   });
 
   // ---------------------------------------------------------------------------------------------- the Bath lesson (Bath on himself)
@@ -280,15 +280,36 @@ export function addTenderScripts(env) {
     await faceToFace(c, 0.85);
     P.express('proud');
     await c.line(0, async () => {
+      // Follow the paw to the ear. Check which side it was. The first
+      // time he tries it, his own paw only makes it as far as the eye.
+      look(pip, P, .21);
       P.express('content');
-      const his = c.play('groom', { dur: 3.4, leg: 1 });
-      await c.wait(.85);
+      const his = c.play('groom', { dur: 2.9, leg: 1 });
+      await c.wait(.48);
+      pip.anim.headLean = -.2 * herSide();
+      await c.wait(.54);
+      look(pip, P, -.16);
+      await c.wait(.35);
+      pip.anim.headLean = 0;
+      pip.look();
       pip.express('content');
-      await Promise.all([his, c.pplay('groom', { dur: 3.2, variant: 'eye', leg: 0 })]);
+      const attempt = c.pplay('groom', { dur: 3, variant: 'eye', leg: 0 });
+      await his;
+      look(P, pip, .1);
+      P.express('curious');
+      await c.wait(.45);
+      P.anim.headLean = .14 * herSide();
+      await attempt;
+      look(pip, P, -.12);
+      pip.anim.flick = 1;
+      pip.anim.flickSide = 0;
+      await c.wait(.22);
+      P.anim.headLean = 0;
       P.express('fond');
     });
     await c.line(1, () => {
       pip.express('proud');
+      P.anim.slowBlink();
       return c.pplay('hop', { dur: .35 });
     });
     state.flags.bathLesson = false;

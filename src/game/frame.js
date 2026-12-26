@@ -8,7 +8,6 @@ import * as THREE from 'three';
 
 const _v = new THREE.Vector3();
 const _m = new THREE.Matrix4();
-const _s = new THREE.Vector3();
 
 // The groom draws an instanced ribbon. Its five template coordinates
 // describe the length of a strand, not points on the cat. Measure the
@@ -87,29 +86,33 @@ function localHeadParts(cat) {
 }
 
 /** the head's covering spheres in the world: [{ x, y, z, r }] */
-export function headSpheres(cat) {
+export function headSpheres(cat, out = []) {
   const parts = localHeadParts(cat);
-  cat.root.updateMatrixWorld(true);
-  cat.rig.head.matrixWorld.decompose(new THREE.Vector3(), new THREE.Quaternion(), _s);
-  const k = Math.max(_s.x, _s.y, _s.z);
-  return parts.map((q) => {
-    _v.copy(q.c);
-    cat.rig.head.localToWorld(_v);
-    return { x: _v.x, y: _v.y, z: _v.z, r: q.r * k };
-  });
+  // Framing runs twice per close-up frame. Only the transforms up
+  // to the skull matter here, not the coat, paws, eyes or whiskers.
+  const head = cat.rig.head;
+  head.updateWorldMatrix(true, false);
+  const k = head.matrixWorld.getMaxScaleOnAxis();
+  out.length = parts.length;
+  for (let i = 0; i < parts.length; i++) {
+    const q = parts[i];
+    const s = out[i] ||= new THREE.Vector3();
+    s.copy(q.c).applyMatrix4(head.matrixWorld);
+    s.r = q.r * k;
+  }
+  return out;
 }
 
 /** the world bounding sphere of a cat's head: { x, y, z, r } (out is reused) */
 export function headSphere(cat, out = {}) {
   const hs = localHeadSphere(cat);
-  cat.root.updateMatrixWorld(true);
-  _v.copy(hs.c);
-  cat.rig.head.localToWorld(_v);
-  cat.rig.head.matrixWorld.decompose(new THREE.Vector3(), new THREE.Quaternion(), _s);
+  const head = cat.rig.head;
+  head.updateWorldMatrix(true, false);
+  _v.copy(hs.c).applyMatrix4(head.matrixWorld);
   out.x = _v.x;
   out.y = _v.y;
   out.z = _v.z;
-  out.r = hs.r * Math.max(_s.x, _s.y, _s.z);
+  out.r = hs.r * head.matrixWorld.getMaxScaleOnAxis();
   return out;
 }
 
@@ -180,6 +183,8 @@ const _f = new THREE.Vector3();
 const _R = new THREE.Vector3();
 const _U = new THREE.Vector3();
 const _T = new THREE.Vector3();
+const _heads = [];
+const _fit = [];
 const UP = new THREE.Vector3(0, 1, 0);
 
 /**
@@ -187,7 +192,7 @@ const UP = new THREE.Vector3(0, 1, 0);
  * turning it (the authored direction stays). pos and look are changed in place. Returns true if it moved them.
  * maxBack: the furthest it will stand back beyond the authored distance.
  */
-export function fitShot(camera, pos, look, cats, area, { maxBack = 3.5, pad = 6, ceil = null } = {}) {
+export function fitShot(camera, pos, look, cats, area, { maxBack = 3.5, pad = 6, ceil = null, subjects = null } = {}) {
   _f.subVectors(look, pos);
   const D0 = _f.length();
   if (D0 < 1e-4) return false;
@@ -205,9 +210,13 @@ export function fitShot(camera, pos, look, cats, area, { maxBack = 3.5, pad = 6,
   const yt = 1 - ((area.t + pad) / area.H) * 2;
   const yb = 1 - ((area.b - pad) / area.H) * 2;
   if (xr <= xl || yt <= yb) return false;
-  const S = [];
-  for (const c of cats) {
-    for (const hs of headSpheres(c)) {
+  const S = _fit;
+  let count = 0;
+  // A reflected face needs the same clearance as a real one, including
+  // while the reply sheet is sliding up or the phone changes orientation.
+  for (let i = 0; i < cats.length + (subjects ? 1 : 0); i++) {
+    const spheres = i < cats.length ? headSpheres(cats[i], _heads) : subjects;
+    for (const hs of spheres) {
       _v.set(hs.x - _T.x, hs.y - _T.y, hs.z - _T.z);
       const x = _v.dot(_R);
       const y = _v.dot(_U);
@@ -215,17 +224,22 @@ export function fitShot(camera, pos, look, cats, area, { maxBack = 3.5, pad = 6,
       // (a sphere off the axis projects a little wider: by about sqrt(1 + tan^2) of its angle off the axis, from where it is now)
       const Z = Math.max(0.1, D0 - z);
       const k = Math.sqrt(1 + (x * x + y * y) / (Z * Z));
-      S.push({ x, y, z, r: hs.r * k * 1.02 });
+      const s = S[count++] ||= {};
+      s.x = x; s.y = y; s.z = z; s.r = hs.r * k * 1.02;
     }
   }
+  S.length = count;
   // camera at T - f*D + R*sx + U*sy: a head at (x, y, z) is at depth D - z, offset x - sx, y - sy.  For each axis and each pair:
   //   x_i + r_i - sx <= hi * tan * (D - z_i)   and   x_j - r_j - sx >= lo * tan * (D - z_j)
   let D = D0;
   const axis = (key, lo, hi, tan) => {
-    for (const a of S) for (const b of S) {
-      const need = (a[key] + a.r - (b[key] - b.r) + hi * tan * a.z - lo * tan * b.z) / (tan * (hi - lo));
-      if (need > D) D = need;
+    // The two extremes are independent. Find them in a single pass.
+    let right = -Infinity, left = Infinity;
+    for (const a of S) {
+      right = Math.max(right, a[key] + a.r + hi * tan * a.z);
+      left = Math.min(left, a[key] - a.r + lo * tan * a.z);
     }
+    D = Math.max(D, (right - left) / (tan * (hi - lo)));
   };
   axis('x', xl, xr, tanH);
   axis('y', yb, yt, tanV);

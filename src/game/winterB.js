@@ -1572,7 +1572,7 @@ export function createWinterB(g, api) {
       return { x: h.x + d.x * out, y: h.y - 0.08 - drop, z: h.z + d.z * out };
     };
     on(/kicks him in the head/, async () => {
-      // her back feet, both of them, in his face, hard, fast, three times; she does not wake; his head rocks, and he opens one eye
+      // Even asleep, she remembers exactly where he paused in the catmint.
       pip.cancelTask();
       pip.lookTarget = null;
       phoebus.lookTarget = null;
@@ -1595,7 +1595,8 @@ export function createWinterB(g, api) {
       // (her tail laid out along the cushion and round in front of her, not up past his face)
       {
         const hb = KQ.h + PI;
-        pip.anim.tailLay = { yaws: [hb - 0.7, hb - 1.2, hb - 1.7, hb - 2.2, hb - 2.6, hb - 2.9], pitches: [-0.35, -0.2, -0.08, 0, 0, 0] };
+        // The middle joints ride up over the padded lip before the tip settles.
+        pip.anim.tailLay = { yaws: [hb - 0.7, hb - 1.2, hb - 1.7, hb - 2.2, hb - 2.6, hb - 2.9], pitches: [-.3, -.12, .08, .16, .06, -.12] };
       }
       phoebus.mode = 'lie';
       phoebus.anim.eyesShut = 1;
@@ -1610,20 +1611,24 @@ export function createWinterB(g, api) {
       kickShot();
       await g.wait(1.3);
       const rhythm = g.habits.lesson('kick');
-      const gap = rhythm === 'ahead' ? .1 : rhythm === 'pace' ? .48 : .24;
-      for (let k = 0; k < 3; k++) {
+      const gap = rhythm === 'ahead' ? 340 : rhythm === 'pace' ? 720 : 480;
+      const gaps = state.kickGaps ?? [gap, gap];
+      let strike = g.time;
+      for (let k = 0; k <= gaps.length; k++) {
         pip.anim.hindReach = { ...faceSpot(0.3), w: 1 };
-        await g.wait(0.08);
-        snd.sfx('knock', { volume: 0.32 - k * 0.06, pitch: 1.5 });
+        await g.wait(.065);
+        snd.sfx('knock', { volume: Math.max(.16, .32 - k * .045), pitch: 1.5 });
         phoebus.anim.perform('bonk', { side: 1 });
         if (k === 0) {
           snd.sfx('squeak', { volume: 0.16, pitch: 1.3 });
           phoebus.anim.oneEye = { side: 1, open: 1 }; // (the far one, clear of her feet: one eye, open, flat, at nobody)
           phoebus.express('stunned');
         }
-        await g.wait(0.16);
+        const interval = (gaps[k] ?? 465) / 1000;
+        strike += interval;
+        await g.wait(Math.min(.15, interval * .33));
         pip.anim.hindReach = { ...faceSpot(0.48), w: 0.45 };
-        await g.wait(gap);
+        if (strike > g.time) await g.wait(strike - g.time);
       }
       // (and her feet come to rest against his chest, under his chin: touching him, clear of his face)
       pip.anim.hindReach = { ...faceSpot(0.34, 0.2), w: 0.85 };
@@ -2042,32 +2047,19 @@ export function createWinterB(g, api) {
     g.save.finish();
     snd.music.stinger('chapterEnd');
     const ec = story.endCard;
-    final.show({ heading: ec.heading, sub: ec.sub, dedication: ec.dedication, totals: totals(), keepsakes: keepsakes(), chapters: CHAPTERS.filter((c) => c.built).map((c) => ({ id: c.id, numeral: c.numeral, season: c.season, title: c.title })) });
+    // The dedication and two sentences in his own hand. The collection
+    // lives in the Register. Only quote lessons from this playthrough.
+    const memories = [...new Set([...g.habits.notes('spring'), ...g.habits.notes('summer')])];
+    final.show({
+      heading: ec.heading, sub: ec.sub, dedication: ec.dedication,
+      memories: memories.length > 1 ? [memories[0], memories.at(-1)] : memories,
+      keepsakes: keepsakes(),
+      chapters: CHAPTERS.filter(c => c.built).map(({ id, numeral, season, title }) => ({ id, numeral, season, title })),
+    });
     g.setMode('end');
     void W0;
     void startBeat;
   }
-  /** Across all four chapters, including the two entries on the last page. */
-  function totals() {
-    const sv = (g.save.data && g.save.data.chapters) || {};
-    let sat = 0;
-    let satT = 0;
-    for (const c of CHAPTERS) {
-      if (!c.built) continue;
-      const play = c.story.play;
-      const sitIds = Object.entries(play.things || {}).filter(([, t]) => t && t.sit).map(([id]) => id);
-      const cur = c.id === g.chapterDef.id;
-      const reg = cur ? state.register : (sv[c.id] && sv[c.id].register) || {};
-      sat += sitIds.filter((id) => reg[id]).length;
-      satT += sitIds.length;
-    }
-    // (moments are not counted: the keepsake list below the totals names the ones this player was there for)
-    return [
-      { k: 'Things sat on', v: `${sat} of ${satT}` },
-      { k: 'Entries in the Register', v: `${sat + story.finalEntries.length}` },
-    ];
-  }
-  B.totals = totals;
   /** the titles of the moments found, chapter by chapter, across the whole game */
   function keepsakes() {
     const sv = (g.save.data && g.save.data.chapters) || {};

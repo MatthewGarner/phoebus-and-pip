@@ -228,6 +228,7 @@ export class CatAnimator {
     this.pendingCue = null;
     return new Promise((resolve) => {
       this.action = { name, t: 0, dur: opts.dur || DURATIONS[name] || 1, variant: opts.variant || null, leg: opts.leg ?? 1, resolve, u0: opts.u0 ?? 0, u1: opts.u1 ?? 1, hold: !!opts.hold, done: false, born: this.t };
+      if (opts.inhaled != null) this.action.inhaled = opts.inhaled;
       if (pc && pc.at === this.t && VOICED.has(name)) this.bindCue(pc.cue, pc.delay);
     });
   }
@@ -669,6 +670,12 @@ export class CatAnimator {
         const lickEnd = pawLook ? 0.4 : 0.46;
         const lw = u > 0.12 && u < lickEnd ? (u - 0.12) / (lickEnd - 0.12) : -1;
         const bob = lw >= 0 ? Math.sin(lw * TAU * 2) : 0;
+        // Two licks into the paw. Let the shoulders yield towards the
+        // supporting foot, then carry the weight back as the paw drops.
+        const side = a.leg === 1 ? -1 : 1;
+        P.roll = side * .052 * P.legUp;
+        P.torsoPitch = .046 * P.legUp + .035 * bob;
+        P.headYaw = side * .14 * P.legUp;
         P.headPitch = 0.32 * P.legUp + 0.14 * bob;
         P.jaw = lw >= 0 ? 0.25 * Math.max(0, bob) : 0;
         if (pawLook) {
@@ -679,18 +686,21 @@ export class CatAnimator {
           P.headRoll = Math.sin(t * 2.2) * 0.06 * P.legFace;
         } else if (a.variant === 'eye') {
           // she aims for her ear and washes her eye: the paw comes to the front of the face, the eye screwed shut behind it
-          const sw = smooth(0.5, 0.62, u) * (1 - smooth(0.8, 0.9, u));
+          const sw = smooth(.49, .61, u) * (1 - smooth(.78, .89, u));
           P.legFace = sw;
           P.headPitch = lerp(P.headPitch, 0.05, sw);
           P.headRoll = (a.leg === 1 ? -0.18 : 0.18) * sw + Math.sin(t * 9) * 0.05 * sw;
-          P.eyesWide = -1.3 * sw;
+          P.eyesWide = -1.6 * sw + .72 * smooth(.84,.91,u) * (1 - smooth(.94,1,u));
           P.earBack = 0.3 * sw;
         } else {
-          const sw = smooth(0.5, 0.62, u) * (1 - smooth(0.78, 0.88, u));
+          // The damp paw reaches high, folds the ear, then draws down
+          // the cheek. A little second pass follows the first.
+          const sw = smooth(.46, .59, u) * (1 - smooth(.75, .88, u))
+            * (1 - .24 * Math.sin(Math.PI * smooth(.595,.75,u)));
           P.legSweep = sw;
-          P.headRoll = (a.leg === 1 ? -0.35 : 0.35) * sw;
+          P.headRoll = side * .35 * sw;
           P.earBackR = 0.5 * sw;
-          P.eyesWide = -0.3 * sw;
+          P.eyesWide = -.8 * sw;
         }
         break;
       }
@@ -891,7 +901,8 @@ export class CatAnimator {
         // The Dinner Song, phoebus: wind-up (crouch, breath in, ears back), up on his toes with the head thrown back, three notes
         // (the middle one has the wobble: head and whole body shiver), the third climbs and cracks, then he deflates.
         // variant 'pip': the same, smaller and thinner, for the kitten ('long': her extremely long one).
-        const pipV = a.variant === 'pip' || a.variant === 'long';
+        const pipV = a.variant === 'pip' || a.variant === 'long' || a.variant === 'pipOne';
+        const one = a.variant === 'one' || a.variant === 'pipOne';
         const amp = pipV ? 0.62 : 1;
         const w0 = pipV && a.variant === 'long' ? 0.12 : 0.0;
         let wind = smooth(0, 0.17, u) * (1 - smooth(0.17, 0.3, u));
@@ -915,6 +926,18 @@ export class CatAnimator {
           n1 = lv * w1;
           n3 = lv * w3;
           n2 = lv * Math.max(0, 1 - w1 - w3);
+        }
+        // A finger has already wound up the pose. Carry that exact
+        // compression into the attack, even if the audio is unavailable.
+        if (a.inhaled != null) {
+          const lift = smooth(0, (a.soundAt || 0) + .16, t);
+          wind = smooth(0, 1, a.inhaled) * (1 - lift);
+          rise = lift * (1 - smooth(.86, 1, raw));
+          if (one) {
+            n1 = a.cue ? this._cueLevel(a, t) : smooth(0, .18, raw) * (1 - smooth(.64, .94, raw));
+            n2 = n3 = 0;
+            rise *= .76;
+          }
         }
         const any = Math.min(1, n1 + n2 + n3);
         P.crouch = 0.6 * wind * amp;

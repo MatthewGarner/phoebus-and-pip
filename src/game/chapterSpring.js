@@ -115,10 +115,10 @@ export function createChapter(g) {
     phoebus.express('proud');
   }
 
-  async function playLines(W, lines, hooks = {}) {
+  async function playLines(W, lines, hooks = {}, answersFollow = false) {
     for (let i = 0; i < lines.length; i++) {
       if (hooks[i]) pending.push(Promise.resolve(hooks[i]()));
-      await W(dlg.show(lines[i]));
+      await W(dlg.show(lines[i], answersFollow && i === lines.length - 1));
       if (lines[i].visual) await settle(W);
     }
   }
@@ -174,7 +174,7 @@ export function createChapter(g) {
     enterConvo(camDir);
     if (pre) await W(pre());
     if (!noFace) phoebus.faceToward(pip.pos.x, pip.pos.z);
-    await playLines(W, conv.intro, introHooks);
+    await playLines(W, conv.intro, introHooks, !beforeChoice);
     if (beforeChoice) {
       await settle(W);
       await W(beforeChoice());
@@ -330,18 +330,26 @@ export function createChapter(g) {
       snd.amb('springMorning');
       await W(g.wait(0.25));
       await playLines(W, story.opening, {
+        2: () => {
+          phoebus.anim.tailFlick = .72;
+          pip.lookAtPoint(phoebus.pos.x, phoebus.pos.z - .4, .12);
+        },
         3: async () => {
           // He notices his own tail. He attacks it. He loses.
           cam.setShot({ pos: [.36, 1.46, -7.67], look: [.79, .31, -10.86], fit: true, rate: 3.5 });
           pip.express('curious');
           pip.lookAtPoint(phoebus.pos.x, phoebus.pos.z + .2, -.21);
-          const spin = phoebus.play('tailChase');
-          await g.wait(3.4);
+          phoebus.look(1.16, .32);
+          await g.wait(.27);
+          phoebus.look();
+          const spin = phoebus.play('tailChase', { dur: 3.7 });
+          await g.wait(2.85);
           phoebus.mode = 'sit';
           await spin;
           pip.look(.22, -.31);
           phoebus.express('proud');
           pip.express('worried');
+          await g.wait(.39);
         },
       });
       dlg.hide();
@@ -426,7 +434,10 @@ export function createChapter(g) {
       g.save.beat(2);
       const invite = !g.habits.lesson('seat');
       setBeat('2 waterbutt', invite ? learning.seat : 'Go to the water butt', L.troughMark, 'Water');
-      if (invite) goal.defer(10, 'Go to the water butt', () => g.habits.lesson('seat'), L.bench);
+      // Leave both seats in view while the player thinks. Walking away
+      // or tapping the existing help button still skips the demonstration.
+      if (invite) goal.defer(Infinity, 'Go to the water butt',
+        () => g.habits.lesson('seat') || phoebus.pos.z > -7.6 || phoebus.pos.x > 2.25, L.bench);
       await W(g.waitFor(() => g.mode === 'play' && near(phoebus, L.troughMark.x, L.troughMark.z) < 1.4));
       const T = L.trough;
       await converse(W, 'waterbutt', {
@@ -436,17 +447,23 @@ export function createChapter(g) {
             phoebus.goTo(2.48, -7.3, { speed: 2.1, tol: 0.12, face: -Math.PI / 2 }),
             pip.goTo(1.12, -7.4, { speed: 3.2, tol: 0.12, face: Math.PI / 2 }),
           ]);
-          cam.setShot({ pos: [1.8, 0.85, -9.7], look: [1.8, 0.46, -7.35], fit: true });
+          // Finish the turn even if a paw stopped just short of the mark.
+          // Open their shoulders to the camera and meet at eye level.
+          phoebus.face(-Math.PI / 2 - .33);
+          pip.face(Math.PI / 2 + .38);
+          cam.setShot({ pos: [1.67, 1.04, -10.08], look: [1.8, .5, -7.35], fit: true, rate: 4 });
           pip.express('worried');
-          phoebus.look(-.19, .32);
-          pip.look(.21, -.41);
-          await playLines(W, story.lost, {
+          phoebus.look(.04, .35);
+          pip.look(.08, -.4);
+          await W(g.wait(.34));
+          await playLines(W, story.lost.slice(0, 3), {
             2: () => pip.express('curious'),
-            3: () => {
-              phoebus.look(0.6, 0.15);
-              phoebus.anim.slowBlink();
-            },
           });
+          // Give him just enough time to realise what he's promised.
+          phoebus.look(-.64, .15);
+          await W(g.wait(.44));
+          phoebus.anim.slowBlink();
+          await W(dlg.show(story.lost[3]));
           dlg.hide();
           cam.clearShot();
           phoebus.look(0, 0);
@@ -456,7 +473,10 @@ export function createChapter(g) {
             (async () => {
               await pip.goTo(T.x - T.hw - 0.9, T.z + 0.35, { speed: 3.8, face: Math.PI / 2 });
               // up onto her back feet, forepaws on the rim, chin out over the water (hips stay clear of the wall)
-              cam.setShot({ pos: [5.1, 3.53, -4.78], look: [3.44, .48, -6.9], rate: 2.6, fit: true, keepSolid: 'trough' });
+              cam.setShot({
+                pos: [5.1, 3.53, -4.78], look: [3.62, .37, -6.77], rate: 2.6, fit: true, keepSolid: 'trough',
+                subjects: Object.values(world.trough.faces).map(({ position: { x, y, z } }) => ({ x, y, z, r: .405 })),
+              });
               pip.mode = 'rim';
               await g.wait(1.1); // rise first, well back from the wall, then shuffle in
               await pip.goTo(T.x - T.hw - .29, T.z + 0.35, { ghost: true, speed: 0.7, tol: 0.03, face: Math.PI / 2 });
@@ -686,9 +706,16 @@ export function createChapter(g) {
             pip.faceToward(phoebus.pos.x, phoebus.pos.z);
           },
           3: () => pip.express('worried'),
-          5: () => {
+          5: async () => {
             phoebus.express('proud');
-            return phoebus.play('groom', { dur: 4.2 });
+            pip.look(0, .23);
+            const wash = phoebus.play('groom', { dur: 3.5 });
+            await g.wait(1.43);
+            pip.look(0, -.28);
+            pip.anim.headLean = .18;
+            await wash;
+            pip.anim.headLean = 0;
+            pip.look();
           },
           6: () => pip.express('curious'),
         },

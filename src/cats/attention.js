@@ -17,6 +17,7 @@ export class Attention {
     this.lineAt = -100;
     this.question = this.saying = this.hearing = false;
     this.dest = null;
+    this.landedAt = -100;
     this.travel = 0;
   }
 
@@ -32,6 +33,7 @@ export class Attention {
   update(g, cat, other, dt) {
     const a = cat.anim,
       pip = this.kitten;
+    const age = cat.rig.age;
     const still = cat.speed < 0.22;
     const together =
       other.root.visible && other.visibleScale > 0.65 && cat.area === other.area && cat.distTo(other.pos.x, other.pos.z) < 3.6;
@@ -85,11 +87,19 @@ export class Attention {
     const dx = other.pos.x - cat.pos.x,
       dz = other.pos.z - cat.pos.z;
     const side = Math.sign(angDiff(cat.heading, Math.atan2(dx, dz))) || 1;
-    const order = free && cat === g.player ? g.input.order : null;
+    const follower = pip && cat !== g.player && g.pipAI.enabled && !g.pipAI.override &&
+      !g.pipAI.chase && !(g.pipAI.hurry > 0) && g.pipAI.sub !== 'look' &&
+      (g.pipAI.behavior === 'beside' || g.pipAI.behavior === 'pace' || g.pipAI.behavior === 'ahead');
+    const order = free && (cat === g.player || follower) ? g.input.order : null;
     if (this.dest !== order) {
+      // Only completed ground taps get a follow-through. A retap, a
+      // scene starting or a scripted move must take effect immediately.
+      this.landedAt = !order && this.dest?.state === 'turn' && !this.dest.hotspot ? g.time : -100;
       this.dest = order;
       this.tapAt = g.time;
     }
+    const roaming = free && !cat.task && !g.tender.nose && !g.tender.lookBack &&
+      !g.habits?.active && !g.gardenLife?.active && !g.moments.busy && !dialogue.visible;
 
     if (available && title) {
       // Pip checks the big cat first. His ear gives him away before he looks
@@ -147,15 +157,36 @@ export class Attention {
         if (Math.abs(angle) < 2) turn = listen * clamp(angle - a.lookYaw, -limit, limit);
       }
       if (reply && this.question && !pip) blink = beat(u, 0.67, 0.89, 1.01, 1.36);
-    } else if (available && order) {
-      const diff = angDiff(cat.heading, Math.atan2(order.x - cat.pos.x, order.z - cat.pos.z));
-      const start = 1 - smoothstep(0.16, 0.64, g.time - this.tapAt);
-      turn = clamp(diff, -0.56, 0.56) * start;
-      ear = clamp(diff * 2, -1, 1) * start;
-      focus = start;
-      lift = 0.13 * start;
-      tail = -ear;
-    } else if (available && free && !g.tender.nose && !g.tender.lookBack) {
+    } else if (available && order && roaming && !cat.lookTarget) {
+      const u = g.time - this.tapAt;
+      const start = 1 - smoothstep(.15, .52, u);
+      if (follower) {
+        // In Spring the first place to check is his face. In Summer
+        // Pip increasingly reads the turn and looks down the path.
+        const check = together ? beat(u, 0, .09, .18, .42) * (1 - 1.65 * age) : 0;
+        const ahead = beat(u, .23 - age * .42, .39, .53, .77);
+        const direction = angDiff(cat.heading, Math.atan2(order.x - cat.pos.x, order.z - cat.pos.z));
+        turn = clamp(angDiff(cat.heading, Math.atan2(dx, dz)), -.69, .69) * check + clamp(direction, -.44, .44) * ahead;
+        ear = side * start;
+        pitch = -.29 * check;
+        lift = .12 * (check + ahead);
+        focus = .67 * (start + ahead);
+      } else {
+        // Lead a corner with the eyes, then the muzzle. Follow the
+        // clear path around scenery and turn to the object on approach.
+        const path = cat.pathPts;
+        let at = path?.[0] || order;
+        if (path?.length > 1 && cat.distTo(at.x, at.z) < .23 + .18 * cat.speed) at = path[1];
+        else if (order.face && cat.distTo(order.x, order.z) < .84) at = order.face;
+        const diff = angDiff(cat.heading, Math.atan2(at.x - cat.pos.x, at.z - cat.pos.z));
+        const weight = smoothstep(.11, .46, cat.distTo(at.x, at.z));
+        turn = clamp(diff, -.72, .72) * weight;
+        ear = clamp(diff * 2, -1, 1) * Math.max(weight, start);
+        focus = Math.max(start, Math.abs(turn));
+        lift = .14 * start;
+        tail = -ear * start;
+      }
+    } else if (available && roaming) {
       // Her answer to his deliberate slow blink. A passing blink never
       // starts another exchange. The scripted performance still owns his face.
       if (pip && together && other.anim.face?.name === 'slowBlink' && still)
@@ -184,24 +215,37 @@ export class Attention {
       ear = side * beat(u, 1.22, 1.39, 1.53, 2.15);
       tail = -side * beat(u, 1.78, 2.25, 2.43, 3.28);
       focus = 0.48 * peek;
+      // A short dip to smell the landing spot. The kitten tries it
+      // after seeing Phoebus do it. Autumn's Pip does it first, alone.
+      if (still && !cat.lookTarget && (cat === g.player || (follower && together))) {
+        const v = g.time - this.landedAt - (follower ? .47 - .57 * age : 0);
+        const dip = beat(v, 0, .2, .37, .72);
+        pitch += .32 * dip;
+        sniff = Math.max(sniff, dip);
+        focus += .56 * dip;
+        ear += .65 * side * beat(v, .21, .38, .47, .8);
+      }
     }
     // On a shared walk Pip checks his face, then looks ahead again.
     // The nearer ear leads the glance. Phoebus listens back for her
     // without twisting his neck round when she is well behind him.
-    const walking = available && free && !cat.lookTarget && !a.daydream &&
+    const walking = available && roaming && !cat.lookTarget && !a.daydream &&
       !cat.supportY && cat.speed>.65 && cat.mode==='stand';
     this.travel = walking ? this.travel+dt : 0;
     if (walking) {
       const hurry = smoothstep(2.8,4.4,cat.speed);
-      const u = this.travel % (pip ? 3.7 : 5.3);
+      // As an adult Pip takes the lead. Now Phoebus is the one
+      // checking a companion's face, a beat before the ear answers.
+      const leads = g.pipAI.behavior === 'lead' ? pip : !pip;
+      const u = this.travel % (leads ? 5.3 : 3.7) - (leads ? .68 : .24);
       const angle = angDiff(cat.heading,Math.atan2(dx,dz));
       const nearby = together ? smoothstep(2.7,1.25,Math.hypot(dx,dz)) : 0;
       const glance = nearby*beat(u,.38,.65,.86,1.23)*(1-.72*hurry);
       const visible = 1-smoothstep(1.62,2.23,Math.abs(angle));
-      const interest = glance*visible*(pip ? 1 : .42);
+      const interest = glance*visible*(leads ? .38 : .97)*(1 - Math.abs(turn));
       turn += clamp(angle,-.78,.78)*interest;
       roll -= .094*side*interest;
-      pitch += (pip ? -.26 : .14)*interest - (pip ? .093 : .047);
+      pitch += (pip ? -.26 * (1 - age) : .14 * (1 - other.rig.age))*interest - (pip ? .093 : .047);
       lift += .105*interest;
       ear += .72*side*nearby*beat(u,.19,.34,.57,.94);
       focus += .31+.32*interest;
@@ -218,7 +262,7 @@ export class Attention {
       lift = dream.lift;
       sniff = 0;
     }
-    const rate = pip ? 13 : 8;
+    const rate = pip ? 13 - 3 * age : 8;
     this.turn = damp(this.turn, turn, rate, dt);
     this.pitch = damp(this.pitch, pitch, rate, dt);
     this.roll = damp(this.roll, roll, rate, dt);

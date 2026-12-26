@@ -43,6 +43,7 @@ body {
   width: 100vw;
   height: 100dvh;
   overflow: hidden;
+  overflow: clip;
 }
 
 #game {
@@ -318,6 +319,22 @@ body {
   flex-direction: column;
   gap: 10px;
   margin-top: 14px;
+}
+.sheet:has(.choices button) .cont,
+.choices:empty { display: none; }
+@media (prefers-reduced-motion: no-preference) {
+  .choices:not(:empty) { animation: lineIn .18s ease-out; }
+}
+@media (max-width: 560px) {
+  .sheet:has(.choices button) {
+    padding: 10px 17px calc(var(--safe-bottom) + 12px);
+    max-height: 65dvh;
+    overflow-y: auto;
+    touch-action: pan-y;
+  }
+  .sheet:has(.choices button) .text { font-size: 17px; line-height: 1.25; }
+  .sheet .choices { margin-top: 10px; gap: 7px; }
+  .sheet .choices button { padding: 8px 13px; font-size: 16px; min-height: 48px; }
 }
 
 .choices button {
@@ -1271,16 +1288,15 @@ svg.paw.off { fill: rgba(255, 255, 255, 0.18); }
 .finalcard { position: absolute; inset: 0; z-index: 26; background: radial-gradient(ellipse at 50% 30%, #33554d 0%, #102935 74%); color: #fff; display: flex; align-items: center; justify-content: center; text-align: center;
   padding: calc(var(--safe-top) + 24px) 26px calc(var(--safe-bottom) + 24px); opacity: 0; pointer-events: none; overflow-y: auto; }
 .finalcard.show { pointer-events: auto !important; }
-.fc-inner { display: flex; flex-direction: column; align-items: center; gap: 14px; max-width: 420px; }
+.fc-inner { display: flex; flex-direction: column; align-items: center; gap: 14px; max-width: 420px; margin-block: auto; }
 .fc-paw svg.paw { display: none; }
 .fc-paw { width: 182px; aspect-ratio: 264/54; background: url('./garland.svg') center / contain no-repeat; }
 .finalcard h1 { margin: 0; font: bold 40px/1.1 var(--serif); color: #ffedba; letter-spacing: 0.01em; }
 .fc-sub { font-family: 'Iowan Old Style', Palatino, Georgia, serif; font-style: italic; font-size: 22px; color: #e9ebf7; margin-top: -6px; }
 .fc-rule { width: 120px; height: 0; border-top: 1px solid rgba(211, 227, 111, 0.55); margin: 4px 0; }
 .fc-ded { font-family: 'Iowan Old Style', Palatino, Georgia, serif; font-size: 18px; line-height: 1.5; color: #f1ecd9; max-width: 300px; }
-.fc-totals { display: flex; flex-direction: column; gap: 6px; margin-top: 10px; font-size: 15px; font-weight: 700; color: #c9cde0; }
-.fc-t { display: flex; gap: 10px; justify-content: center; }
-.fc-t .v { color: var(--brass); font-weight: 800; }
+.fc-memories { display: grid; gap: 8px; max-width: 30ch; margin-block: 6px; text-wrap: balance; font: italic 17px/1.35 var(--serif); color: #ffedba; }
+.fc-memories:empty, .fc-keep:empty { display: none; }
 .fc-btns { display: flex; gap: 12px; flex-wrap: wrap; justify-content: center; margin-top: 12px; }
 .finalcard button { font: inherit; font-weight: 800; font-size: 17px; color: #1b1d2a; background: var(--phoebus); border: 0; border-radius: 999px; min-height: 48px; padding: 0 28px; cursor: pointer; }
 .finalcard button:not(.fc-ch,.fc-chb) { background: var(--honey); box-shadow: var(--foil); }

@@ -5,7 +5,7 @@ import { buildCat } from './buildCat.js';
 import { gardenGroom } from './groom.js';
 import { Footing } from './footing.js';
 import { CatAnimator } from './animate.js';
-import { angDiff, clamp, damp, getBlobTexture } from '../util/geo.js';
+import { angDiff, clamp, damp, getBlobTexture, smoothstep } from '../util/geo.js';
 import { stepAgent } from '../game/nav.js';
 import { LAYOUT } from '../world/layout.js';
 import { cap2, bodyPushOut } from '../game/volumes.js';
@@ -373,7 +373,15 @@ export class CatActor {
     const pz = this.pos.z;
     const beforeTurn = this.heading;
     if (want) {
-      const r = stepAgent(this, dt, want);
+      // The first push comes from the haunches. Let the head turn on
+      // the tap, but don't slide seated paws across the lawn as he rises.
+      let strideDt = dt;
+      if (this.anim.sit > .08 && this.mode === 'stand' && !this.task && this.game.mode === 'play' &&
+          (want.player || !this.game.pipAI.override)) {
+        this.anim.sit *= Math.exp(-8 * dt);
+        strideDt *= smoothstep(.67, .14, this.anim.sit);
+      }
+      const r = stepAgent(this, strideDt, want);
       this.arrived = r.arrived;
       this.remaining = r.remaining;
     } else {

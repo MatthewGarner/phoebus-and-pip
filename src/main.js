@@ -327,7 +327,7 @@ snd.game = game;
     const an = cat.anim;
     if (phase === 'pre') {
       const a = an.freshVoice();
-      const delay = a && a.name === 'song' && !a.cue ? Math.max(0, Math.min(0.9, a.dur * 0.2)) : 0;
+      const delay = a && a.name === 'song' && !a.cue && a.inhaled == null ? Math.max(0, Math.min(0.9, a.dur * 0.2)) : 0;
       return { a, delay };
     }
     if (!cue) return null;
@@ -350,7 +350,20 @@ snd.game = game;
     else if (name === 'shake') snd.sfx('shake');
     else if (name === 'tumble') snd.sfx('thud');
     else if (name === 'flinch') snd.sfx(pip ? 'pipSqueak' : 'squeak', { volume: 0.7 });
-    else if (name === 'groom' || name === 'lickHead' || name === 'lick') snd.sfx('lick');
+    else if (name === 'lickHead' || name === 'lick') snd.sfx('lick');
+    else if (name === 'groom') {
+      // Sound the wet contact, not the instant the paw leaves the ground.
+      const dur = o?.dur || 3.6;
+      const span = o?.variant === 'pawLook' ? .28 : .34;
+      for (const phase of [.125, .625]) {
+        const delay = dur * (.12 + phase * span);
+        game.wait(Math.max(.01, delay - game.soundLead())).then(() => {
+          const a = c.anim.action;
+          if (a?.name === 'groom' && Math.abs(a.t - delay) < .23)
+            snd.sfx('lick', { volume: phase < .5 ? .72 : .47, pitch: pip ? 1.17 : 1 });
+        });
+      }
+    }
     else if (name === 'chaseTurn') snd.sfx('whoosh', { volume: pip ? .18 : .29 });
     else if (name === 'leap') snd.sfx('boing', { volume: 0.7 });
     else if (name === 'dig') snd.sfx(game.chapterDef.id === 'winter' ? 'crunchSnow' : 'crunchLeaves', { volume: 0.8 });
@@ -873,6 +886,13 @@ function update(dt) {
       const x0 = game.pip.pos.x;
       const z0 = game.pip.pos.z;
       if ((game.chapterDef.id === 'summer' || game.chapterDef.id === 'winter') && game.pip.collide && !(game.pip.task && game.pip.task.ghost)) game.pip.col.resolve(game.pip.pos, game.pip.radius, true);
+      // The hole admits a cat travelling straight through. A shove while
+      // Pip turns back to look at him needs room for the base of her tail.
+      if (game.mode === 'play' && game.chapterDef.id === 'winter' && game.pip.collide && !game.pip.task?.ghost) {
+        const p = game.pip.pos;
+        if (game.pip.area === 'garden') p.z = Math.min(p.z, L.hole.z - .94);
+        else if (game.pip.area === 'allot') p.z = Math.max(p.z, L.hole.z + .94);
+      }
       m += Math.hypot(game.pip.pos.x - x0, game.pip.pos.z - z0);
       m += game.pip.keepBodyOut();
       game.pip.root.position.x = game.pip.pos.x;

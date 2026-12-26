@@ -966,7 +966,7 @@ export function buildWinterScripts({ g, P, pip, cam, world, main }) {
     if (g.winterHunt) {
       state.flags.warmTrail = true;
       const summer = g.save.data?.chapters.summer;
-      c.lines = [c.lines[0], active.main.spots.clue[summer?.completed ? 'remembered' : 'first']];
+      c.lines = [c.lines[0], active.main.spots.clue[summer?.sawHeap ? 'remembered' : 'first']];
     }
     c.pipStaged = true;
     const took = c.pipOn || c.takePip();
@@ -1159,7 +1159,7 @@ export function buildWinterScripts({ g, P, pip, cam, world, main }) {
     // Her answer depends on what she saw, not a page from another playthrough.
     c.lines = c.lines.slice();
     if (summer?.sits?.compostHeap) c.lines[4] = active.main.spots.rememberedSit;
-    else if (!summer?.completed) c.lines.splice(3, 2, ...active.main.spots.firstHeap);
+    else if (!summer?.sawHeap) c.lines.splice(3, 2, ...active.main.spots.firstHeap);
     exempt(c, 'compost');
     c.noFade('compost');
     c.pipStaged = true;

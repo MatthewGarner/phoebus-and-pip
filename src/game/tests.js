@@ -1987,6 +1987,9 @@ export async function saveTest(game) {
   const real = g.save;
   const sv = createSave(g, mock);
   g.save = sv;
+  // resumeBeat resumes the active chapter. The suite may have just
+  // finished a Summer toy or an Autumn route in this same browser.
+  if (g.chapterDef.id !== 'spring') g.startChapter('spring');
   const eq = (a, b, what) => {
     if (JSON.stringify(a) !== JSON.stringify(b)) fails.push(`${what}: ${JSON.stringify(a)} != ${JSON.stringify(b)}`);
   };

@@ -4,6 +4,7 @@ import { SOLIDS } from './volumes.js';
 import { state } from './state.js';
 import { learning } from '../story/learning.js';
 import { foundMoment } from './register.js';
+import { copyKick } from './kick.js';
 import { angDiff, clamp, lerp } from '../util/geo.js';
 import { snd } from './sound.js';
 import { actorView } from '../chapters/actors.js';
@@ -44,6 +45,7 @@ export function buildScripts(stage, g) {
   /** Pip wanders over and watches (sits, looks, tilts her head) */
   const pipWatch = (c, x, z, { expr = 'curious', sit = false, look = null, side = 1, dist = 1.5 } = {}) => {
     if (!c.pipOn) return;
+    c.pipStaged = true;
     const sp = c.pipSpot(x, z, side, dist);
     c.bg(
       (async () => {
@@ -237,35 +239,53 @@ export function buildScripts(stage, g) {
     const seat = c.pipOn && g.habits.springSeat(c.id);
     if (!seat) return pipWatch(c, x, z, options);
     c.copySeat = seat;
-    c.bg(c.pipTo(...seat.wait, { speed: 3.6, face: seat.at, expr: 'curious' }));
+    c.watching = c.bg(c.pipTo(...seat.wait, { speed: 3.6, face: seat.at, expr: 'curious' }));
   }
 
   async function copySeat(c, x, z, y, face) {
-    if (!c.copySeat || !c.sharedSeat || pip.task) return;
+    if (!c.copySeat || !c.sharedSeat) return;
+    await c.watching;
     const [sx, sz] = c.copySeat.wait;
     if (Math.hypot(pip.pos.x - sx, pip.pos.z - sz) > .4) return;
-    c.cleanup(() => { pip.collide = true; pip.airY = 0; pip.supportY = null; });
+    c.cleanup(() => { pip.collide = true; pip.airY = 0; pip.supportY = null; pip.anim.headLean = 0; });
     const box = c.id === 'box';
     c.dlg.hide();
     if (box) cam.setShot({ pos: [x - 2.6, 2.7, z - .64], look: [x, .46, z + .58], rate: 3.8, fit: true });
-    P.faceToward(x, z);
+    else cam.setShot({ pos: [x + 2.52, 2.02, z - 1.48], look: [x + .55, .63, z + .38], rate: 3.6, fit: true });
+    // A tiny check for permission. He looks away just long enough.
+    P.look(.64, -.07);
     pip.mode = 'stand';
+    pip.lookAtPoint(P.pos.x, P.pos.z, -.16);
+    pip.anim.headLean = .19;
+    await c.wait(.32);
+    pip.anim.headLean = 0;
+    pip.look(0, -.23);
     pip.faceToward(x, z);
-    await c.wait(.16);
+    pip.anim.tailFlick = .6;
+    await c.wait(.2);
     const jump = { cat: pip, dur: .66, arc: box ? .88 : .28 };
     await c.hop(x, z, y, jump);
     if (box) props.box.wob.kick(1.4);
+    P.faceToward(x, z);
     pip.face(face);
+    pip.look();
+    await c.wait(.22);
     pip.mode = 'sit';
-    pip.express('proud');
+    pip.express('curious');
     P.lookAtPoint(x, z, box ? .19 : -.16);
+    await c.wait(.36);
+    pip.lookAtPoint(P.pos.x, P.pos.z, box ? -.13 : .16);
     g.habits.say(learning.first);
     c.sharedSeat = false;
-    await c.wait(.65);
+    await c.wait(.42);
+    P.express('fond');
     P.anim.slowBlink();
+    await c.wait(.42);
+    pip.express('proud');
     pip.anim.slowBlink();
-    await c.wait(.65);
+    await c.wait(.7);
     pip.mode = 'stand';
+    pip.look();
     pip.faceToward(sx, sz);
     await c.wait(.36);
     await c.hop(sx, sz, null, jump);
@@ -295,7 +315,9 @@ export function buildScripts(stage, g) {
       await c.wait(0.4);
       await c.enter();
     });
-    await c.rest(1);
+    // Before the cat flap Pip is still inside. Save the argument for
+    // when both cats can see who has just claimed the box.
+    if (c.pipOn) await c.rest(1);
     await c.stand();
     await c.hop(front.x, front.z, null, { dur: 0.8, arc: 0.55, face: Math.PI });
     box.wob.kick(2);
@@ -1769,13 +1791,11 @@ export function buildScripts(stage, g) {
       pip.anim.dive = 0;
       g.fx.holdInPaws(prop, [pip], prop === g.fx.stalk ? 0.35 : 0.2);
       pip.express('stunned');
-      const k = pip.play('kick', { dur: 6.4 });
-      for (const t0 of [1.6, 2.7, 3.8]) c.wait(t0).then(() => sfx('kick', { volume: 0.7, pitch: 1.3 })).catch(() => {});
-      c.wait(4.6).then(() => {
+      const burst = () => sfx('kick', { volume: .7, pitch: 1.3 });
+      await c.A(copyKick(g, g.pip, state.kickGaps ?? [470, 410], burst, c.wait, () => {
         g.fx.holdInPaws(null);
         sfx('squeak', { volume: 0.6 });
-      }).catch(() => {});
-      await c.A(k);
+      }));
       pip.express('stunned');
     });
     P.faceToward(pip.pos.x, pip.pos.z);
@@ -1808,7 +1828,8 @@ export function buildScripts(stage, g) {
     await c.turn({ x: st.position.x, z: st.position.z });
     if (g.toys && g.chapterDef.id === 'summer' && state.arts.kick) {
       // (Summer, once the Kick is taught: the player kicks it, a tap a burst: the Kick toy; then the line, as a verdict)
-      await c.A(g.toys.kick({ hold: st, idleEnd: 4 })); // (a verb scene: it gives control back soon if nobody taps)
+      const demo = await c.A(g.toys.kick({ hold: st, idleEnd: 4 }));
+      if (c.pipOn && demo.watched) g.habits.learnKick(demo);
       await c.line(0);
     } else await c.line(0, () => kickGrab(c, st, [P]));
     letGo(st);

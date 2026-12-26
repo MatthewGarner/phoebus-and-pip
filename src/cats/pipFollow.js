@@ -1,4 +1,5 @@
 import { LAYOUT as L } from '../world/layout.js';
+import { angDiff, damp, smoothstep } from '../util/geo.js';
 import { snd } from '../game/sound.js';
 import * as autumnStory from '../story/autumn.js'; // (her small "Mew?", the one she practises in Autumn, is how she calls him in Winter)
 
@@ -15,6 +16,20 @@ const norm = (x, z) => {
   const l = Math.hypot(x, z) || 1;
   return { x: x / l, z: z / l };
 };
+
+// Look over the shoulder before committing to a turn. Once sitting,
+// follow small changes with the head instead of swivelling on the spot.
+function waitFacing(pip, at, sit, pitch, lookFirst = false) {
+  const turn = angDiff(pip.heading, Math.atan2(at.x - pip.pos.x, at.z - pip.pos.z));
+  if (Math.abs(turn) < .12) pip.look(turn, pitch);
+  else pip.lookAtPoint(at.x, at.z, pitch);
+  if (lookFirst || (sit && pip.mode === 'sit' && Math.abs(turn) < .86)) {
+    pip.faceTarget = null;
+    return;
+  }
+  pip.faceToward(at.x, at.z);
+  pip.mode = sit && pip.speed < .25 && Math.abs(turn) < .06 ? 'sit' : 'stand';
+}
 
 /**
  * Pip's follow brain. `behavior` is one of
@@ -70,6 +85,9 @@ export class PipFollower {
     this.t = 0;
     this.cool = rand(2, 4);
     this.interest = null;
+    this.goRound = false;
+    this.turnW = 0;
+    this._ph = null;
   }
 
   _w(x, z, speed, tol = 0.12, arrive = 3.5) {
@@ -280,9 +298,10 @@ export class PipFollower {
     pip.anim.excite = st === 'ahead' ? 0.5 : 0;
     // where the story is going (in her area: the hole in the fence if it is on the other side)
     let tgt = this.leadTo ? this.leadTo() : null;
-    if (tgt && tgt.area && tgt.area !== pip.area && g.areas[pip.area]) {
+    if (g.input.order?.verb === 'portal' || (tgt && tgt.area && tgt.area !== pip.area && g.areas[pip.area])) {
       const H = L.hole;
-      tgt = { x: H.x - 0.6, z: pip.area === 'garden' ? H.z - 1.45 : H.z + 1.6, hole: true };
+      // Leave him a clear lane to the hole while she turns to check on him.
+      tgt = { x: H.x - 1.35, z: pip.area === 'garden' ? H.z - 1.45 : H.z + 1.6, hole: true };
     }
     const toT = tgt ? Math.hypot(tgt.x - me.x, tgt.z - me.z) : 0;
     const hisToT = tgt ? Math.hypot(tgt.x - pp.x, tgt.z - pp.z) : 0;
@@ -300,17 +319,14 @@ export class PipFollower {
       this._call(pip, pp);
     }
     if (pSpeed > 0.5) L0.calls = 0;
-    const lookAtHim = (pitch = -0.05) => pip.lookAtPoint(pp.x, pp.z, pitch);
     switch (L0.sub) {
       case 'wait': {
         // stopped, turned round, looking back for him; she goes on when he is near again
-        pip.faceToward(pp.x, pp.z);
-        lookAtHim(-0.05);
+        waitFacing(pip, pp, L0.t > C.sitAfter, -.05, L0.t < .18);
         if (st === 'ahead') {
-          pip.mode = 'stand';
-          pip.anim.bounce = 0.55;
-          pip.anim.excite = 0.8;
-        } else pip.mode = L0.t > C.sitAfter ? 'sit' : 'stand';
+          pip.anim.bounce = .45 * smoothstep(1, .42, L0.t);
+          pip.anim.excite = .32 + pip.anim.bounce;
+        }
         if (dist < C.resume || (tgt && hisToT < toT - 0.3)) set('lead');
         return null;
       }
@@ -322,21 +338,19 @@ export class PipFollower {
           const q = okAt(g.collision.nearestFree(pp.x + f.x * C.idleAhead, pp.z + f.z * C.idleAhead, pip.radius));
           const d = Math.hypot(q.x - me.x, q.z - me.z);
           if (d < 0.35 || (dist < C.idleAhead + 0.6 && pSpeed < 0.3)) {
-            pip.faceToward(pp.x, pp.z);
-            lookAtHim();
-            pip.mode = this.idleT > C.sitAfter ? 'sit' : 'stand';
-            if (st === 'ahead' && this.idleT > 0.4) pip.anim.bounce = 0.4;
+            waitFacing(pip, pp, this.idleT > C.sitAfter, -.05);
+            if (st === 'ahead') pip.anim.bounce = .4 * smoothstep(.9, .4, this.idleT);
             return null;
           }
           pip.mode = 'stand';
           return this._w(q.x, q.z, Math.min(5.5, pSpeed * 1.1 + C.speed * 0.6 + d * 0.8), 0.25, 2.5);
         }
         // at the place: she waits for him there, facing him
-        if (toT < (tgt.hole ? 0.4 : C.arrive)) {
-          pip.faceToward(pp.x, pp.z);
-          lookAtHim();
-          pip.mode = this.idleT > C.sitAfter && st !== 'ahead' ? 'sit' : 'stand';
-          if (st === 'ahead') pip.anim.bounce = 0.6;
+        // Once he has joined her at the destination he may occupy the
+        // exact mark. Don't keep taking a step back into his chest.
+        if (tgt.hole ? toT < .4 : toT < C.arrive || (hisToT < .64 && dist < 1.62)) {
+          waitFacing(pip, pp, this.idleT > C.sitAfter && st !== 'ahead', -.05);
+          if (st === 'ahead') pip.anim.bounce = .5 * smoothstep(.95, .4, this.idleT);
           return null;
         }
         // he has fallen behind: she stops and looks back
@@ -391,9 +405,8 @@ export class PipFollower {
           const ph = (L0.t % 2.2) / 2.2;
           speed = ph < 0.55 ? 4.6 : 0.0;
           if (speed === 0) {
-            pip.faceToward(pp.x, pp.z);
-            lookAtHim();
-            pip.anim.bounce = 0.5;
+            waitFacing(pip, pp, false, -.05, ph < .71);
+            pip.anim.bounce = 0.3;
             return null;
           }
         }
@@ -467,7 +480,7 @@ export class PipFollower {
     let dh = P.heading - (this._ph ?? P.heading);
     dh = Math.atan2(Math.sin(dh), Math.cos(dh));
     this._ph = P.heading;
-    this.turnW = (this.turnW || 0) * 0.85 + (Math.abs(dh) / Math.max(dt, 1e-3)) * 0.15;
+    this.turnW = damp(this.turnW, Math.abs(dh) / Math.max(dt, 1e-3), 10, dt);
     const turning = this.turnW > 0.9;
     if (dryside) {
       // the dry side only changes when it clearly should (hysteresis in distance and in time), never mid-turn
@@ -477,12 +490,38 @@ export class PipFollower {
         this.sgn = dot > 0 ? 1 : -1;
         this.flipT = 0;
       }
+    } else if (turning && pSpeed < 1.5 && dist < 1.45 && this.g.input.order) {
+      // Wait for the shoulder to finish coming around. Chasing a
+      // turning target makes her spin against his chest on a retap.
+      pip.mode = 'stand';
+      pip.face(P.heading);
+      return null;
+    } else if ((left.x * (me.x - pp.x) + left.z * (me.z - pp.z)) * this.sgn < -.16) {
+      // On a U-turn his other shoulder comes to her. Keeping an
+      // arbitrary side sent Pip two body lengths past his tail and back.
+      this.sgn *= -1;
+      this.goRound = false;
     }
     // (when he has sat down, steady Pip sits right up against him and leans: touching, not just near)
     const seated = !dryside && this.idleT > 0.6 && P.anim.sit + P.anim.lie > 0.6 && P.supportY === null;
     const off = dryside ? 0.8 : seated ? P.dims.bodyW * 0.95 + pip.dims.bodyW * 0.95 + 0.02 : 0.68;
-    const tx = pp.x + left.x * this.sgn * off - fwd.x * 0.05;
-    const tz = pp.z + left.z * this.sgn * off - fwd.z * 0.05;
+    // First she follows the shoulder. By Summer she can match his
+    // stride, a nose in front, without anticipating a turn into him.
+    const reach = dryside || turning ? -.05 : -.05 + (pip.rig.age * .86 - .18) * smoothstep(.4, 2, pSpeed);
+    let tx = pp.x + left.x * this.sgn * off + fwd.x * reach;
+    let tz = pp.z + left.z * this.sgn * off + fwd.z * reach;
+    const tight = !dryside && pSpeed < .25 && !pip.nav.isReachable(tx, tz);
+    if (tight) {
+      // A nearest cell alone can be inside Phoebus (particularly at
+      // the sprinkler). Tuck back along his flank before snapping.
+      tx -= .64 * fwd.x;
+      tz -= .64 * fwd.z;
+      if (!pip.nav.isReachable(tx, tz)) {
+        const q = pip.nav.nearestReachable(tx, tz, this._nearShoulder ||= {});
+        tx = q.x;
+        tz = q.z;
+      }
+    }
     const d = Math.hypot(tx - me.x, tz - me.z);
     // which side of him is she on right now? if it is the wrong one, go round his tail end (never through him)
     const sd = (left.x * (me.x - pp.x) + left.z * (me.z - pp.z)) * this.sgn;
@@ -504,10 +543,16 @@ export class PipFollower {
     }
     // (against him already, even if not on the exact spot: his body is in the way of the rest; she sits where she is)
     const against = seated && d < 0.45 && this.g.tender && this.g.tender.gap() < 0.05;
-    if ((d < 0.14 || against) && this.idleT > 0.3) {
-      pip.mode = 'sit';
+    // Beside a wall the snapped spot can leave room for a flank yet
+    // no room for a muzzle to turn in. Settle parallel where she is.
+    const alongside = !dryside && !seated && sd > .46 && (tight ? dist < 1.25 : dist < 1.08 && d < .45);
+    if ((d < (pip.mode === 'sit' ? .25 : .16) || against || alongside) && this.idleT > 0.3) {
+      // Pivot on four paws first. A seated turn rotates the haunches
+      // and both planted paws across the ground like a turntable.
       pip.face(P.heading);
-      pip.anim.lean = seated ? -1.7 * this.sgn : -this.sgn;
+      const settled = Math.abs(angDiff(pip.heading, P.heading)) < .005 && pip.speed < .24;
+      pip.mode = settled ? 'sit' : 'stand';
+      if (settled) pip.anim.lean = seated ? -1.7 * this.sgn : -this.sgn;
       if (seated) pip.lookAtPoint(pp.x, pp.z, -0.3); // (and she looks up at him)
       return null;
     }
@@ -516,6 +561,10 @@ export class PipFollower {
       pip.face(P.heading);
       return null;
     }
+    // The moving target cache tolerates 35 cm drift. Sitting needs
+    // 16 cm precision, so take one fresh line as his shoulder settles.
+    if (this.idleT > 0 && d < .7 && pip.pathGoal && Math.hypot(pip.pathGoal.x - tx, pip.pathGoal.z - tz) > .06)
+      pip.pathPts = null;
     const speed = Math.min(6.2, pSpeed * 1.05 + d * 4.5);
     return this._w(tx, tz, speed, 0.08, 5);
   }
@@ -540,20 +589,19 @@ export class PipFollower {
     const dv = norm(this.dirV.x, this.dirV.z);
     const mk = (r) => g.collision.nearestFree(pp.x + dv.x * r, pp.z + dv.z * r, pip.radius);
 
-    // Phoebus has stopped: bounce on the spot just ahead of him
+    // Don't retrace the last few steps just to hit an exact mark.
+    // After a burst there's a little spring left, then the paws settle.
     if (this.idleT > 0.45) {
       const t = mk(1.5);
       const d = Math.hypot(t.x - me.x, t.z - me.z);
-      if (d > 0.35) {
+      if (d > 0.35 && (dist > 2.6 || dist < 1.16 || (me.x - pp.x) * dv.x + (me.z - pp.z) * dv.z < .3)) {
         pip.mode = 'stand';
         pip.anim.excite = 1;
         return this._w(t.x, t.z, 4.6, 0.2, 4);
       }
-      pip.mode = 'stand';
-      pip.anim.bounce = 1;
-      pip.anim.excite = 1;
-      pip.faceToward(pp.x, pp.z);
-      pip.lookAtPoint(pp.x, pp.z);
+      pip.anim.bounce = (1 - .8 * pip.rig.age) * smoothstep(1.57, .68, this.idleT);
+      pip.anim.excite = .28 + .7 * pip.anim.bounce;
+      waitFacing(pip, pp, false, -.18 * (1 - pip.rig.age));
       return null;
     }
 
@@ -590,9 +638,8 @@ export class PipFollower {
       return this._w(t.x, t.z, 5.8, 0.3, 2.5);
     }
     // pause: look back, little bounces, then off again
-    pip.anim.bounce = 0.55;
-    pip.faceToward(pp.x, pp.z);
-    pip.lookAtPoint(pp.x, pp.z);
+    pip.anim.bounce = .55 * (1 - pip.rig.age);
+    waitFacing(pip, pp, false, -.12, this.t < .22);
     if (this.t > this.pauseDur) {
       this.sub = 'burst';
       this.t = 0;
@@ -605,7 +652,8 @@ export class PipFollower {
     const pp = P.pos;
     const me = pip.pos;
     const g = this.g;
-    const maxFar = 5.4;
+    const growing = daffodilsOnly ? 0 : pip.rig.age;
+    const maxFar = 5.4 - growing;
 
     if (this.sub === 'catchup') {
       pip.mode = 'stand';
@@ -633,7 +681,7 @@ export class PipFollower {
       pip.faceToward(lx, it.z);
       pip.look(0, 0.7);
       this.lookT = (this.lookT || 0) + dt;
-      if (this.lookT > rand(1.5, 2.2)) {
+      if (this.lookT > this.lookDuration) {
         this.lookT = 0;
         this.sub = 'follow';
         this.cool = daffodilsOnly ? rand(1.6, 2.6) : rand(4, 7);
@@ -666,12 +714,15 @@ export class PipFollower {
         this.sub = 'look';
         this.t = 0;
         this.lookT = 0;
+        // Sample once per visit. Rerolling every frame cut the pause
+        // shorter the faster the phone was able to draw.
+        this.lookDuration = rand(1.5, 2.2) - .75 * growing;
         return null;
       }
       this.cool = 1.2;
     }
     const moving = pSpeed > 0.4;
-    const want = moving ? 2.9 : 1.9;
+    const want = moving ? 2.9 - 1.1 * growing : 1.9 - .7 * growing;
     if (dist > want + 0.5) {
       pip.mode = 'stand';
       // aim for a spot on the line toward Phoebus, a few lengths short of him
@@ -681,9 +732,7 @@ export class PipFollower {
       const sp = dist > 4.2 ? 3.4 : 2.0;
       return this._w(tx, tz, sp, 0.25, 2.5);
     }
-    pip.faceToward(pp.x, pp.z);
-    if (this.idleT > 1.4) pip.mode = 'sit';
-    else pip.mode = 'stand';
+    waitFacing(pip, pp, this.idleT > 1.4, -.17 * (1 - growing));
     return null;
   }
 

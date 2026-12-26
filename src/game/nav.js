@@ -293,21 +293,25 @@ export function stepAgent(a, dt, g) {
   } else if (remaining >= 0.25) a._near = 0;
   let tgt = arrived ? 0 : Math.min(g.speed, remaining * (g.arrive ?? 3.4));
   const cd = Math.hypot(cx - pos.x, cz - pos.z);
+  let brake = 0;
   if (cd > 0.04 && !arrived) {
     const want = Math.atan2(cx - pos.x, cz - pos.z);
     const ad = angDiff(a.heading, want);
     // A player-directed turn can start quickly at rest. Leave the
     // authored pace of walks in scenes and Pip's following unchanged.
     const extra = Math.max(0, (g.turnRate ?? 0) - a.turnRate);
-    const maxT = (a.turnRate + extra * clamp(1 - a.fwd / 2.8, 0, 1)) * dt;
+    const maxT = (a.turnRate + extra * clamp(1 - a.fwd / 4.7, 0, 1)) * dt;
     a.heading += clamp(ad, -maxT, maxT);
     const al = Math.abs(ad);
+    // A second tap behind a running cat should plant the outside paw
+    // straight away. Keep the weight of a straight run and of scene walks.
+    if (g.player) brake = clamp((al - .55) / 1.05, 0, 1);
     tgt *= al > 1.5 ? 0 : 1 - clamp((al - 0.35) / 1.2, 0, 1) * 0.9; // slow through sharp turns so it arcs
     // close to a point that is off to one side the turning circle cannot fit inside the distance (it would orbit the goal): turn on the spot first
     if (cd < 0.7 && al > 0.5) tgt = 0;
     else if (al > 0.6 && cd < 1.0) tgt = Math.min(tgt, a.turnRate * cd * 0.45);
   }
-  const rate = tgt > a.fwd ? a.accel : a.decel;
+  const rate = tgt > a.fwd ? a.accel + (g.player ? 2 : 0) : a.decel + 10 * brake;
   a.fwd += (tgt - a.fwd) * (1 - Math.exp(-rate * dt));
   if (a.fwd < 0.02 && tgt === 0) a.fwd = 0;
   pos.x += Math.sin(a.heading) * a.fwd * dt;

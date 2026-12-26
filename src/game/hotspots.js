@@ -395,8 +395,12 @@ export class Hotspots {
     const h = this.game.mode === 'play' ? this.pick(px, py) : null;
     canvas.style.cursor = h ? 'pointer' : 'default';
     if (h && h.def.kind !== 'self' && h.def.kind !== 'tail') {
-      this.label.textContent = h.label;
-      this.label.style.transform = `translate(${px + 14}px,${py + 16}px)`;
+      if (this.label.textContent !== h.label) {
+        this.label.textContent = h.label;
+        this.labelWidth = this.label.offsetWidth;
+      }
+      const x = px + 20 + this.labelWidth < this.width ? px + 14 : Math.max(6, px - this.labelWidth - 14);
+      this.label.style.transform = `translate(${x}px,${Math.min(this.height - 34, py + 16)}px)`;
       this.label.style.opacity = '1';
     } else this.label.style.opacity = '0';
   }

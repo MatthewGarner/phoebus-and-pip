@@ -10,6 +10,7 @@ import { angDiff, clamp } from '../util/geo.js';
 import { runWeave, WEAVE } from './weave.js';
 import { createTreeBeat } from './summerTreeBeat.js';
 import { createEvening } from './summerEvening.js';
+import { copyKick } from './kick.js';
 
 const FOLLOW_FACE = { beside: 'content', ahead: 'happy', pace: 'neutral' };
 const hold = () => new Promise(() => {});
@@ -125,7 +126,7 @@ export function createChapter(g) {
     phoebus.express('proud');
   }
 
-  async function playLines(W, lines, hooks = {}, sync = false) {
+  async function playLines(W, lines, hooks = {}, sync = false, answersFollow = false) {
     for (let i = 0; i < lines.length; i++) {
       // The lesson occupies the place of the demonstration. Keep the
       // dialogue sheet out of the way of the player's finger.
@@ -134,13 +135,14 @@ export function createChapter(g) {
         await W(hooks[lines[i].toy]());
         continue;
       }
-      if (sync) {
+      const question = answersFollow && i === lines.length - 1;
+      if (sync || lines[i].visual) {
         // the staging for this line and the line itself finish together (the line is not done until the staging is)
-        await W(Promise.all([dlg.show(lines[i]), hooks[i] ? Promise.resolve(hooks[i]()) : null]));
+        await W(Promise.all([dlg.show(lines[i], question), hooks[i] ? Promise.resolve(hooks[i]()) : null]));
         continue;
       }
       if (hooks[i]) pending.push(Promise.resolve(hooks[i]()));
-      await W(dlg.show(lines[i]));
+      await W(dlg.show(lines[i], question));
     }
   }
 
@@ -174,7 +176,7 @@ export function createChapter(g) {
     enterConvo(camDir);
     if (pre) await W(pre());
     phoebus.faceToward(pip.pos.x, pip.pos.z);
-    await playLines(W, conv.intro, introHooks, sync);
+    await playLines(W, conv.intro, introHooks, sync, true);
     const idx = await W(dlg.choose(conv.options));
     const opt = conv.options[idx];
     recordChoice(key, opt.style);
@@ -640,24 +642,13 @@ export function createChapter(g) {
     await W(g.waitFor(() => g.mode === 'play' && near(phoebus, C.x, C.z - 0.4) < 2.3 &&
       !g.input.order?.hotspot && !g.verbs.isOpen && !ui.book.isOpen && !g.stage.busy && !g.moments.busy));
     const KICK_AT = { x: C.x - .15, z: C.z - 2.45 };
-    let lesson;
     // One echo per tap, using the short Kick so Pip's first accidental
     // kick to the chin is still a surprise on a return to the herb bed.
     async function imitate(together = false) {
-      const beats = lesson.taps ? [...lesson.intervals, .35] : [.38, .36, .32];
-      const segment = (cat, u0, u1, dur) =>
-        cat.play('kick', { variant: 'short', leg: cat === pip ? 1 : 0, u0, u1, dur, hold: u1 < 1 });
-      async function copy(cat) {
-        await segment(cat, 0, .27, .64);
-        for (const beat of beats) {
-          if (cat === pip) snd.sfx('kick', { volume: .58, pitch: 1.25 });
-          const interval = clamp(beat, .22, .84);
-          const burst = Math.min(.4, interval);
-          await segment(cat, .27, .5, burst);
-          if (interval > burst) await g.wait(interval - burst);
-        }
-        await segment(cat, .84, 1, .46);
-      }
+      const gaps = state.kickGaps ?? [380, 360];
+      const copy = cat => copyKick(g, cat, gaps, i => {
+        if (cat === pip) snd.sfx('kick', { volume: i ? .58 : .46, pitch: 1.25 });
+      });
       // She gets the rhythm right, but comes in a whisker late.
       if (together) {
         const lead = copy(phoebus);
@@ -712,12 +703,7 @@ export function createChapter(g) {
           phoebus.anim.dive = 0;
           pip.express('startled');
           pip.lookAtPoint(phoebus.pos.x, phoebus.pos.z, 0.1);
-          lesson = await g.toys.kick({ hold: g.fx.stalk, shot: kickShot });
-          if (lesson.taps) {
-            const gaps = lesson.intervals;
-            const mean = gaps.length ? gaps.reduce((sum, dt) => sum + dt, 0) / gaps.length : Infinity;
-            g.habits.learn('kick', mean < .36 ? 'ahead' : mean > .85 ? 'pace' : 'beside');
-          }
+          g.habits.learnKick(await g.toys.kick({ hold: g.fx.stalk, shot: kickShot }));
           cam.clearShot();
           await g.fx.stalkFling(phoebus.pos.x + 1.4, phoebus.pos.z - 1.6, { height: 1, dur: .65 });
         },
@@ -861,6 +847,7 @@ export function createChapter(g) {
         phoebus.express('content');
       },
     }, true);
+    state.flags.sawHeap = true;
     dlg.hide();
     // the stalk stays on the ground: something to Kick, later
     if (!g.fx.stalk.visible || Math.hypot(g.fx.stalk.position.x - C.x, g.fx.stalk.position.z - C.z) > 6) g.fx.stalkLay(C.x + 0.9, C.z - 1.3, 0.4);
@@ -909,7 +896,7 @@ export function createChapter(g) {
     pip.anim.listen = 0;
     await W(g.waitFor(() => exploring() && !g.input.order && near(phoebus, SONG_SPOT.x, SONG_SPOT.z) < 1.6));
     const SP = SONG_SPOT; // (the open crossing of the two paths: room for the wind-up, nothing for the tail to catch on)
-    let wobble = false;
+    let breath = .45, wobble = false, lean = 0;
     const scatterBirds = () => {
       for (const b of g.birds.birds) if (b.state !== 'dead') b.scare && b.scare(phoebus);
     };
@@ -952,15 +939,30 @@ export function createChapter(g) {
           phoebus.anim.slowBlink();
         },
         song: async () => {
-          // His one demonstration is the player's. Even a tiny breath is
-          // enough for Phoebus to make his full, ridiculous announcement.
-          pip.lookAtPoint(phoebus.pos.x, phoebus.pos.z, 0.3);
-          const r = await g.toys.song({ fullAt: 0, onSing(held, moved, pressed) {
-            wobble = moved;
-            if (pressed) g.habits.learn('song', moved ? 'ahead' : held < 1 ? 'pace' : 'beside');
-            pip.express('startled');
-            g.wait(.75).then(scatterBirds);
-          } });
+          // Watch his chest, then his mouth. Save the way the player did
+          // it for Pip's first attempt. An unattended demo casts no vote.
+          pip.lookAtPoint(phoebus.pos.x, phoebus.pos.z, .08);
+          pip.express('curious');
+          const r = await g.toys.song({
+            autoFull: true,
+            onBreath(u, tilt) {
+              pip.lookAtPoint(phoebus.pos.x, phoebus.pos.z, .08 - .34 * u);
+              pip.anim.listen = .75 * u;
+              pip.anim.headLean = .18 * u - .24 * tilt;
+              if (Math.abs(tilt) > Math.abs(lean)) lean = tilt;
+            },
+            onSing(held, moved, pressed) {
+              wobble = moved;
+              if (pressed) {
+                breath = clamp(held / 2.2, 0, 1);
+                g.habits.learn('song', moved ? 'ahead' : held < 1 ? 'pace' : 'beside');
+              }
+              pip.anim.listen = pip.anim.headLean = 0;
+              pip.anim.tailFlick = .7;
+              pip.express(pressed && held < 1 ? 'curious' : 'startled');
+              if (!pressed || held >= 1) g.wait(pressed ? .26 : .75).then(scatterBirds);
+            },
+          });
           cam.clearShot();
           // Keep the neighbour's answer and the joke about the wobble.
           // The player has just performed the first line themselves.
@@ -977,18 +979,27 @@ export function createChapter(g) {
           g.learnArt('song');
         },
         7: async () => {
-          // Pip opens her mouth. A very small squeak comes out.
           pip.faceToward(phoebus.pos.x, phoebus.pos.z);
-          pip.express('happy');
+          phoebus.lookAtPoint(pip.pos.x, pip.pos.z, .18);
+          pip.express('proud');
+          pip.anim.headLean = wobble ? lean * .26 : 0;
+          pip.anim.excite = .35 + .55 * breath;
+          pip.look(0, -.10 - .32 * breath);
+          await g.wait(.16 + .66 * breath);
+          // The bigger the wind-up, the more absurd the same tiny answer.
+          pip.look();
+          pip.anim.excite = pip.anim.headLean = 0;
           if (wobble) pip.anim.wobble = .8;
-          const sq = pip.play('squeak', { dur: 1.5 });
-          await g.wait(0.45);
+          const sq = pip.play('squeak', { dur: .85 });
           snd.sfx('pipSqueak');
-          g.stage.puffAt(pip, 0.18);
+          g.stage.puffAt(pip, .18, { listener: phoebus }, .23);
           await sq;
           pip.anim.wobble = 0;
-          phoebus.look(0.4, 0);
+          pip.express('stunned');
+          await g.wait(.26);
           phoebus.express('content');
+          phoebus.anim.slowBlink();
+          phoebus.look();
         },
       },
       outcomeHooks: {

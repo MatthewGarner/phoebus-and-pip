@@ -1,6 +1,7 @@
 import { LAYOUT as L } from '../world/layout.js';
 import { notes as journal, learning } from '../story/learning.js';
 import { leadingStyle } from './state.js';
+import { kickGaps } from './kick.js';
 import { angDiff, clamp } from '../util/geo.js';
 
 // His seat, and where she can wait without taking his spot. Some places
@@ -52,7 +53,7 @@ const following = new Set(['beside', 'ahead', 'pace']);
 export function createHabits(g) {
   const { pip, phoebus: P, pipAI, state } = g;
   const want = { x: 0, z: 0, speed: 4.2, tol: .16, arrive: 4.2 };
-  let detour;
+  let detour, openingRun;
   let remembered, target, delay = 0, elapsed = 0, waiting = 0, faced, glance, tilt;
 
   const visits = id => {
@@ -74,6 +75,13 @@ export function createHabits(g) {
     const lead = leadingStyle();
     if (following.has(pipAI.behavior) && pipAI.behavior !== lead) pipAI.setBehavior(lead);
     return true;
+  }
+  function learnKick({ taps, intervals }) {
+    if (!taps || g.save.chapterId !== 'summer') return;
+    state.kickGaps = kickGaps(intervals);
+    const mean = intervals.length ? intervals.reduce((sum, dt) => sum + dt, 0) / intervals.length : Infinity;
+    // A second demonstration can change the rhythm without changing the style.
+    if (!learn('kick', mean < .36 ? 'ahead' : mean > .85 ? 'pace' : 'beside')) g.save.write();
   }
   function say(text) {
     if (pip.root.visible && pip.area === g.area && !g.ui.dialogue.visible)
@@ -107,6 +115,7 @@ export function createHabits(g) {
   }
 
   function cancel() {
+    openingRun = false;
     if (!target) return;
     if (pipAI.override === waitForHim) {
       pipAI.override = null;
@@ -145,6 +154,11 @@ export function createHabits(g) {
     }
     pip.look(clamp(turn, -1.15, 1.15), waiting < .42 ? .14 : -.09);
     if (before < .75 && waiting >= .75) {
+      // A book, ring or another order can interrupt the run. Only use
+      // up the return visit when the player actually gets the welcome.
+      if (openingRun) state.flags.recognised = true;
+      const index = remembered.indexOf(target);
+      if (index >= 0) remembered.splice(index, 1);
       say(g.save.chapterId === 'spring' || visits(target.id) > 1 ? learning.race : learning.again);
     }
     if (before < 1.15 && waiting >= 1.15) pip.anim.slowBlink();
@@ -203,23 +217,29 @@ export function createHabits(g) {
         best = d;
       }
       if (!target) return;
-      remembered.splice(remembered.indexOf(target), 1);
+      if (!follower) remembered.splice(remembered.indexOf(target), 1);
       delay = elapsed = waiting = 0;
       if (follower) {
-        if (firstWalk) {
-          state.flags.recognised = true;
-          if (g.goal.deferred) g.goal.deferred.seat = target.at;
-        }
+        openingRun = firstWalk;
+        if (firstWalk && g.goal?.deferred) g.goal.deferred.seat = target.at;
         [want.x, want.z] = target.wait;
         want.speed = spring || visits(target.id) > 1 ? 5 : 3.55;
         // The opening leaves Phoebus between Pip and the bench. Go out
         // onto the lawn first, around his forepaws.
         detour = firstWalk && want.x < -2 && pip.pos.x > here.x
           ? { ...want, x: here.x + 1.05, z: here.z + 1.68 } : null;
+        // On resuming an interrupted approach Phoebus can be beside
+        // a planter. Compare against the waypoint the grid can reach.
+        if (detour) pip.nav.nearestReachable(detour.x, detour.z, detour);
         pip.mode = 'stand';
         pipAI.override = waitForHim;
       } else pip.anim.tailFlick = .45;
-    } else if (!free(follower)) return cancel();
+    } else if (!free(follower)) {
+      const interrupted = g.ui.book.isOpen || g.verbs.isOpen;
+      cancel();
+      if (interrupted) delay = .22;
+      return;
+    }
 
     elapsed += dt;
     if (follower) {
@@ -240,10 +260,11 @@ export function createHabits(g) {
   }
 
   return {
-    learn, lesson, visits, notes, say, record, cancel, update,
+    learn, learnKick, lesson, visits, notes, say, record, cancel, update,
     springSeat: id => g.save.chapterId === 'spring' && !lesson('seat') ? springSeats[id] : null,
     reset() { cancel(); remembered = null; delay = 0; },
     get active() { return !!target; },
+    get returning() { return !!target && openingRun && waiting < 1.5; },
     get target() { return target?.id || null; },
   };
 }

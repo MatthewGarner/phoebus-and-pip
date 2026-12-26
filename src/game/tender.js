@@ -687,12 +687,18 @@ export function createTender(g) {
     if (H.t - (H.lastOn || 0) > 1.2 && H.i >= H.trail.length - 1 && !H.moving) endHop();
     else if (H.t > 40) endHop();
   }
-  function hopControl() {
+  function hopControl(dt) {
     const H = T.hop;
     if (!H) return undefined;
     const stones = g.world.stones;
     if (H.moving) {
       const s = stones[H.trail[H.i]];
+      // If he doubles back mid-hop, leave him the stone. Otherwise both
+      // cats can keep pressing towards its centre forever.
+      if (P.distTo(s.x, s.z) < .75) {
+        endHop();
+        return undefined;
+      }
       if (Math.hypot(s.x - pip.pos.x, s.z - pip.pos.z) < 0.08) {
         H.moving = false;
         H.wait = 0.25;
@@ -700,13 +706,18 @@ export function createTender(g) {
       } else return { x: s.x, z: s.z, speed: 2.4, tol: 0.05, arrive: 99, free: true };
     }
     if (H.wait > 0) {
-      H.wait -= 1 / 60;
+      H.wait -= dt;
       pip.lookAtPoint(P.pos.x, P.pos.z, -0.1);
       return null;
     }
     // the next stone he stood on, if he is far enough ahead
     if (H.i < H.trail.length - 1) {
       const nextS = stones[H.trail[H.i + 1]];
+      if (P.distTo(nextS.x, nextS.z) < 1.02) {
+        pip.faceToward(P.pos.x, P.pos.z);
+        pip.lookAtPoint(P.pos.x, P.pos.z, -.12);
+        return null;
+      }
       const d = Math.hypot(nextS.x - pip.pos.x, nextS.z - pip.pos.z);
       if (H.i < 0 && d > 2.2) return { x: nextS.x, z: nextS.z, speed: 3, tol: 0.3, arrive: 3 }; // (walk up to the first one)
       H.i++;
@@ -855,11 +866,13 @@ export function createTender(g) {
   // ======================================================================================================== copycat
   const COPY = new Set(['sit', 'meow', 'knock', 'bath', 'look']);
   /** stage.js: a verb scene is starting; Pip (taken off her brain for it) copies it, unless the scene stages her itself */
-  T.copyFor = (c, verb, fn) => {
+  T.copyFor = (c, verb) => {
     if (!COPY.has(verb) || !c.pipOn || g.player !== P) return;
     // These scenes stage the entire jump, even in a minified build.
     if (verb === 'sit' && (c.id === 'bench' || c.id === 'box')) return;
-    if (fn && /pip\.|pipWatch|pipTo|pplay|pipSpot|pipFace/.test(String(fn))) return;
+    // An authored turn always takes precedence, including after bundling
+    // has renamed every local variable in the scene.
+    if (c.id === 'cardboardBox' || c.id === 'laundryBasket') return;
     if (c.id === 'pip' || c.id === 'phoebus') return;
     const d = Math.hypot(pip.pos.x - P.pos.x, pip.pos.z - P.pos.z);
     if (d > 3.6 || pip.visibleScale < 0.9) return;
@@ -868,7 +881,7 @@ export function createTender(g) {
     }));
   };
   async function copyRun(c, verb) {
-    const alive = () => c.alive() && g.stage.current === c;
+    const alive = () => c.alive() && g.stage.current === c && !c.pipStaged && !pip.task && !pip.anim.busy;
     const wait = (s) => c.wait(s);
     const until = async (fn, max = 8) => {
       let t = 0;
@@ -883,7 +896,7 @@ export function createTender(g) {
       if (verb === 'sit') {
         // he sits: a beat later she sits the same way, against him, and leans
         if (!(await until(() => ['sit', 'lie', 'flop'].includes(P.mode) && P.anim.sit + P.anim.lie > 0.5, 10))) return;
-        await wait(0.35);
+        await wait(active.id === 'spring' ? .35 : .19);
         if (!alive()) return;
         const side = sideOf(P, pip);
         const sp = T.besideSpot(side, 0.03);
@@ -903,7 +916,7 @@ export function createTender(g) {
         // he meows: she squeaks
         if (!(await until(() => P.anim.action && P.anim.action.name === 'meow', 8))) return;
         await until(() => !(P.anim.action && P.anim.action.name === 'meow'), 4);
-        await wait(0.35);
+        await wait(active.id === 'spring' ? .28 : .13);
         if (!alive()) return;
         pip.faceToward(P.pos.x, P.pos.z);
         pip.express('happy');
@@ -916,11 +929,16 @@ export function createTender(g) {
         // he knocks it: she pats the air, at nothing in particular
         if (!(await until(() => P.anim.action && P.anim.action.name === 'swipe', 8))) return;
         await until(() => !(P.anim.action && P.anim.action.name === 'swipe'), 4);
-        await wait(0.3);
+        await wait(active.id === 'spring' ? .25 : .1);
         if (!alive()) return;
         pip.faceToward(c.hx, c.hz);
         pip.express('happy');
         await c.A(pip.play('swipe', { variant: 'bat', dur: 0.8, leg: 1 }));
+        if (active.id !== 'spring') {
+          pip.express('proud');
+          pip.faceToward(P.pos.x, P.pos.z);
+          return;
+        }
         await wait(0.15);
         await c.A(pip.play('swipe', { variant: 'bat', dur: 0.7, leg: 0 }));
         pip.express('proud');
@@ -928,16 +946,17 @@ export function createTender(g) {
       } else if (verb === 'bath') {
         // he washes: she licks a paw, the wrong one
         if (!(await until(() => P.anim.action && P.anim.action.name === 'groom', 8))) return;
-        await wait(0.8);
+        await wait(active.id === 'spring' ? .8 : .32);
         if (!alive()) return;
         pip.mode = 'sit';
         pip.express('content');
         const hisLeg = P.anim.action ? P.anim.action.leg : 1;
-        await c.A(pip.play('groom', { dur: 2.4, leg: hisLeg === 1 ? 0 : 1 }));
+        const shown = g.habits.lesson('bath');
+        await c.A(pip.play('groom', { dur: 2.4, leg: 1 - hisLeg, variant: shown ? null : 'eye' }));
         pip.express('proud');
       } else if (verb === 'look') {
         // he looks at it: she looks at it, then at him, then at it
-        await wait(0.7);
+        await wait(active.id === 'spring' ? .56 : .28);
         if (!alive()) return;
         const look = (x, z, p) => pip.lookAtPoint(x, z, p);
         pip.express('curious');

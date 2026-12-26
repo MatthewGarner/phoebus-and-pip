@@ -67,6 +67,7 @@ export function createToys(g) {
   const session = (hint, handlers) => {
     T.cancel();
     T.busy = true;
+    hintEl.hidden = false;
     hintEl.textContent = hint;
     setLine('');
     meter.classList.remove('show');
@@ -97,60 +98,44 @@ export function createToys(g) {
 
   // ------------------------------------------------------------------------------------------------ the Kick
   const KICK = tender.toys.kick;
-  /** [tap, index into KICK.stages]: the second stage ("warming to the subject") is skipped; at tap 6 the foot lands on his head */
-  const KICK_STEPS = [[1, 0], [3, 2], [6, 3]];
-  /** the bursts of the Kick action (cats/animate.js 'kick', full): each tap plays one of these stretches of it */
-  const BURSTS = [[0.25, 0.4], [0.44, 0.58], [0.62, 0.765]];
   const KD = 6.0; // (the Kick action's whole length: a stretch u0..u1 of it is played in (u1 - u0) * KD seconds)
   const seg = (u0, u1, k = 1) => ({ dur: (u1 - u0) * KD * k, u0, u1 });
   T.kick = async ({ hold = null, idleEnd = 7, shot = closeShot } = {}) => {
-    let taps = 0;
-    let lastTap = g.time;
-    // Record actual finger timing. The player can drum faster than the
-    // animation queue, and it's their rhythm that Pip copies.
     const beats = [];
-    const last = KICK_STEPS[KICK_STEPS.length - 1][0];
+    const last = 6;
     let finishing = false;
     const t0 = g.time;
     // he seizes it and goes over onto his back, and waits there, feet ready
     if (hold) g.fx.holdInPaws(hold, [P], 0.35);
     shot();
     P.express('stunned');
-    await P.play('kick', { ...seg(0, 0.24), hold: true });
+    await P.play('kick', { ...seg(0, 0.24, .76), hold: true });
+    const watcher = g.pip.root.visible && g.pip.area === P.area && Math.hypot(g.pip.pos.x - P.pos.x, g.pip.pos.z - P.pos.z) < 3.5 ? g.pip : null;
     const end = session(KICK.hint, {
       pointerdown: () => {
         if (finishing || beats.length >= last) return;
-        beats.push(g.time);
-        lastTap = g.time;
+        // Start the burst on contact, even if the last one hasn't finished.
+        // A quick roll of the fingers should never leave a queue of kicks.
+        const n = beats.push(g.time);
+        if (n === 1 || n === 3) setLine(KICK.stages[n === 1 ? 0 : 2].text);
+        if (n === last) hintEl.hidden = true;
+        P.express(n >= 3 ? 'happy' : 'stunned');
+        snd.sfx('kick', { pan: pan(), volume: .48 + .06 * n });
+        if (hold) hold.rotation.y += .35;
+        if (watcher) {
+          watcher.anim.tailFlick = .44 + .07 * n;
+          watcher.express(n === 1 ? 'startled' : 'curious');
+          watcher.lookAtPoint(P.pos.x, P.pos.z, .18);
+        }
+        if (n < last) P.play('kick', { variant: 'short', u0: .27, u1: .5, dur: .39 - .023 * n, hold: true });
       },
     });
-    // (the payoff on the sixth tap: the data's stages in order, re-spaced, with one skipped rather than rushed; each caption stays up
-    // for as many bursts as it takes to read: "He kicks it." for taps 1-2, "He has entered a state." for 3-5, his own head on 6)
-    const steps = KICK_STEPS.map(([tap, i]) => ({ taps: tap, text: KICK.stages[i].text }));
     try {
-      while (true) {
-        // a tap is a burst; taps that come quicker than the bursts are kept and played after, so none is lost
-        if (taps < beats.length && !finishing) {
-          taps++;
-          const stage = [...steps].reverse().find((s) => taps >= s.taps);
-          if (stage) setLine(stage.text);
-          if (taps >= last) break;
-          const [a, b] = BURSTS[taps % BURSTS.length];
-          P.express(taps >= 3 ? 'happy' : 'stunned');
-          snd.sfx('kick', { pan: pan(), volume: 0.55 + Math.min(0.4, taps * 0.03) });
-          if (hold) hold.rotation.y += 0.35;
-          await P.play('kick', { ...seg(a, b, Math.max(0.75, 1 - taps * 0.05)), hold: true }); // (quicker as he warms up)
-          continue;
-        }
-        // nobody tapping: after a while it ends by itself (it never holds the story up)
-        const idle = g.time - lastTap;
-        if ((taps === 0 && g.time - t0 > idleEnd) || (taps > 0 && idle > 2.4)) break;
-        await g.wait(1 / 30);
-      }
+      await g.waitFor(() => beats.length === last || (beats.length ? g.time - beats.at(-1) > 1.75 : g.time - t0 > idleEnd));
       finishing = true;
+      hintEl.hidden = true;
       // the last burst, the foot on his own head; he looks betrayed; he carries on, and rolls back up
-      if (taps < last) setLine(KICK.stages[KICK.stages.length - 1].text);
-      snd.sfx('kick', { pan: pan(), volume: 0.9 });
+      if (beats.length < last) snd.sfx('kick', { pan: pan(), volume: .84 });
       const rest = P.play('kick', seg(0.62, 1.0));
       // (cut in close on his head for it, from the side the foot comes from and above: the foot, his face, the moment it lands)
       await g.wait(0.08 * KD);
@@ -175,7 +160,9 @@ export function createToys(g) {
       }
       await g.wait(0.1);
       snd.sfx('thud', { volume: 0.6, pitch: 1.6 });
+      setLine(KICK.stages.at(-1).text);
       P.express('stunned');
+      if (watcher) watcher.anim.perform('flinch');
       await g.wait(0.06 * KD);
       P.express('proud');
       await g.wait(0.5);
@@ -189,7 +176,7 @@ export function createToys(g) {
       if (hold) g.fx.holdInPaws(null);
       P.anim.release && P.anim.release();
     }
-    return { taps, intervals: beats.slice(1).map((t, i) => t - beats[i]) };
+    return { taps: beats.length, intervals: beats.slice(1).map((t, i) => t - beats[i]), watched: !!watcher };
   };
 
   // ------------------------------------------------------------------------------------------------ the Song
@@ -199,87 +186,103 @@ export function createToys(g) {
    * The Song. `cat`: who sings (Phoebus by default; Autumn's Pip, whose song is small and flat). `fullAt`: how long a hold gives the
    * whole Song (three syllables). `shot`: false when the caller has framed it already. `idleEnd`: seconds before it sings by itself.
    */
-  T.song = async ({ cat = null, fullAt = 2.2, shot = true, idleEnd = 9, hint = null, onSing = null } = {}) => {
+  T.song = async ({ cat = null, fullAt = 2.2, shot = true, idleEnd = 9, hint = null, onSing = null, onBreath = null, autoFull = false } = {}) => {
     const C = cat || P;
     const isPip = C === g.pip;
-    let down = null;
-    let held = 0;
-    let moved = 0;
-    let lx = 0;
-    let ly = 0;
-    let done = false;
-    const t0 = g.time;
-    const fill = meter.firstChild;
+    const learned = isPip && g.habits.lesson('song');
+    const fillTime = fullAt || 1;
+    let down = null, pointer, held = 0, idleAt = g.time;
+    let x, y, tilt = 0, wobble = false, done = false;
     const cpan = () => (g.panOf ? g.panOf(C.pos.x, 0.3, C.pos.z) : 0);
+    function ready() {
+      holdEl.className = 'toy-hold show demo';
+      holdEl.style.transform = '';
+      setRing(.42);
+    }
+    function relax() {
+      C.anim.excite = C.anim.wobble = C.anim.headLean = 0;
+      C.look();
+    }
+    function cancel(e) {
+      if (done || down === null || pointer !== e.pointerId) return;
+      down = null;
+      idleAt = g.time;
+      wobble = false;
+      tilt = held = 0;
+      C.anim.release();
+      relax();
+      onBreath?.(0, 0);
+      ready();
+    }
     if (shot) closeShot();
     const end = session(hint || SONG.hint, {
       pointerdown: (e) => {
-        if (down !== null || done) return;
+        if (down !== null || done || e.button > 0) return;
+        pointer = e.pointerId;
+        if (e.isTrusted) layer.setPointerCapture(pointer);
         down = g.time;
-        lx = e.clientX;
-        ly = e.clientY;
+        x = e.clientX;
+        y = e.clientY;
         holdEl.className = 'toy-hold show held';
         setRing(0);
-        // the breath drawn: up on the toes, chest out, head going back, ears flat
+        // Stop right at the crest of the existing Song's inhale.
+        C.play('song', { variant: isPip ? 'pip' : null, dur: fillTime, u1: .17, hold: true });
         C.express('proud');
-        C.look(0, -0.35);
-        C.anim.excite = 0.6;
+        C.anim.tailFlick = .55;
       },
       pointermove: (e) => {
-        if (down === null) return;
-        moved += Math.hypot(e.clientX - lx, e.clientY - ly);
-        lx = e.clientX;
-        ly = e.clientY;
+        if (done || down === null || pointer !== e.pointerId) return;
+        const dx = e.clientX - x, dy = e.clientY - y;
+        // Measure excursion, never cumulative touch jitter on a long hold.
+        wobble ||= Math.hypot(dx, dy) >= 24;
+        tilt = Math.max(-1, Math.min(1, (Math.abs(dx) > Math.abs(dy) ? dx : dy) / 38));
       },
-      pointerup: () => {
-        if (down !== null) done = true;
+      pointerup: (e) => {
+        if (done || down === null || pointer !== e.pointerId) return;
+        held = g.time - down;
+        done = true;
       },
-      pointercancel: () => {
-        if (down !== null) done = true;
-      },
+      pointercancel: cancel,
+      lostpointercapture: cancel,
     });
-    // the pad shows at once, demonstrating the press (the first thing on screen, with the hint above it)
-    holdEl.className = 'toy-hold show demo';
-    setRing(0.42);
+    ready();
     try {
-      while (!done) {
-        if (down !== null) {
-          held = g.time - down;
-          fill.style.width = Math.min(100, (held / Math.max(1, fullAt * 1.1)) * 100) + '%';
-          setRing(held / Math.max(0.6, fullAt));
-          // (the wobble, while the breath is held: a shiver that follows the finger)
-          C.anim.wobble = moved > 30 ? 0.5 : 0;
-          if (held > Math.max(4.0, fullAt + 1.5)) done = true; // (it cannot be held any longer)
-        } else if (g.time - t0 > idleEnd) {
-          // nobody held: the smallest version, by itself
-          held = 0;
-          done = true;
-        }
-        await g.wait(1 / 30);
-      }
-      meter.classList.remove('show');
+      await g.waitFor(() => {
+        if (done) return true;
+        if (down === null) return g.time - idleAt > idleEnd;
+        held = g.time - down;
+        const u = Math.min(1, held / fillTime);
+        setRing(u);
+        holdEl.style.transform = 'scale(' + (.91 + .17 * u).toFixed(3) + ')';
+        C.look(0, -.12 - .32 * u);
+        C.anim.excite = .3 + .55 * u;
+        C.anim.headLean = tilt * .29;
+        C.anim.wobble = wobble ? .56 : 0;
+        onBreath?.(u, tilt);
+        return held >= Math.max(4, fullAt + 1.5);
+      });
+      done = true;
       holdEl.className = 'toy-hold';
-      C.anim.excite = 0;
-      C.anim.wobble = 0;
-      C.look(0, 0);
-      const wobble = moved > 30;
-      const full = held >= fullAt;
-      if (onSing) onSing(held, wobble, down !== null);
+      hintEl.textContent = '';
+      hintEl.hidden = true;
+      relax();
+      const pressed = down !== null;
+      const full = held >= fullAt || (!pressed && autoFull);
+      onSing?.(held, wobble, pressed);
       const res = [...SONG.results].reverse().find((r) => held >= r.atLeast) || SONG.results[0];
-      // the voice, through the cat's own action (it asks for its sound: mouth and sound together)
-      if (full) {
-        const pl = C.play('song', isPip ? { variant: 'pip', dur: 2.6 } : { dur: 2.9 });
-        snd.sfx(isPip ? 'dinnerSongPip' : 'dinnerSong', { pan: cpan() });
-        g.stage.songPuffs(C, null, isPip ? .75 : 1);
-        if (wobble || (isPip && g.habits.lesson('song') === 'ahead')) C.anim.wobble = .6;
-        await pl;
-        C.anim.wobble = 0;
-      } else {
-        const long = held >= Math.min(1.0, fullAt * 0.5);
-        const pl = C.play('meow', { variant: isPip ? 'tiny' : long ? 'long' : 'short', dur: long ? 1.5 : 0.7 });
-        g.stage.puffAt(C, long ? .5 : .32, null, .25);
-        await pl;
-      }
+      const long = held >= Math.min(1, fullAt * .5);
+      const variant = full ? (isPip ? 'pip' : null) : isPip ? 'pipOne' : 'one';
+      const voice = full ? (isPip ? 'dinnerSongPip' : 'dinnerSong') : isPip ? 'pipMew' : long ? 'meowLong' : 'meowShort';
+      const dur = full ? (isPip ? 2.6 : 2.9) : long ? 1.5 : .7;
+      const inhaled = pressed || !full ? Math.min(1, held / fillTime) : null;
+      const pl = C.play('song', { variant, dur, inhaled, u0: pressed ? .25 : 0 });
+      const scale = learned === 'pace' ? .84 : learned === 'beside' ? 1.08 : 1;
+      snd.sfx(voice, { pan: cpan(), pitch: learned === 'beside' ? .94 : 1, volume: Math.min(1, scale * (full ? 1 : .7 + .2 * inhaled)) });
+      if (full) g.stage.songPuffs(C, null, isPip ? .75 * scale : 1);
+      else g.stage.puffAt(C, long ? .5 : .32, null, .15);
+      if (wobble || learned === 'ahead') C.anim.wobble = .72;
+      await pl;
+      C.anim.wobble = 0;
       C.express('proud');
       const lines = [...res.lines];
       if (wobble && !T.songWobbled && !isPip) {
@@ -288,6 +291,7 @@ export function createToys(g) {
       }
       return { held: +held.toFixed(2), wobble, full, lines };
     } finally {
+      hintEl.hidden = false;
       end();
     }
   };

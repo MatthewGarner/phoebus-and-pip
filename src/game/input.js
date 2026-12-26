@@ -18,7 +18,7 @@ export class Input {
     this.ndc = new THREE.Vector2();
     this.plane = new THREE.Plane(new THREE.Vector3(0, 1, 0), 0);
     this.hit = new THREE.Vector3();
-    this._want = { x: 0, z: 0, speed: 0, tol: 0.09, arrive: 4.1, turnRate: 8 };
+    this._want = { x: 0, z: 0, speed: 0, tol: 0.09, arrive: 4.1, turnRate: 8, player: true };
     this.lastTap = { t: -1e9, x: 0, y: 0 };
     this.onHotspot = null; // (hotspot) => void, set by the chapter
     this.override = null; // (groundPoint|null, px, py) => void: while the game mode is 'weave', every tap goes here

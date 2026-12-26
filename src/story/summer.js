@@ -80,11 +80,11 @@ export const conversations = {
         { who: 'pip', text: 'IT ARRIVED.' },
       ] },
       { style: 'beside', text: 'Hold that end. I\'ll hold this one.', outcome: [
-        { who: 'action', text: 'They hold one stalk between them and kick it from both ends. It doesn\'t stand a chance.' },
+        { who: 'action', visual: true, text: 'They hold one stalk between them and kick it from both ends. It doesn\'t stand a chance.' },
         { who: 'thought', text: 'I have never shared a stalk before. It kicks better.' },
       ] },
       { style: 'ahead', text: 'Bet you can\'t kick it further than I can.', outcome: [
-        { who: 'action', text: 'Pip kicks the stalk clean over the cabbages. Then she kicks a cabbage.' },
+        { who: 'action', visual: true, text: 'Pip kicks the stalk clean over the cabbages. Then she kicks a cabbage.' },
         { who: 'pip', text: 'How far was that?' },
         { who: 'phoebus', text: 'Too far. It\'s gone. That was my stalk.' },
       ] },
@@ -140,19 +140,19 @@ export const conversations = {
     ],
     options: [
       { style: 'ahead', text: 'I can fit. Breathe in.', outcome: [
-        { who: 'action', text: 'He jumps up. There isn\'t room. He sits on Pip, a bit, and on the lap, a bit.' },
+        { who: 'action', visual: true, text: 'He jumps up. There isn\'t room. He sits on Pip, a bit, and on the lap, a bit.' },
         { who: 'human', text: 'Oof. Both of you? Really?' },
       ] },
       { style: 'pace', text: 'Stay. I\'ll take the step. The step is warm too.', outcome: [
-        { who: 'action', text: 'He sits on the step, against an ankle. It is not the lap. It is next to the lap.' },
+        { who: 'action', visual: true, text: 'He sits on the step, against an ankle. It is not the lap. It is next to the lap.' },
         { who: 'thought', text: 'It is a perfectly good step.' },
       ] },
       { style: 'beside', text: 'Move over, then.', outcome: [
-        { who: 'action', text: 'Pip moves over a whole centimetre. He gets up beside her. They overlap.' },
+        { who: 'action', visual: true, text: 'Pip moves over a whole centimetre. He gets up beside her. They overlap.' },
       ] },
     ],
     after: [
-      { who: 'action', text: 'A hand comes down and scratches the top of his head, just behind the ear.' },
+      { who: 'action', visual: true, text: 'A hand comes down and scratches the top of his head, just behind the ear.' },
       { who: 'thought', text: '...There appear to be two hands. I had not counted the hands.' },
     ],
   },
@@ -175,7 +175,7 @@ export const conversations = {
     ],
     options: [
       { style: 'beside', text: 'Come here. I\'ll show you how it works.', outcome: [
-        { who: 'action', text: 'He gets out of the box, walks over, and sits down against her.' },
+        { who: 'action', visual: true, text: 'He gets out of the box, walks over, and sits down against her.' },
         { who: 'phoebus', text: 'There. Now it\'s the law.' },
       ] },
       { style: 'ahead', text: 'Bet I can sit on you before you can sit on me.', outcome: [
@@ -271,7 +271,7 @@ export const tree = {
   // The last branch, the same for everyone.
   last: [
     { who: 'pip', text: 'Don\'t help with this one.' },
-    { who: 'action', text: 'She does it on her own, and lands badly, and is delighted.' },
+    { who: 'action', visual: true, text: 'She does it on her own, and lands badly, and is delighted.' },
     { who: 'pip', text: 'I was the right size for down!' },
     { who: 'thought', text: 'She didn\'t look back to see if I was there. I was.' },
   ],

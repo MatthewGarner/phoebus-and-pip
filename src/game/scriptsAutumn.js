@@ -1,4 +1,5 @@
 import { learning } from '../story/learning.js';
+import { copyKick } from './kick.js';
 import { LAYOUT as L } from '../world/layout.js';
 import { SOLIDS } from './volumes.js';
 import { state } from './state.js';
@@ -271,17 +272,11 @@ export function buildAutumnScripts({ g, P, props, world, cam, stage }) {
       lp.group.scale.set(1.12, 0.62, 1.12);
       P.express('stunned');
       const tempo = g.habits.lesson('kick') || g.habits.lesson('feather');
-      const rate = tempo === 'ahead' ? .78 : tempo === 'pace' ? 1.16 : 1;
-      const kk = P.play('kick', { variant: 'short', dur: 3 * rate });
-      for (const t0 of [.7 * rate, 1.3 * rate, 1.9 * rate]) {
-        c.wait(t0)
-          .then(() => {
-            sfx('crunchLeaves', { volume: 0.8 });
-            AG().burst.at(t.x, 0.25, t.z, 8, 2.0, 2.8);
-          })
-          .catch(() => {});
-      }
-      await c.A(kk);
+      const fallback = tempo === 'ahead' ? 465 : tempo === 'pace' ? 695 : 600;
+      await c.A(copyKick(g, P, state.kickGaps ?? [fallback, fallback], () => {
+        sfx('crunchLeaves', { volume: .72 });
+        AG().burst.at(t.x, .25, t.z, 7, 2, 2.8);
+      }, c.wait));
       P.express('happy');
     });
     moment('leaves');

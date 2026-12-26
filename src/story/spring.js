@@ -22,7 +22,7 @@ export const opening = [
   { who: 'thought', text: 'Every morning at ten o\'clock I bring the sun to the warm flagstone by the shed. I do this by arriving.' },
   { who: 'thought', text: 'I have never been late, and it has never failed to come. These facts are connected.' },
   { who: 'thought', text: 'It is important work and I do it alone.' },
-  { who: 'action', text: 'He notices his own tail. He attacks it. He loses.' },
+  { who: 'action', visual: true, text: 'He notices his own tail. He attacks it. He loses.' },
   { who: 'thought', text: 'This morning there is a complication. The complication is called Pip.' },
   { who: 'thought', text: 'She arrived yesterday in a cardboard box. I have sat in the box, so the box is now mine. Nobody has explained what happens to the contents.' },
 ];
@@ -57,7 +57,7 @@ export const conversations = {
         outcome: [
           { who: 'pip', text: 'What\'s a water butt?' },
           { who: 'phoebus', text: 'I\'ll tell you when you beat me.' },
-          { who: 'action', text: 'Pip shoots out of the cat flap, overshoots the doorstep, and falls over.' },
+          { who: 'action', visual: true, text: 'Pip shoots out of the cat flap, overshoots the doorstep, and falls over.' },
           { who: 'pip', text: 'I\'m winning!' },
         ],
       },

@@ -291,6 +291,7 @@ export function createStage(g) {
       pipFace: () => pip.faceToward(P.pos.x, P.pos.z),
       pipTo: async (x, z, { speed = 2.8, face = null, mode = 'stand', expr = null } = {}) => {
         if (!c.pipOn) return;
+        c.pipStaged = true;
         pip.mode = 'stand';
         await A(pip.goTo(x, z, { speed, tol: 0.15 }));
         pip.mode = mode;
@@ -495,7 +496,7 @@ export function createStage(g) {
         // Pip is a long way behind: she trots up so she is in the picture
         const q = c.pipSpot(P.pos.x, P.pos.z, 1, 1.5);
         c.bg(c.pipTo(q.x, q.z, { speed: 4.5 }));
-      } else if (c.pipOn && g.tender) g.tender.copyFor(c, verb, fn); // (she copies what he is doing, unless the scene stages her itself)
+      } else if (c.pipOn && g.tender) g.tender.copyFor(c, verb);
       await fn(c);
       // a sit that never said it was in the Register yet
       if (verb === 'sit' && kind === 'sit' && !c.entered) await c.enter();

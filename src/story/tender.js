@@ -31,33 +31,33 @@ export const blink = {
     ],
     // The second time.
     second: [
-      { who: 'action', text: 'Pip screws both eyes shut as hard as she can, holds it, and opens them very wide.' },
+      { who: 'action', visual: true, text: 'Pip screws both eyes shut as hard as she can, holds it, and opens them very wide.' },
       { who: 'pip', text: 'Like that?' },
       { who: 'phoebus', text: 'Nearly. Less like a sneeze.' },
     ],
     // Any time after: wordless. He blinks; she tries; it is slightly wrong each
     // time in a different way (one eye, both too fast, forgets to open them).
     later: [
-      [{ who: 'action', text: 'He blinks. She winks, with the wrong eye, twice.' }],
-      [{ who: 'action', text: 'He blinks. She shuts her eyes and forgets to open them. He waits. She remembers.' }],
-      [{ who: 'action', text: 'He blinks. She blinks so fast it is more of a flinch. They both let it go.' }],
+      [{ who: 'action', visual: true, text: 'He blinks. She winks, with the wrong eye, twice.' }],
+      [{ who: 'action', visual: true, text: 'He blinks. She shuts her eyes and forgets to open them. He waits. She remembers.' }],
+      [{ who: 'action', visual: true, text: 'He blinks. She blinks so fast it is more of a flinch. They both let it go.' }],
     ],
     // In the sunbeam, as she falls asleep. Added to the ending, before
     // "He doesn't move for an hour." No control; hold on her face.
     ending: [
-      { who: 'action', text: 'Nearly asleep, Pip looks up at him. Her eyes close, slowly, and open again. She has no idea she\'s done it.' },
+      { who: 'action', visual: true, text: 'Nearly asleep, Pip looks up at him. Her eyes close, slowly, and open again. She has no idea she\'s done it.' },
       { who: 'thought', text: 'There it is.' },
     ],
   },
   summer: {
     later: [
-      [{ who: 'action', text: 'He blinks. She blinks back, slowly, and nearly gets it, and then ruins it by looking pleased with herself.' }],
+      [{ who: 'action', visual: true, text: 'He blinks. She blinks back, slowly, and nearly gets it, and then ruins it by looking pleased with herself.' }],
     ],
     // The last image of the box scene, after "She sits on his tail. He allows
     // it." No words. This replaces any need for him to say what he feels.
     box: [
-      { who: 'action', text: 'She looks up at him, and blinks. Slowly. On purpose, this time.' },
-      { who: 'action', text: 'He blinks back.' },
+      { who: 'action', visual: true, text: 'She looks up at him, and blinks. Slowly. On purpose, this time.' },
+      { who: 'action', visual: true, text: 'He blinks back.' },
     ],
   },
   autumn: {
@@ -77,20 +77,20 @@ export const blink = {
     // The Blink verb on Pip in Winter. She has it now. No words, no joke:
     // he blinks, she blinks back, properly, and they hold it. Every time.
     first: [
-      { who: 'action', text: 'He blinks. She blinks back, slowly, exactly right.' },
+      { who: 'action', visual: true, text: 'He blinks. She blinks back, slowly, exactly right.' },
       { who: 'thought', text: 'When did she get that good? I never saw her practise.' },
     ],
     later: [
-      [{ who: 'action', text: 'He blinks. She blinks back. Neither of them is in any hurry.' }],
-      [{ who: 'action', text: 'She blinks first, this time. He finds he was already doing it.' }],
+      [{ who: 'action', visual: true, text: 'He blinks. She blinks back. Neither of them is in any hurry.' }],
+      [{ who: 'action', visual: true, text: 'She blinks first, this time. He finds he was already doing it.' }],
     ],
     // With Conker, once he is asleep-to-be in the blanket nest: after
     // `blanket.nest` and `blanket.mouse` in winter.js, not before.
     conker: [
-      { who: 'action', text: 'Pip looks at the hedgehog and closes her eyes, slowly, and opens them.' },
+      { who: 'action', visual: true, text: 'Pip looks at the hedgehog and closes her eyes, slowly, and opens them.' },
       { who: 'conker', text: 'Have you got something in your eye?' },
       { who: 'pip', text: 'No. It means... I\'m not explaining it. You\'ll get there.' },
-      { who: 'action', text: 'Conker screws both eyes shut as hard as he can.' },
+      { who: 'action', visual: true, text: 'Conker screws both eyes shut as hard as he can.' },
       { who: 'pip', text: 'Nearly. Less like a sneeze.' },
     ],
   },
@@ -183,7 +183,7 @@ export const moments = {
     title: 'The best one',
     when: 'In the allotments, the first time the cats have been apart and Pip catches up. She arrives carrying a leaf.',
     lines: [
-      { who: 'action', text: 'Pip puts a leaf down in front of him, very carefully, and sits back.' },
+      { who: 'action', visual: true, text: 'Pip puts a leaf down in front of him, very carefully, and sits back.' },
       { who: 'pip', text: 'It\'s for you.' },
       { who: 'phoebus', text: 'It\'s a leaf.' },
       { who: 'pip', text: 'It\'s the best one. I looked at all of them.' },
@@ -198,7 +198,7 @@ export const moments = {
     title: 'Up to here',
     when: 'The first time the two cats stand side by side and still in Summer.',
     lines: [
-      { who: 'action', text: 'Pip stands beside him, very straight, and looks sideways.' },
+      { who: 'action', visual: true, text: 'Pip stands beside him, very straight, and looks sideways.' },
       { who: 'pip', text: 'I\'m up to your shoulder.' },
       { who: 'phoebus', text: 'That\'s my elbow.' },
       { who: 'pip', text: 'It was your elbow in spring. It\'s your shoulder now.' },
@@ -252,7 +252,7 @@ export const payoffs = {
   ],
   // Winter: making biscuits on the blanket before they give it away.
   winterBiscuits: [
-    { who: 'action', text: 'Pip pushes her paws into the blanket, one and then the other, one last time.' },
+    { who: 'action', visual: true, text: 'Pip pushes her paws into the blanket, one and then the other, one last time.' },
     { who: 'pip', text: 'My paws are doing it again.' },
     { who: 'phoebus', text: 'Let them. It\'s a good blanket. It should be told.' },
   ],

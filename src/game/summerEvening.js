@@ -329,7 +329,7 @@ export function createEvening(g, H) {
           pip.lookAtPoint(phoebus.pos.x, phoebus.pos.z, 0.25);
         },
       },
-      true
+      true, true
     );
     const idx = await W(dlg.choose(conv.options));
     const opt = conv.options[idx];

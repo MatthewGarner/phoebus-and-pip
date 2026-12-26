@@ -53,7 +53,7 @@ export const conker = {
     { who: 'conker', text: 'Winter.' },
     { who: 'thought', text: 'I know this one. I know how this goes. I open my mouth.' },
     { who: 'conker', text: 'What if it\'s too big out there? What if I\'m not the right size for it?' },
-    { who: 'action', text: 'Pip gets there first.' },
+    { who: 'action', visual: true, text: 'Pip gets there first.' },
   ],
   // What Pip says is what the player said to her at the cat flap, in spring.
   answer: {
@@ -159,7 +159,7 @@ export const blanket = {
     ] },
   ],
   nest: [
-    { who: 'action', text: 'Conker turns round three times in the blanket. He leaves one eye open.' },
+    { who: 'action', visual: true, text: 'Conker turns round three times in the blanket. He leaves one eye open.' },
     { who: 'phoebus', text: 'I should mention that I have sat on that blanket. Legally, the hedgehog is now mine.' },
     { who: 'pip', text: 'Ours.' },
     { who: 'phoebus', text: '...I\'ll allow it.' },
@@ -196,7 +196,7 @@ export const bed = [
   { who: 'pip', text: 'So you\'re...' },
   { who: 'phoebus', text: 'Go to sleep.' },
   { who: 'thought', text: 'The box is still by the back door. Nobody has taken it anywhere. Nobody is going to.' },
-  { who: 'action', text: 'Pip, asleep, kicks him in the head with both back feet.' },
+  { who: 'action', visual: true, text: 'Pip, asleep, kicks him in the head with both back feet.' },
   { who: 'thought', text: 'The Second Art. I taught her that.' },
 ];
 
@@ -345,7 +345,7 @@ export const moments = {
     title: 'First',
     how: 'Unprompted, the first time Pip steps into deep snow.',
     lines: [
-      { who: 'action', text: 'Pip steps off the doorstep and disappears up to her chin.' },
+      { who: 'action', visual: true, text: 'Pip steps off the doorstep and disappears up to her chin.' },
       { who: 'pip', text: 'It\'s too big out here!' },
       { who: 'action', text: 'She thinks about that. She starts to laugh, or whatever it is that cats do.' },
       { who: 'pip', text: 'I\'m exactly the right size for it.' },

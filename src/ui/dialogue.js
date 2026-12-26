@@ -15,6 +15,13 @@ export class Dialogue {
     this.tail = this.el.querySelector('.tail');
     this.tailAt = null; // () => screen x (px) of where an off-screen voice comes from
     this.text = this.el.querySelector('.text');
+    // Keep the invisible end of the line in the flow so nothing jumps
+    // as words wrap. Reuse these nodes for the whole game.
+    this.typed = document.createTextNode('');
+    this.rest = document.createElement('span');
+    this.rest.className = 'rest';
+    this.text.append(this.typed, this.rest);
+    this.lastPress = -Infinity;
     this.choicesEl = this.el.querySelector('.choices');
     this.cont = this.el.querySelector('.cont');
     this.state = 'idle'; // typing | waiting | choice | idle
@@ -36,13 +43,15 @@ export class Dialogue {
     document.addEventListener('pointerdown', (e) => {
       if (!this.visible || this.state === 'choice') return;
       if (e.target.closest && e.target.closest('button')) return;
+      this.lastPress = performance.now();
       this.advance();
     });
     window.addEventListener('keydown', (e) => {
       if (!this.visible) return;
       if (e.code === 'Space' || e.code === 'Enter') {
+        if (this.state === 'choice') return; // keep native button activation
         e.preventDefault();
-        this.advance();
+        if (!e.repeat) this.advance();
       } else if (this.state === 'choice' && ['Digit1', 'Digit2', 'Digit3', 'Numpad1', 'Numpad2', 'Numpad3'].includes(e.code)) {
         this.pick(Number(e.code.slice(-1)) - 1);
       }
@@ -51,13 +60,8 @@ export class Dialogue {
 
   _render() {
     const t = this.full;
-    this.text.innerHTML = '';
-    const a = document.createElement('span');
-    a.textContent = t.slice(0, this.shown);
-    const b = document.createElement('span');
-    b.className = 'rest';
-    b.textContent = t.slice(this.shown);
-    this.text.append(a, b);
+    this.typed.data = t.slice(0, this.shown);
+    this.rest.textContent = t.slice(this.shown);
   }
 
   _open() {
@@ -66,7 +70,7 @@ export class Dialogue {
   }
 
   /** Show a line, type it out, resolve when the player advances past it. */
-  show(line) {
+  show(line, answersFollow = false) {
     // The chapter still waits for the animation. Only redundant descriptions
     // are opt-in. Voices, thoughts, jokes and audible cues always stay.
     if (line.visual && line.who === 'action' && !this.describe?.()) {
@@ -92,6 +96,7 @@ export class Dialogue {
       this.tail.style.left = Math.max(30, Math.min(w - 30, x - (window.innerWidth - w) / 2)) + 'px';
     }
     this.full = line.text;
+    this.answersFollow = answersFollow;
     this.shown = 0;
     this.cont.classList.remove('show');
     this.state = 'typing';
@@ -123,6 +128,9 @@ export class Dialogue {
     this.doneAt = this.now();
     this.cont.classList.add('show');
     if (this.onTyping) this.onTyping(null);
+    // A question stays on the page above its answers. Don't ask for
+    // another tap just to uncover them.
+    if (this.answersFollow) this.advance();
   }
 
   advance() {
@@ -155,6 +163,7 @@ export class Dialogue {
     snd.sfx('choiceShow');
     this.choicesEl.innerHTML = '';
     this.choiceCount = options.length;
+    const ready = Math.max(performance.now() + 180, this.lastPress + 315);
     options.forEach((o, i) => {
       const b = document.createElement('button');
       b.type = 'button';
@@ -163,7 +172,7 @@ export class Dialogue {
       // Advancing on pointerdown can put a new choice under that same
       // finger before its click arrives. Only accept presses begun here.
       let pressed = false;
-      b.addEventListener('pointerdown', () => { pressed = true; });
+      b.addEventListener('pointerdown', () => { pressed = performance.now() >= ready; });
       b.addEventListener('pointercancel', () => { pressed = false; });
       b.addEventListener('click', (e) => {
         if (pressed || e.detail === 0) this.pick(i); // keyboard / assistive activation

@@ -32,7 +32,7 @@ export const door = [
   { who: 'action', visual: true, text: 'He jumps onto the shelf, into the last square of sun, and sits.' },
   { who: 'thought', text: 'Mine.' },
   { who: 'action', visual: true, text: 'He turns round three times and goes to sleep.' },
-  { who: 'action', text: 'The wind gets up. The door swings shut. The latch drops.' },
+  { who: 'action', visual: true, text: 'The wind gets up. The door swings shut. The latch drops.' },
 ];
 
 // Cut to Pip, alone in the fluffy bed by the back door, as the light goes.
@@ -189,7 +189,7 @@ export const ending = [
   { who: 'phoebus', text: 'I did say that.' },
   { who: 'pip', text: 'It was me. I was the someone.' },
   { who: 'phoebus', text: '...Yes. You were.' },
-  { who: 'action', text: 'He goes on washing her head long after it is clean.' },
+  { who: 'action', visual: true, text: 'He goes on washing her head long after it is clean.' },
 ];
 
 export const endCard = {

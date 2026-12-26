@@ -155,7 +155,7 @@ export function createTreeBeat(g, H) {
           phoebus.express('proud');
         },
       },
-      true
+      true, true
     );
     const idx = await W(dlg.choose(story.tree.options));
     const style = story.tree.options[idx].style;

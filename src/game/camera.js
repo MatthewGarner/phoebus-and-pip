@@ -220,10 +220,10 @@ export class CameraRig {
    * slowly to `pos2`/`look2` over `dur` seconds (a gentle push-in); `rate` how quickly it settles into the shot (a cut is snap()).
    * It holds until clearShot() or release().
    */
-  setShot({ pos, look, pos2 = null, look2 = null, dur = 10, rate = 3, snap = false, fit = null, ceil = null, keepSolid = null }) {
+  setShot({ pos, look, pos2 = null, look2 = null, dur = 10, rate = 3, snap = false, fit = null, ceil = null, keepSolid = null, subjects = null }) {
     // fit: the cats (an array, or a function returning one) whose whole heads this shot must keep on screen, clear of the edges,
     // the title chip and the caption. The shot keeps its direction; it stands back and slides only as far as that needs.
-    this.authored = { pos: new THREE.Vector3(...pos), look: new THREE.Vector3(...look), pos2: pos2 && new THREE.Vector3(...pos2), look2: look2 && new THREE.Vector3(...look2), dur, rate, t: 0, p: new THREE.Vector3(), l: new THREE.Vector3(), fit, ceil, keepSolid };
+    this.authored = { pos: new THREE.Vector3(...pos), look: new THREE.Vector3(...look), pos2: pos2 && new THREE.Vector3(...pos2), look2: look2 && new THREE.Vector3(...look2), dur, rate, t: 0, p: new THREE.Vector3(), l: new THREE.Vector3(), fit, ceil, keepSolid, subjects };
     if (snap) this.snapNext = true;
   }
   clearShot() {
@@ -239,7 +239,7 @@ export class CameraRig {
   }
   /** the safe area for faces, with room kept for a caption whether or not one is showing (a new line never lands on a face) */
   _area() {
-    return safeArea({ strict: false });
+    return this.frameArea ||= safeArea({ strict: false });
   }
 
   snap() {
@@ -493,6 +493,7 @@ export class CameraRig {
 
   update(dt) {
     const g = this.game;
+    this.frameArea = null;
     const cam = this.camera;
     const portrait = cam.aspect < 1;
     const P = g.player.pos;
@@ -514,7 +515,7 @@ export class CameraRig {
       a.l.copy(a.look);
       if (a.pos2) a.p.lerp(a.pos2, u);
       if (a.look2) a.l.lerp(a.look2, u);
-      if (a.fit) fitShot(cam, a.p, a.l, this._fitCats(a), this._area(), { ceil: a.ceil && a.ceil() });
+      if (a.fit) fitShot(cam, a.p, a.l, this._fitCats(a), this._area(), { ceil: a.ceil && a.ceil(), subjects: a.subjects });
       var desiredPos = a.p;
       var desiredLook = a.l;
       posRate = a.rate;
@@ -624,7 +625,7 @@ export class CameraRig {
         F.x += (this.seatX - F.x) * mix;
         F.z += (this.seatZ - F.z) * mix;
         dist0 += (this.seatDist - dist0) * mix;
-        ndc += (-.39 - ndc) * mix;
+        ndc += ((portrait ? -.65 : -.39) - ndc) * mix;
       }
       posRate = this.dragging ? 30 : 14;
       lookRate = this.dragging ? 30 : 14;
@@ -787,7 +788,7 @@ export class CameraRig {
       this.look.z += cz;
     }
     // (and on the frame itself, not only where it is heading: a face never leaves the picture while the camera settles)
-    if (this.authored && this.authored.fit) fitShot(cam, this.pos, this.look, this._fitCats(this.authored), this._area(), { pad: 2, ceil: this.authored.ceil && this.authored.ceil() });
+    if (this.authored && this.authored.fit) fitShot(cam, this.pos, this.look, this._fitCats(this.authored), this._area(), { pad: 2, ceil: this.authored.ceil && this.authored.ceil(), subjects: this.authored.subjects });
     else if (!this.authored && this.mode === 'convo') fitShot(cam, this.pos, this.look, this._convoCats(), this._area(), { pad: 2 });
     cam.position.copy(this.pos);
     cam.lookAt(this.look);

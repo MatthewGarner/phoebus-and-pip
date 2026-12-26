@@ -4,6 +4,7 @@ import * as tenderStory from '../story/tender.js';
 import { state, leadingStyle } from './state.js';
 import { LAYOUT as L } from '../world/layout.js';
 import { snd } from './sound.js';
+import { brushPast } from './weave.js';
 import { angDiff, clamp } from '../util/geo.js';
 import { tallyText } from './register.js';
 import { SOLIDS, catSpheres, separate3D } from './volumes.js';
@@ -188,12 +189,15 @@ export function createAutumnB(g, h) {
     return ui.bubbles.show(anchor, text, { kind: 'speech', who: 'human', dur: o.dur || 0 });
   }
   /** Pip sings (the small, flat Song: her voice through the cue system, so mouth and sound go together) */
-  async function pipSings({ dur = 2.6, volume = 1 } = {}) {
+  async function pipSings(wobble) {
+    const learned = g.habits.lesson('song');
     pip.express('proud');
-    const pl = pip.play('song', { variant: 'pip', dur });
-    snd.sfx('dinnerSongPip', { volume, pan: g.panOf ? g.panOf(pip.pos.x, 0.4, pip.pos.z) : 0 });
+    pip.anim.wobble = wobble || learned === 'ahead' ? .72 : 0;
+    const pl = pip.play('song', { variant: 'pip', dur: 2.5 });
+    snd.sfx('dinnerSongPip', { volume: learned === 'pace' ? .84 : 1, pitch: learned === 'beside' ? .94 : 1, pan: g.panOf ? g.panOf(pip.pos.x, 0.4, pip.pos.z) : 0 });
     for (const [t, sz] of [[0.8, 0.36], [1.4, 0.44], [2.0, 0.5]]) g.stage.puffAt(pip, sz, null, t);
     await pl;
+    pip.anim.wobble = 0;
   }
   const waitTurn = async (cat, hd, W) => {
     cat.face(hd);
@@ -329,7 +333,7 @@ export function createAutumnB(g, h) {
       1: async () => {
         // she sings it again, straight at their knees
         pip.lookAtPoint(Hm.pos.x, Hm.pos.z, -0.45);
-        await pipSings({ dur: 2.5 });
+        await pipSings(r.wobble);
         pip.express('proud');
         await g.wait(0.3);
       },
@@ -400,26 +404,9 @@ export function createAutumnB(g, h) {
       }
       if (!hit) return false;
       st.fetches = (st.fetches || 0) + 1;
-      fetch();
+      rub(true);
       return true;
     };
-    async function fetch() {
-      st.busy = true;
-      try {
-        const d = Math.hypot(pip.pos.x - Hm.pos.x, pip.pos.z - Hm.pos.z);
-        if (d > 1.6) {
-          // back to their feet at a run (by the nav grid: round whatever is in the way)
-          g.input.clear();
-          const fh = Hm.pos.heading;
-          const q = pip.nav.nearestReachable(Hm.pos.x + Math.sin(fh) * 1.3, Hm.pos.z + Math.cos(fh) * 1.3, { x: 0, z: 0 });
-          pip.express('weave');
-          await W(Promise.race([pip.goTo(q.x, q.z, { speed: 3.6, tol: 0.3 }), g.wait(5)]));
-        }
-      } finally {
-        st.busy = false;
-      }
-      if (!st.done) await rub();
-    }
     const stopHuman = () => {
       if (Hm.task) Hm.stopWalking();
     };
@@ -436,10 +423,8 @@ export function createAutumnB(g, h) {
       if (st.stops === 1) ui.bubbles.show(pip, story.weave.stopped[0].text, { kind: 'thought', who: 'pip', dur: 4.5 });
     }
     /** the Weave itself: round the front of their shins in a figure of eight, rubbing; the legs react; they come on */
-    async function rub() {
+    async function rub(fetch = false) {
       st.busy = true;
-      st.rubs++;
-      st.log.push('rub@' + st.s.toFixed(1));
       const wasMode = g.mode;
       g.setMode('convo');
       g.input.clear();
@@ -454,31 +439,52 @@ export function createAutumnB(g, h) {
         const Fz = Math.cos(fh);
         const Rx = Math.cos(fh);
         const Rz = -Math.sin(fh);
+        pip.mode = 'stand';
+        pip.anim.tailFlick = .7;
+        pip.express('weave');
+        // Own the approach as well as the pass. Otherwise a second tap
+        // can open an unrelated verb scene while Pip is fetching them.
+        if (fetch && near(pip, Hm.pos.x, Hm.pos.z) > 1.6) {
+          await W(Promise.race([pip.goTo(Hm.pos.x + Fx * 1.3, Hm.pos.z + Fz * 1.3, { speed: 3.9, tol: .3 }), g.wait(5)]));
+          if (near(pip, Hm.pos.x, Hm.pos.z) > 2.6) {
+            pip.cancelTask();
+            return;
+          }
+        }
+        st.rubs++;
+        st.log.push('rub@' + st.s.toFixed(1));
         const sg = (pip.pos.x - Hm.pos.x) * Rx + (pip.pos.z - Hm.pos.z) * Rz >= 0 ? 1 : -1;
         const P = (lat, fwd) => ({ x: Hm.pos.x + Rx * lat + Fx * fwd, z: Hm.pos.z + Rz * lat + Fz * fwd });
         const fw = 0.74;
         // (a point of the figure that is in something, a sprinkler or a bed, is left out: she goes round what is there)
-        const pts = [P(sg * 0.95, fw + 0.25), P(sg * 0.35, fw), P(-sg * 0.35, fw), P(-sg * 0.9, fw + 0.3), P(-sg * 0.3, fw + 0.62), P(sg * 0.45, fw + 0.55)].filter((q) => !pip.col.blocked(q.x, q.z, pip.radius + 0.05));
-        pip.express('weave');
-        pip.mode = 'stand';
+        const pts = [P(sg * 0.95, fw + 0.25), P(sg * 0.35, fw), P(-sg * 0.35, fw), P(-sg * 0.9, fw + 0.3), P(-sg * 0.3, fw + 0.62), P(sg * 0.45, fw + 0.55)];
+        const speed = learned === 'ahead' ? 2.6 : learned === 'pace' ? 1.75 : 2.08;
+        if (learned === 'pace') {
+          pip.lookAtPoint(Hm.pos.x, Hm.pos.z, -.36);
+          await W(g.wait(.24));
+        }
         let reacted = false;
         for (let i = 0; i < pts.length; i++) {
           const q = pts[i];
-          const close = i >= 1 && i <= 3;
-          pip.anim.lean = close ? 1.2 * (i === 1 ? -sg : sg) : 0;
-          if (close) pip.lookAtPoint(Hm.pos.x, Hm.pos.z, -0.25);
-          else pip.lookTarget = null;
+          if (pip.col.blocked(q.x, q.z, pip.radius + .05)) continue;
           // (straight round the shins when the way is clear; by the nav grid when something is in the way)
           let clear = true;
           for (let k = 1; k <= 6; k++) {
             const u = k / 6;
             if (pip.col.blocked(pip.pos.x + (q.x - pip.pos.x) * u, pip.pos.z + (q.z - pip.pos.z) * u, pip.radius + 0.05)) clear = false;
           }
-          await W(Promise.race([pip.goTo(q.x, q.z, { ghost: clear, speed: i === 0 ? 2.6 : 1.5, tol: 0.12 }), g.wait(2.2)]));
-          if (i === 2 && !reacted) {
+          // Arc round the knee in one stride. Waiting for goTo at
+          // every point made Pip brake to a standstill six times.
+          pip.goTo(q.x, q.z, { ghost: clear, speed: i === 0 ? 2.6 : speed, tol: .1, arrive: 8 });
+          const task = pip.task;
+          await W(g.waitFor(() => {
+            brushPast(pip, Hm.pos);
+            return pip.task !== task || task.t > 2.2 || near(pip, q.x, q.z) < .31;
+          }));
+          if (i >= 2 && !reacted && near(pip, Hm.pos.x, Hm.pos.z) < 1.2) {
             reacted = true;
-            g.fx.burst((pip.pos.x + Hm.pos.x) / 2, 0.5, (pip.pos.z + Hm.pos.z) / 2, 10, { speed: 2, size: 0.05, up: 1.3 });
-            snd.sfx('boing', { volume: 0.3, pitch: 1.4 });
+            g.fx.burst((pip.pos.x + Hm.pos.x) / 2, .46, (pip.pos.z + Hm.pos.z) / 2, 6, { speed: 1.4, size: .045, up: .92 });
+            snd.sfx('boing', { volume: .26, pitch: 1.27 });
             // The first recovery is the manoeuvre Pip saw by the bowls.
             if (st.rubs === 1 && learned === 'ahead') Hm.hop();
             else if (st.rubs === 1 && learned === 'pace') Hm.stopShort();
@@ -491,17 +497,23 @@ export function createAutumnB(g, h) {
         pip.look(0, 0);
         pip.express('proud');
         // ahead of them again, along the way, looking back
-        const s1 = Math.min(R.len, st.s + 1.4);
+        const s1 = Math.min(R.len, st.s + (learned === 'ahead' ? 2.25 : 1.4));
         const p1 = R.at(s1);
         await W(Promise.race([pip.goTo(p1.x, p1.z, { speed: 2.2, tol: 0.25 }), g.wait(2.5)]));
-        pip.faceToward(Hm.pos.x, Hm.pos.z);
+        // A glance over the shoulder. Keep the paws facing the shed.
+        const next = R.at(Math.min(R.len, s1 + 1));
+        pip.faceToward(next.x, next.z);
+        pip.look(sg * 1.06, -.25);
+        await W(g.wait(.27));
+        pip.look();
         st.mode = 'walk';
         st.idle = 0;
       } finally {
         st.busy = false;
         if (g.mode === 'convo' && wasMode === 'play') {
           g.setMode('play');
-          h.restoreHint();
+          if (st.mode === 'walk' && h.currentHint().label) h.hintFor(story.weave.hint, null, '');
+          else h.restoreHint();
         }
       }
     }
@@ -510,12 +522,14 @@ export function createAutumnB(g, h) {
       await rub();
       bark(story.weave.barks[0].text);
     }
+    let last = g.time;
     await W(
       g.waitFor(() => {
+        const dt = g.time - last;
+        last = g.time;
         if (st.done) return true;
         if (st.busy || g.stage.busy || (g.moments && g.moments.busy) || ui.book.isOpen) return false;
         if (g.mode !== 'play') return false;
-        const dt = 1 / 30;
         const sP = R.project(pip.pos.x, pip.pos.z).s;
         const d = Math.hypot(pip.pos.x - Hm.pos.x, pip.pos.z - Hm.pos.z);
         st.s = Math.max(st.s, R.project(Hm.pos.x, Hm.pos.z).s);

@@ -178,7 +178,7 @@ export class GoalMarker {
     if (this.deferred) {
       const g = this.game;
       if (g.mode !== 'play' || g.ui.book.isOpen || g.verbs.isOpen || g.ui.dialogue.visible) return;
-      if (!g.input.order && !g.input.gest) this.deferred.seconds -= dt;
+      if (!g.input.order && !g.input.gest && !g.habits.returning) this.deferred.seconds -= dt;
       if (this.deferred.seconds <= 0 || this.deferred.ready?.()) this.reveal();
     }
     const s = 1 + Math.sin(this.t * 3) * 0.08;

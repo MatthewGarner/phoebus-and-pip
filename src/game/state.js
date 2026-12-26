@@ -8,6 +8,7 @@ export const state = {
   beat: 'opening',
   register: {}, // thing id -> true (things sat on)
   lessons: {}, // one temperament influence per distinct example, alongside the spoken answers
+  kickGaps: null, // Summer tap intervals in ms. [] means one deliberate kick.
   sits: {}, // Phoebus's chosen sits with Pip this chapter, up to two per place
   moments: {}, // moment id -> true
   flags: {}, // sunbeamReached etc.
@@ -26,6 +27,7 @@ export function resetState() {
   state.register = {};
   state.sits = {};
   state.lessons = {};
+  state.kickGaps = null;
   state.moments = {};
   state.flags = {};
   state.arts = {};

@@ -1,5 +1,6 @@
 import { state, forgetChoice, resetState } from './state.js';
 import { readSits } from './habits.js';
+import { readKick } from './kick.js';
 import { CHAPTERS } from '../chapters/index.js';
 
 const KEY = 'phoebusAndPip.save';
@@ -11,7 +12,7 @@ const STYLES = ['beside', 'ahead', 'pace'];
 const SPRING = ['catflap', 'waterbutt', 'sprinkler', 'bath', 'sunbeam'];
 const LESSONS = {
   spring: ['seat', 'hose', 'bath', 'blink', 'purr', 'feather'],
-  summer: ['seat', 'kick', 'song', 'weave', 'blink', 'purr', 'feather'],
+  summer: ['seat', 'hose', 'kick', 'song', 'weave', 'blink', 'purr', 'feather'],
 };
 
 function readLessons(raw, until) {
@@ -71,6 +72,7 @@ export function validate(d) {
     lastStyle: STYLES.includes(d.lastStyle) ? d.lastStyle : null,
     answers: readAnswers(d),
     lessons: readLessons(d.lessons),
+    kickGaps: STYLES.includes(d.lessons?.['summer.kick']) ? readKick(d.kickGaps) : null,
     history: Array.isArray(d.history) ? d.history.filter((s) => STYLES.includes(s)).slice(-200) : [],
     chapters: {},
     current: null,
@@ -85,8 +87,11 @@ export function validate(d) {
     if (!isObj(r)) continue;
     out.chapters[c.id] = {
       completed: r.completed === true,
+      // Older saves have no marker. Dinner follows the lesson on every route.
+      sawHeap: c.id === 'summer' && (r.sawHeap === true || (r.sawHeap == null && !!out.answers.song)),
       register: boolMap(r.register),
       sits: readSits(r.sits, c.id),
+      blinks: Number.isInteger(r.blinks) && r.blinks > 0 ? Math.min(255, r.blinks) : 0,
       moments: boolMap(r.moments),
       keepsakes: boolMap(r.keepsakes || r.moments),
       route: typeof r.route === 'string' ? r.route : null,
@@ -142,6 +147,8 @@ export function createSave(game, storage = null) {
         completed: !!(prev.chapters && prev.chapters[api.chapterId] && prev.chapters[api.chapterId].completed) || api.done === true,
         register: { ...state.register },
         sits: { ...state.sits },
+        sawHeap: api.chapterId === 'summer' && !!state.flags.sawHeap,
+        blinks: state.flags.blinks?.[api.chapterId] || 0,
         moments: { ...state.moments },
         keepsakes: { ...prev.chapters[api.chapterId]?.keepsakes, ...state.moments },
         route: state.route,
@@ -159,6 +166,7 @@ export function createSave(game, storage = null) {
         history: state.history.slice(-200),
         answers: { ...state.answers },
         lessons: { ...state.lessons },
+        kickGaps: state.kickGaps?.slice() ?? null,
         chapters,
         current: api.done ? null : { chapter: api.chapterId, beat: api.beatNo },
         finished: !!(prev.finished || api.finished),
@@ -214,13 +222,17 @@ export function createSave(game, storage = null) {
         resetState();
         // Chapter select can skip Summer after a Spring replay. Its pages
         // still exist, but this Pip hasn't watched a single Summer sit yet.
-        if (d?.chapters.summer) d.chapters.summer.sits = {};
+        if (d?.chapters.summer) {
+          d.chapters.summer.sits = {};
+          d.chapters.summer.sawHeap = false;
+        }
       } else {
         state.tally = { ...d.tally };
         state.lastStyle = d.lastStyle;
         state.history = d.history.slice();
         state.answers = { ...d.answers };
         state.lessons = readLessons(d.lessons, id);
+        state.kickGaps = id === 'summer' ? null : readKick(d.kickGaps);
         // Replaying a chapter replaces this part of the relationship.
         forgetChoice('blanket');
         if (id === 'summer') {
@@ -260,6 +272,7 @@ export function createSave(game, storage = null) {
       state.history = d.history.slice();
       state.answers = { ...d.answers };
       state.lessons = { ...d.lessons };
+      state.kickGaps = readKick(d.kickGaps);
       state.newArt = null;
       state.arts = { ...d.arts };
       state.hints = { ...d.hints };
@@ -269,6 +282,8 @@ export function createSave(game, storage = null) {
       state.moments = { ...c.moments };
       state.route = c.route;
       state.flags = {};
+      if (c.blinks) state.flags.blinks = { [api.chapterId]: c.blinks };
+      if (c.sawHeap) state.flags.sawHeap = true;
       if (d.carry.pipCarriesMouse) state.flags.pipCarriesMouse = true;
       if (d.carry.pipKeepsConker) state.flags.pipKeepsConker = true;
       if (d.carry.phoebusKeepsLeaf) state.flags.phoebusKeepsLeaf = true;

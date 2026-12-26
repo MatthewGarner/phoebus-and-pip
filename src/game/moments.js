@@ -632,11 +632,19 @@ export function createMoments(g, stage) {
       if (g.time - M.armed.t > 30) M.armed = null;
       // Asking for the same seat again is not walking away. Don't
       // swallow a second Sit before Pip gets to see it.
-      else if (g.input.order?.hotspot?.id !== M.armed.id && free(true) &&
-          (g.input.order || P.speed > 1.0) && g.time - M.armed.t > 0.2) {
-        M.armed = null;
+      else if (g.input.order && free(true) && g.time - M.armed.t > .2) {
+        const order = g.input.order;
+        const goal = g.goal.pos;
+        const repeat = order.hotspot?.id === M.armed.id;
+        if (!repeat) M.armed = null;
+        // Never steal a chosen verb or a tap on the story marker.
+        // An ordinary walk can take a detour but still gets there.
+        if (order.hotspot || (goal && Math.hypot(goal.x - order.x, goal.z - order.z) < .7)) return;
         g.input.clear();
-        M.zoomies();
+        M.zoomies().then(() => {
+          if (g.mode === 'play' && !g.input.order && g.player === P && state.moments.zoomies)
+            g.input.orderGround(order.x, order.z, order.trot);
+        });
         return;
       }
     }

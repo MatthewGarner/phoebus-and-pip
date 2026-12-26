@@ -483,7 +483,7 @@ export const moments = {
     title: 'The zoomies',
     how: 'Sit in any spot rated 4 or 5 for a few seconds, then walk away.',
     lines: [
-      { who: 'action', text: 'It comes over him without warning. He is at the far fence. He is at the near fence. He is on the bench. He is sitting down, washing a paw, as if nothing has happened.' },
+      { who: 'action', visual: true, text: 'It comes over him without warning. He is at the far fence. He is at the near fence. He is on the bench. He is sitting down, washing a paw, as if nothing has happened.' },
       { who: 'pip', text: 'What was THAT?' },
       { who: 'phoebus', text: 'What was what?' },
     ],

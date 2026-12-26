@@ -525,7 +525,9 @@ export function createChapter(g) {
       c.cleanup(() => SOLIDS.exempt.delete('drift'));
       const edge = { x: D.x + 0.15, z: D.z - 0.55 };
       pip.mode = 'stand';
-      await c.A(pip.goTo(edge.x, edge.z, { speed: 1.6, tol: 0.08 }));
+      // The drift blocks the walking grid. A detour to the nearest legal
+      // cell backs her into the flap. This one step goes straight into snow.
+      await c.A(pip.goTo(edge.x, edge.z, { ghost: true, speed: 1.6, tol: 0.08 }));
       pip.faceToward(D.x, D.z);
       phoebus.faceToward(D.x, D.z);
       // (from the lawn, low, looking back at the step: her face as she comes off it and goes in)

@@ -195,7 +195,7 @@ export function createFinalCard(parent) {
   el.className = 'finalcard';
   el.innerHTML =
     '<div class="fc-inner"><div class="fc-paw"></div><h1></h1><div class="fc-sub"></div><div class="fc-rule"></div><div class="fc-ded"></div>' +
-    '<div class="fc-totals"></div><div class="fc-keep"></div><div class="fc-btns"><button type="button" class="fc-again">Play again</button><button type="button" class="fc-ch">Chapters</button></div>' +
+    '<div class="fc-memories"></div><div class="fc-keep"></div><div class="fc-btns"><button type="button" class="fc-again">Play again</button><button type="button" class="fc-ch">Chapters</button></div>' +
     '<div class="fc-list"></div></div>';
   parent.appendChild(el);
   el.addEventListener('pointerdown', (e) => e.stopPropagation());
@@ -205,20 +205,16 @@ export function createFinalCard(parent) {
     onAgain: null,
     onChapter: null,
     shown: false,
-    show({ heading, sub, dedication, totals, chapters, keepsakes = [] }) {
+    show({ heading, sub, dedication, memories = [], chapters, keepsakes = [] }) {
       el.querySelector('h1').textContent = heading;
       el.querySelector('.fc-sub').textContent = sub;
       el.querySelector('.fc-ded').textContent = dedication;
-      const t = el.querySelector('.fc-totals');
-      t.innerHTML = '';
-      for (const line of totals) {
-        const d = document.createElement('div');
-        d.className = 'fc-t';
-        d.innerHTML = '<span class="k"></span><span class="v"></span>';
-        d.querySelector('.k').textContent = line.k;
-        d.querySelector('.v').textContent = line.v;
-        t.appendChild(d);
-      }
+      const notes = el.querySelector('.fc-memories');
+      notes.replaceChildren(...memories.map(text => {
+        const line = document.createElement('div');
+        line.textContent = text;
+        return line;
+      }));
       // what this player was there for, across the year (by season; a short list that scrolls when it is long)
       const keep = el.querySelector('.fc-keep');
       keep.innerHTML = '';
